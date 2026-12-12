@@ -36,6 +36,7 @@ export const projectSceneInputSchema = z.object({
   visualBrief: z.string().trim().max(3000).optional(),
   durationSeconds: z.number().min(1).max(120).default(5),
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  assetIds: z.array(z.string().trim().min(1).max(64)).max(8).default([]).refine((ids) => new Set(ids).size === ids.length, { message: "Scene assets must be unique." }),
 });
 
 export const createProjectInputSchema = z.object({

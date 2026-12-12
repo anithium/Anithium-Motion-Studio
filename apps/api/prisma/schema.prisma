@@ -81,6 +81,7 @@ model Scene {
   updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assets  SceneAsset[]
 
   @@unique([projectId, position])
   @@index([projectId, position])
@@ -115,7 +116,8 @@ model MediaAsset {
   createdAt      DateTime  @default(now()) @db.Timestamptz(3)
   deletedAt      DateTime? @db.Timestamptz(3)
 
-  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  project           Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  sceneAssignments  SceneAsset[]
 
   @@index([projectId, createdAt(sort: Desc)])
   @@index([type, createdAt(sort: Desc)])
@@ -140,4 +142,20 @@ model RenderJob {
 
   @@index([projectId, createdAt(sort: Desc)])
   @@index([status, createdAt])
+}
+
+
+model SceneAsset {
+  id        String   @id @default(cuid())
+  sceneId   String
+  assetId   String
+  position  Int      @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  scene Scene      @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+  asset MediaAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([sceneId, assetId])
+  @@unique([sceneId, position])
+  @@index([assetId])
 }
