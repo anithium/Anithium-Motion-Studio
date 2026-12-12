@@ -7,7 +7,7 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "dev": "pnpm -r --parallel --if-present dev",
+    "dev": "pnpm build:packages && pnpm --parallel --filter @anithium/web --filter @anithium/api dev",
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm build:packages && pnpm -r --if-present typecheck",
     "format": "prettier --write .",
