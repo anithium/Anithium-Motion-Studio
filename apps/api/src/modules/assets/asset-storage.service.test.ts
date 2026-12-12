@@ -79,3 +79,85 @@ test("media storage validates content, records metadata and removes soft-deleted
     await prisma.$disconnect();
   }
 });
+
+
+test("generated WAV assets attach to a scene and create a versioned project snapshot", async () => {
+  await prisma.$connect();
+
+  const projectTitle = "speech-asset-integration-" + randomUUID();
+  let projectId: string | undefined;
+  let assetId: string | undefined;
+
+  const wavBytes = Buffer.alloc(48);
+  wavBytes.write("RIFF", 0, "ascii");
+  wavBytes.writeUInt32LE(wavBytes.length - 8, 4);
+  wavBytes.write("WAVE", 8, "ascii");
+  wavBytes.write("fmt ", 12, "ascii");
+  wavBytes.writeUInt32LE(16, 16);
+  wavBytes.writeUInt16LE(1, 20);
+  wavBytes.writeUInt16LE(1, 22);
+  wavBytes.writeUInt32LE(24000, 24);
+  wavBytes.writeUInt32LE(48000, 28);
+  wavBytes.writeUInt16LE(2, 32);
+  wavBytes.writeUInt16LE(16, 34);
+  wavBytes.write("data", 36, "ascii");
+  wavBytes.writeUInt32LE(4, 40);
+
+  try {
+    const project = await createProject(createProjectInputSchema.parse({
+      title: projectTitle,
+      aspectRatio: "9:16",
+      scenes: [{
+        title: "Opening",
+        narration: "Draft narration",
+        visualType: "KINETIC_TYPOGRAPHY",
+        durationSeconds: 5,
+        assetIds: [],
+      }],
+    }));
+    projectId = project.id;
+    const sceneId = project.scenes[0]?.id;
+    assert.ok(sceneId);
+
+    const { createSceneAudioAsset } = await import("./asset-storage.service.js");
+    const asset = await createSceneAudioAsset(
+      project.id,
+      sceneId,
+      "The updated narration.",
+      wavBytes,
+      { model: "gemini-3.8-flash-lite-tts", voice: "Kore", style: "clear narration" },
+    );
+    assetId = asset.id;
+
+    assert.equal(asset.type, "AUDIO");
+    assert.equal(asset.mimeType, "audio/wav");
+    assert.equal(asset.sizeBytes, wavBytes.length);
+    assert.equal(asset.checksumSha256?.length, 64);
+
+    const scene = await prisma.scene.findUniqueOrThrow({
+      where: { id: sceneId },
+      include: { assets: { include: { asset: true } } },
+    });
+    assert.equal(scene.narration, "The updated narration.");
+    assert.equal(scene.assets.length, 1);
+    assert.equal(scene.assets[0]?.assetId, asset.id);
+
+    const versions = await prisma.projectVersion.findMany({
+      where: { projectId: project.id },
+      orderBy: { version: "asc" },
+    });
+    assert.deepEqual(versions.map((version) => version.version), [1, 2]);
+
+    const stored = await getAssetFile(asset.id);
+    assert.deepEqual(await readFile(stored.filePath), wavBytes);
+  } finally {
+    if (projectId) {
+      await prisma.project.delete({ where: { id: projectId } }).catch(() => undefined);
+    }
+    if (assetId) {
+      await deleteAsset(assetId).catch(() => undefined);
+      await prisma.mediaAsset.delete({ where: { id: assetId } }).catch(() => undefined);
+    }
+    await prisma.$disconnect();
+  }
+});

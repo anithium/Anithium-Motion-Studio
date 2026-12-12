@@ -29,6 +29,7 @@ import {
 } from "../../../lib/api/assets";
 import { SceneTimeline } from "./scene-timeline";
 import { StoryboardGenerator } from "./storyboard-generator";
+import { SceneVoiceoverGenerator } from "./voiceover-generator";
 
 const visualTypes: Array<{ value: ProjectSceneInput["visualType"]; label: string }> = [
   { value: "KINETIC_TYPOGRAPHY", label: "Kinetic typography" },
@@ -667,6 +668,17 @@ export default function ProjectDetailsPage() {
                   <textarea rows={3} maxLength={6000} value={sceneNarration} onChange={(event) => setSceneNarration(event.target.value)} placeholder="Voiceover for this scene" />
                   <span className="field-help">This narration is also rendered as on-screen captions with estimated timing.</span>
                 </label>
+                <SceneVoiceoverGenerator
+                  projectId={projectId}
+                  sceneId={editingSceneId}
+                  narration={sceneNarration}
+                  disabled={saving || project.status === "ARCHIVED"}
+                  onGenerated={(asset) => {
+                    setAssets((current) => [asset, ...current.filter((item) => item.id !== asset.id)]);
+                    setSelectedAudioAssetId(asset.id);
+                    void refreshProject();
+                  }}
+                />
                 <label className="field-label full-field">
                   Visual direction <span className="optional-label">OPTIONAL</span>
                   <textarea rows={2} maxLength={3000} value={sceneVisualBrief} onChange={(event) => setSceneVisualBrief(event.target.value)} placeholder="Describe the motion, layout or visual assets this scene needs" />

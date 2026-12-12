@@ -14,6 +14,7 @@ const envSchema = z.object({
   RENDER_POLL_INTERVAL_MS: z.coerce.number().int().min(250).max(30000).default(1500),
   GEMINI_API_KEY: z.string().default(""),
   GEMINI_MODEL: z.string().trim().min(1).default("gemini-3.5-flash-lite"),
+  GEMINI_TTS_MODEL: z.string().trim().min(1).default("gemini-3.8-flash-lite-tts"),
   GEMINI_API_TIMEOUT_MS: z.coerce.number().int().min(10000).max(180000).default(90000),
 });
 

@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdir, open, rename, rm, stat } from "node:fs/promises";
+import { mkdir, open, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import type { Express } from "express";
+import type { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../infrastructure/database/prisma.js";
 import { AppError } from "../../errors/app-error.js";
 import { env } from "../../config/env.js";
@@ -112,6 +113,141 @@ export async function createProjectAsset(projectId: string, file: Express.Multer
         sizeBytes: BigInt(file.size),
         checksumSha256,
       },
+    });
+
+    return toAssetResponse(asset);
+  } catch (error) {
+    await rm(destination, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
+/**
+ * Persists a Gemini-generated WAV file and attaches it as the scene's single
+ * audio track. The scene update and immutable project snapshot are committed
+ * together so that the renderer always sees a consistent project version.
+ */
+export async function createSceneAudioAsset(
+  projectId: string,
+  sceneId: string,
+  narration: string,
+  audioBuffer: Buffer,
+  metadata: { model: string; voice: string; style: string },
+) {
+  const specification = supportedAssetTypes["audio/wav"];
+  if (!specification || audioBuffer.length <= 44 || audioBuffer.length > specification.maxBytes) {
+    throw new AppError(413, "GENERATED_AUDIO_SIZE_INVALID", "The generated audio is empty or exceeds the supported size limit.");
+  }
+
+  if (!matchesFileSignature("audio/wav", audioBuffer.subarray(0, 16))) {
+    throw new AppError(502, "GENERATED_AUDIO_INVALID", "Gemini returned an audio file that is not a valid WAV container.");
+  }
+
+  const storageKey = "audios/" + randomUUID() + ".wav";
+  const destination = safeStoragePath(storageKey);
+  await mkdir(dirname(destination), { recursive: true });
+  await writeFile(destination, audioBuffer, { flag: "wx" });
+
+  try {
+    const asset = await prisma.$transaction(async (transaction) => {
+      const lockedProject = await transaction.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "Project"
+        WHERE "id" = ${projectId} AND "archivedAt" IS NULL
+        FOR UPDATE
+      `;
+
+      if (lockedProject.length === 0) {
+        throw new AppError(404, "PROJECT_NOT_FOUND", "The requested project was not found.");
+      }
+
+      const scene = await transaction.scene.findFirst({
+        where: { id: sceneId, projectId },
+        select: { id: true },
+      });
+      if (!scene) {
+        throw new AppError(404, "SCENE_NOT_FOUND", "The requested scene was not found in this project.");
+      }
+
+      await transaction.sceneAsset.deleteMany({
+        where: { sceneId, asset: { type: "AUDIO" } },
+      });
+
+      const checksumSha256 = createHash("sha256").update(audioBuffer).digest("hex");
+      const createdAsset = await transaction.mediaAsset.create({
+        data: {
+          projectId,
+          type: "AUDIO",
+          originalName: sanitizeOriginalFilename("scene-voiceover-" + sceneId.slice(-8) + ".wav"),
+          storageKey,
+          mimeType: "audio/wav",
+          sizeBytes: BigInt(audioBuffer.length),
+          checksumSha256,
+          metadata: {
+            provider: "google-gemini",
+            model: metadata.model,
+            voice: metadata.voice,
+            style: metadata.style,
+          },
+        },
+      });
+
+      const nextPosition = await transaction.sceneAsset.count({ where: { sceneId } });
+      await transaction.sceneAsset.create({
+        data: { sceneId, assetId: createdAsset.id, position: nextPosition },
+      });
+
+      await transaction.scene.update({
+        where: { id: sceneId },
+        data: { narration },
+      });
+      await transaction.project.update({
+        where: { id: projectId },
+        data: { updatedAt: new Date() },
+      });
+
+      const snapshotProject = await transaction.project.findUniqueOrThrow({
+        where: { id: projectId },
+        include: {
+          scenes: {
+            orderBy: { position: "asc" },
+            include: {
+              assets: {
+                orderBy: { position: "asc" },
+                include: {
+                  asset: {
+                    select: {
+                      id: true,
+                      type: true,
+                      originalName: true,
+                      mimeType: true,
+                      width: true,
+                      height: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          _count: { select: { scenes: true, assets: true, renderJobs: true } },
+        },
+      });
+
+      const latestVersion = await transaction.projectVersion.findFirst({
+        where: { projectId },
+        orderBy: { version: "desc" },
+        select: { version: true },
+      });
+
+      await transaction.projectVersion.create({
+        data: {
+          projectId,
+          version: (latestVersion?.version ?? 0) + 1,
+          snapshot: JSON.parse(JSON.stringify(snapshotProject)) as Prisma.InputJsonValue,
+        },
+      });
+
+      return createdAsset;
     });
 
     return toAssetResponse(asset);

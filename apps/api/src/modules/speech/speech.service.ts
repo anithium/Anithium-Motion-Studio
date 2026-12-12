@@ -1,0 +1,174 @@
+import { AppError } from "../../errors/app-error.js";
+import { env } from "../../config/env.js";
+import { prisma } from "../../infrastructure/database/prisma.js";
+import { createSceneAudioAsset } from "../assets/asset-storage.service.js";
+
+export const ttsVoiceNames = [
+  "Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda", "Orus", "Aoede",
+  "Callirrhoe", "Autonoe", "Enceladus", "Iapetus", "Umbriel", "Algieba",
+  "Despina", "Erinome", "Algenib", "Rasalgethi", "Laomedeia", "Achernar",
+  "Alnilam", "Schedar", "Gacrux", "Pulcherrima", "Achird", "Zubenelgenubi",
+  "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat",
+] as const;
+
+export type TtsVoiceName = (typeof ttsVoiceNames)[number];
+
+export type GenerateSceneVoiceInput = {
+  narration: string;
+  voice: TtsVoiceName;
+  style: string;
+};
+
+type JsonRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is JsonRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function buildTtsInteractionRequest(
+  input: GenerateSceneVoiceInput,
+  model = env.GEMINI_TTS_MODEL,
+): JsonRecord {
+  return {
+    model,
+    input: [{
+      type: "user_input",
+      content: [{
+        type: "text",
+        text: input.narration,
+        annotations: [{ type: "speech_metadata", style: input.style }],
+      }],
+    }],
+    response_format: { type: "audio" },
+    generation_config: { speech_config: [{ voice: input.voice }] },
+  };
+}
+
+export function extractGeneratedWav(payload: unknown): Buffer {
+  if (!isRecord(payload)) {
+    throw new AppError(502, "GEMINI_TTS_RESPONSE_INVALID", "Gemini returned an invalid voiceover response.");
+  }
+
+  let encodedAudio: string | undefined;
+  if (isRecord(payload.output_audio) && typeof payload.output_audio.data === "string") {
+    encodedAudio = payload.output_audio.data;
+  }
+
+  if (!encodedAudio && Array.isArray(payload.steps)) {
+    for (const step of [...payload.steps].reverse()) {
+      if (!isRecord(step) || step.type !== "model_output" || !Array.isArray(step.content)) continue;
+      const audioPart = step.content.find((part) => isRecord(part) && part.type === "audio" && typeof part.data === "string");
+      if (isRecord(audioPart) && typeof audioPart.data === "string") {
+        encodedAudio = audioPart.data;
+        break;
+      }
+    }
+  }
+
+  if (!encodedAudio || !/^[A-Za-z0-9+/]+={0,2}$/.test(encodedAudio)) {
+    throw new AppError(502, "GEMINI_TTS_AUDIO_MISSING", "Gemini did not return an audio track. Please retry the voiceover.");
+  }
+
+  const audioBuffer = Buffer.from(encodedAudio, "base64");
+  if (
+    audioBuffer.length <= 44 ||
+    audioBuffer.subarray(0, 4).toString("ascii") !== "RIFF" ||
+    audioBuffer.subarray(8, 12).toString("ascii") !== "WAVE"
+  ) {
+    throw new AppError(502, "GEMINI_TTS_AUDIO_INVALID", "Gemini returned audio in an unsupported format. A WAV file was expected.");
+  }
+
+  return audioBuffer;
+}
+
+function providerFailureMessage(status: number): { code: string; message: string; statusCode: number } {
+  if (status === 401 || status === 403) {
+    return {
+      code: "GEMINI_TTS_ACCESS_DENIED",
+      message: "Gemini denied access to the voice model. Check your API key, account verification and model availability.",
+      statusCode: 502,
+    };
+  }
+  if (status === 429) {
+    return {
+      code: "GEMINI_TTS_RATE_LIMITED",
+      message: "Gemini voice generation is temporarily rate-limited. Check your quota or retry later.",
+      statusCode: 429,
+    };
+  }
+  return {
+    code: "GEMINI_TTS_FAILED",
+    message: "Gemini could not generate this voiceover. Please retry.",
+    statusCode: 502,
+  };
+}
+
+export async function generateSceneVoiceover(
+  projectId: string,
+  sceneId: string,
+  input: GenerateSceneVoiceInput,
+) {
+  if (!env.GEMINI_API_KEY) {
+    throw new AppError(503, "GEMINI_API_KEY_MISSING", "Add GEMINI_API_KEY to the API environment to enable AI voice generation.");
+  }
+
+  const narration = input.narration.trim();
+  if (!narration) {
+    throw new AppError(422, "NARRATION_REQUIRED", "Add narration before generating a voiceover.");
+  }
+  if (narration.length > 6000) {
+    throw new AppError(422, "NARRATION_TOO_LONG", "Scene narration must be 6,000 characters or fewer.");
+  }
+
+  const scene = await prisma.scene.findFirst({
+    where: { id: sceneId, projectId, project: { archivedAt: null } },
+    select: { id: true },
+  });
+  if (!scene) {
+    throw new AppError(404, "SCENE_NOT_FOUND", "The requested scene was not found in this project.");
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), env.GEMINI_API_TIMEOUT_MS);
+  let response: Response;
+
+  try {
+    response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": env.GEMINI_API_KEY,
+      },
+      body: JSON.stringify(buildTtsInteractionRequest({ ...input, narration })),
+      signal: controller.signal,
+    });
+  } catch {
+    if (controller.signal.aborted) {
+      throw new AppError(504, "GEMINI_TTS_TIMEOUT", "Gemini voice generation timed out. Please retry.");
+    }
+    throw new AppError(502, "GEMINI_TTS_UNAVAILABLE", "Unable to connect to Gemini voice generation.");
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  if (!response.ok) {
+    const failure = providerFailureMessage(response.status);
+    throw new AppError(failure.statusCode, failure.code, failure.message, { providerStatus: response.status });
+  }
+
+  let responseBody: unknown;
+  try {
+    responseBody = await response.json();
+  } catch {
+    throw new AppError(502, "GEMINI_TTS_RESPONSE_INVALID", "Gemini returned an unreadable voiceover response.");
+  }
+
+  const audioBuffer = extractGeneratedWav(responseBody);
+  const asset = await createSceneAudioAsset(projectId, sceneId, narration, audioBuffer, {
+    model: env.GEMINI_TTS_MODEL,
+    voice: input.voice,
+    style: input.style,
+  });
+
+  return { asset, voice: input.voice, model: env.GEMINI_TTS_MODEL };
+}

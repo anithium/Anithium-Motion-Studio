@@ -47,11 +47,17 @@ pnpm worker:render
 
 The worker claims queued render jobs from PostgreSQL, renders them outside the API request lifecycle, updates job progress and stores MP4 files under `storage/renders`. Keep this process running while you use the Render video action in a project.
 
-The renderer now selects a composition strategy per scene: kinetic typography, animated interface panels, four-stage process diagrams, rotating geometric objects and image-first frames. Interface rows, diagram progress and object rotation are driven by the frame index, so the output is a deterministic animation. Video clips from the media library can be selected as scene backgrounds. The renderer loops or trims each clip to the scene duration, scales and crops it to the project canvas, and layers the scene motion graphics above it. An optional audio asset can also be assigned to each scene; the renderer trims it to that scene's duration, pads shorter clips with silence, and combines the scene audio in sequence. Scene narration is carried into the render manifest and displayed as frame-timed captions in both the live preview and MP4. Caption timing is estimated from word count and scene duration; exact word-level synchronization will be added with generated speech timing. Audio embedded in background video is not mixed; AI voice generation and soundtrack mixing remain future extensions.
+The renderer now selects a composition strategy per scene: kinetic typography, animated interface panels, four-stage process diagrams, rotating geometric objects and image-first frames. Interface rows, diagram progress and object rotation are driven by the frame index, so the output is a deterministic animation. Video clips from the media library can be selected as scene backgrounds. The renderer loops or trims each clip to the scene duration, scales and crops it to the project canvas, and layers the scene motion graphics above it. An optional audio asset can also be assigned to each scene; the renderer trims it to that scene's duration, pads shorter clips with silence, and combines the scene audio in sequence. Scene narration is carried into the render manifest and displayed as frame-timed captions in both the live preview and MP4. Caption timing is estimated from word count and scene duration; exact word-level synchronization will be added with generated speech timing. Gemini-generated scene voiceovers are attached as WAV audio tracks and included in the MP4 export. Audio embedded in background video is not mixed; soundtrack mixing remains a future extension.
 
 ## AI script and storyboard generation
 
 Configure `GEMINI_API_KEY` in `apps/api/.env` to enable the project-level **Script & storyboard** assistant. The provider adapter uses Gemini's Interactions API with JSON-schema output and defaults to `gemini-3.5-flash-lite`; override `GEMINI_MODEL` when needed. The default is the low-latency, cost-effective Flash-Lite model; check your account's current Gemini API tier and data-use terms before production use. The key remains server-side. The generator creates an editable, unsaved draft with a hook, complete narration script and 3–12 scene cards. Scene lengths are normalized to the requested 15–90 second runtime. Review and edit the draft, then append it to the timeline or explicitly replace the existing scenes. Applying the draft saves it through the normal versioned project update path. No AI output is saved automatically.
+
+## AI voiceover generation
+
+Set `GEMINI_API_KEY` in `apps/api/.env`. Scene voiceover generation uses the Gemini Interactions API with the `GEMINI_TTS_MODEL` setting, defaulting to `gemini-3.8-flash-lite-tts`. The same server-side key used for storyboard generation is reused; no second key is required. Open an existing scene, add narration, choose a voice and delivery style, and select **Generate voiceover**. The generated WAV is stored in the project media library, attached as the scene's audio track, and saved with the narration in a new immutable project version. Regenerating replaces the previous audio assignment; the older media asset remains in the library.
+
+The API expects Gemini's unary Interactions response as a complete WAV file, validates its RIFF/WAVE signature and records a SHA-256 checksum before attaching it. A browser audio preview is available immediately. The existing FFmpeg render worker includes the generated speech in the final MP4. Check current model availability, account quota and data-use terms in Google AI Studio before production use.
 
 ## Media asset library
 
@@ -74,7 +80,7 @@ Project asset endpoints:
 - `GET /api/v1/assets/:assetId/download` — download an asset.
 - `DELETE /api/v1/assets/:assetId` — soft-delete metadata and remove the local file.
 
-The project scene editor can select one uploaded image or video clip as a scene background and one uploaded audio clip as the scene's voiceover/audio track. The selected asset IDs are stored in the scene-to-asset relation and included in immutable project versions. Render jobs copy the asset storage keys and MIME types into their manifests; the worker loads and re-validates each file. The renderer crops video backgrounds to the project canvas, overlays the scene graphics, trims scene audio to the scene duration, pads shorter audio with silence, and exports a synchronized MP4. Original audio embedded in background video is not mixed yet; AI voice generation and soundtrack mixing remain subsequent extensions.
+The project scene editor can select one uploaded image or video clip as a scene background and one uploaded audio clip as the scene's voiceover/audio track. The selected asset IDs are stored in the scene-to-asset relation and included in immutable project versions. Render jobs copy the asset storage keys and MIME types into their manifests; the worker loads and re-validates each file. The renderer crops video backgrounds to the project canvas, overlays the scene graphics, trims scene audio to the scene duration, pads shorter audio with silence, and exports a synchronized MP4. Original audio embedded in background video is not mixed yet; soundtrack mixing remains a subsequent extension.
 
 ## Database commands
 
@@ -138,6 +144,7 @@ pnpm --filter @anithium/renderer render:sample
 - Project-level media upload/library with file-signature checks, SHA-256 checksums, local storage, download and deletion.
 - Scene-to-image/video/audio assignments with database-backed relationships and version snapshots.
 - Automatic on-screen captions generated from scene narration, with estimated per-scene frame timing and SVG/MP4 parity.
+- Gemini TTS scene voiceover generation with voice and delivery presets, validated WAV storage, scene attachment and versioned narration updates.
 - Image-, video- and audio-backed scene rendering with worker-side path/signature validation, per-render memory limits and deterministic clip timing.
 - PostgreSQL render queue and separate worker with progress, completion/failure state and local MP4 downloads.
 - Scene timeline with per-scene live frame preview, play/pause and frame scrubbing using the same SVG frame renderer as MP4 export.
