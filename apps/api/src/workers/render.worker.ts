@@ -23,7 +23,12 @@ async function loadImageAssets(manifest: RenderManifest): Promise<Record<string,
     }
   }
 
-  const buffers: Record<string, Buffer> = {};
+  if (imageAssets.size > 20) {
+    throw new Error("A render may use no more than 20 distinct background images.");
+  }
+
+  const buffers: Record<string, Buffer> = Object.create(null) as Record<string, Buffer>;
+  let totalBytes = 0;
 
   for (const [storageKey, mimeType] of imageAssets) {
     const filePath = resolve(mediaDirectory, storageKey);
@@ -36,6 +41,11 @@ async function loadImageAssets(manifest: RenderManifest): Promise<Record<string,
     const buffer = await readFile(filePath);
     if (buffer.byteLength === 0 || buffer.byteLength > 25 * 1024 * 1024) {
       throw new Error("A render image asset is empty or exceeds the 25 MB image limit.");
+    }
+
+    totalBytes += buffer.byteLength;
+    if (totalBytes > 100 * 1024 * 1024) {
+      throw new Error("The selected scene images exceed the 100 MB total render asset limit.");
     }
 
     if (!matchesFileSignature(mimeType, buffer.subarray(0, 16))) {
