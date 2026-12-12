@@ -70,7 +70,7 @@ Project asset endpoints:
 - `GET /api/v1/assets/:assetId/download` — download an asset.
 - `DELETE /api/v1/assets/:assetId` — soft-delete metadata and remove the local file.
 
-The current library is project-level. Scene-to-asset references and using uploaded media inside the video renderer are a subsequent integration step.
+The project scene editor can select an uploaded image as a scene background. The selected image ID is stored in the scene-to-asset relation and included in the immutable project version. Render jobs copy the selected image storage key and MIME type into their manifest; the worker loads and re-validates the image before the renderer composites it behind the scene typography. A scene currently uses one selected image background; full multi-image layers, animated image transitions, video/audio composition and AI asset planning are subsequent extensions.
 
 ## Database commands
 
@@ -131,6 +131,8 @@ pnpm --filter @anithium/renderer render:sample
 - Project CRUD API with pagination, search, status filtering, archiving and scene replacement.
 - Immutable project snapshots and optimistic version checks for edits.
 - Project-level media upload/library with file-signature checks, SHA-256 checksums, local storage, download and deletion.
+- Scene-to-image assignments with database-backed relationships and version snapshots.
+- Image-backed scene rendering with worker-side path/signature validation and per-render memory limits.
 - PostgreSQL render queue and separate worker with progress, completion/failure state and local MP4 downloads.
 - Deterministic SVG-to-MP4 renderer.
 - GitHub Actions CI for Prisma generation/schema validation, PostgreSQL integration tests, type-checking, builds and sample MP4 export.
