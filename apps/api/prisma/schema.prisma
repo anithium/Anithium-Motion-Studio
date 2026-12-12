@@ -1,0 +1,143 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ProjectStatus {
+  DRAFT
+  PLANNING
+  READY_FOR_REVIEW
+  APPROVED
+  ARCHIVED
+}
+
+enum SceneVisualType {
+  KINETIC_TYPOGRAPHY
+  ANIMATED_INTERFACE
+  DIAGRAM
+  OBJECT_ANIMATION
+  IMAGE
+  VIDEO
+}
+
+enum AssetType {
+  IMAGE
+  VIDEO
+  AUDIO
+  FONT
+  OTHER
+}
+
+enum RenderJobStatus {
+  QUEUED
+  RENDERING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+model Project {
+  id          String        @id @default(cuid())
+  title       String        @db.VarChar(160)
+  description String?       @db.Text
+  status      ProjectStatus @default(DRAFT)
+  aspectRatio String        @default("9:16") @db.VarChar(8)
+  fps         Int           @default(30)
+  width       Int           @default(1080)
+  height      Int           @default(1920)
+  archivedAt  DateTime?     @db.Timestamptz(3)
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
+
+  scenes     Scene[]
+  versions   ProjectVersion[]
+  assets     MediaAsset[]
+  renderJobs RenderJob[]
+
+  @@index([updatedAt(sort: Desc)])
+  @@index([status, updatedAt(sort: Desc)])
+  @@index([archivedAt])
+}
+
+model Scene {
+  id              String          @id @default(cuid())
+  projectId       String
+  position        Int
+  title           String          @db.VarChar(120)
+  headline        String?         @db.VarChar(160)
+  body            String?         @db.VarChar(240)
+  kicker          String?         @db.VarChar(100)
+  narration       String          @default("") @db.Text
+  visualType      SceneVisualType @default(KINETIC_TYPOGRAPHY)
+  visualBrief     String?         @db.Text
+  durationSeconds Float           @default(5)
+  accentColor     String?         @db.VarChar(7)
+  createdAt       DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, position])
+  @@index([projectId, position])
+}
+
+model ProjectVersion {
+  id        String   @id @default(cuid())
+  projectId String
+  version   Int
+  snapshot  Json     @db.JsonB
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, version])
+  @@index([projectId, createdAt(sort: Desc)])
+}
+
+model MediaAsset {
+  id             String    @id @default(cuid())
+  projectId      String?
+  type           AssetType
+  originalName   String    @db.VarChar(255)
+  storageKey     String    @unique @db.VarChar(500)
+  mimeType       String    @db.VarChar(127)
+  sizeBytes      BigInt
+  checksumSha256 String?   @db.VarChar(64)
+  width          Int?
+  height         Int?
+  durationSeconds Float?
+  metadata       Json?     @db.JsonB
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  deletedAt      DateTime? @db.Timestamptz(3)
+
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, createdAt(sort: Desc)])
+  @@index([type, createdAt(sort: Desc)])
+}
+
+model RenderJob {
+  id               String          @id @default(cuid())
+  projectId        String
+  status           RenderJobStatus @default(QUEUED)
+  progress         Int             @default(0)
+  manifest         Json            @db.JsonB
+  outputStorageKey String?         @db.VarChar(500)
+  errorCode        String?         @db.VarChar(80)
+  errorMessage     String?         @db.Text
+  attemptCount     Int             @default(0)
+  startedAt        DateTime?       @db.Timestamptz(3)
+  finishedAt       DateTime?       @db.Timestamptz(3)
+  createdAt        DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime        @updatedAt @db.Timestamptz(3)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+}

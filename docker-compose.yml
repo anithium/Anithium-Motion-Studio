@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: anithium-motion-studio-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: motion_studio
+      POSTGRES_PASSWORD: motion_studio_dev
+      POSTGRES_DB: anithium_motion_studio
+    ports:
+      - "5440:5432"
+    volumes:
+      - motion_studio_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U motion_studio -d anithium_motion_studio"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  motion_studio_postgres_data:
