@@ -55,7 +55,7 @@ export function extractInteractionOutput(payload: unknown): string {
       if (isRecord(item) && item.type === "text" && typeof item.text === "string") textParts.push(item.text);
     }
   }
-  return textParts.join("\n").trim();
+  return textParts.join("").trim();
 }
 
 export function fitStoryboardDurations(scenes: GeneratedStoryboardScene[], targetDurationSeconds: number): GeneratedStoryboardScene[] {
