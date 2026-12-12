@@ -92,7 +92,7 @@ export function ProjectVoiceoverGenerator({
       {savedVoiceover && (
         <div className="voiceover-preview">
           <span>SAVED PROJECT VOICEOVER · {savedVoiceover.originalName}{savedVoiceover.durationSeconds ? " · " + savedVoiceover.durationSeconds.toFixed(1) + "s" : ""}</span>
-          <audio key={savedVoiceover.id} controls preload="metadata" src={getAssetContentUrl(savedVoiceover.id)}>
+          <audio key={savedVoiceover.id} controls crossOrigin="use-credentials" preload="metadata" src={getAssetContentUrl(savedVoiceover.id)}>
             Your browser does not support audio playback.
           </audio>
         </div>
