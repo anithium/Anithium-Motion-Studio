@@ -149,3 +149,23 @@ a{color:inherit}
 .metadata-form{margin-bottom:22px}
 .field-label input[type=color]{height:42px;padding:4px;max-width:100px}
 @media(max-width:680px){.scene-actions{gap:12px}.metadata-grid{grid-template-columns:1fr}}
+
+.render-panel{margin:0 0 34px;padding:20px;border:1px solid #2a323d;background:linear-gradient(125deg,#11161c,#0d1014)}
+.render-intro{font-size:10px;color:#8994a0;line-height:1.6;margin:-5px 0 15px}
+.render-job-list{display:grid;gap:10px}
+.render-job-card{padding:14px;border:1px solid #2a323c;background:rgba(7,9,12,.55)}
+.render-job-top,.render-job-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.render-job-top strong{display:block;font-size:11px;font-weight:500;color:#e5eaf0}
+.render-job-top small{display:block;margin-top:4px;font-size:9px;color:#798594}
+.job-status{padding:5px 8px;border:1px solid #3a414b;color:#b5bec8;font-size:8px;letter-spacing:1px;text-transform:uppercase}
+.job-status-queued{border-color:#49546a;color:#b0bfd1}
+.job-status-rendering{border-color:#526b82;color:#a9c5df}
+.job-status-completed{border-color:#3e6655;color:#8fc6a8}
+.job-status-failed{border-color:#70474b;color:#e1a5aa}
+.job-status-cancelled{border-color:#49434b;color:#a69aa9}
+.render-progress-track{height:4px;background:#252d37;margin:13px 0 9px;overflow:hidden}
+.render-progress-track span{display:block;height:100%;background:#9db9d5;transition:width .25s ease}
+.render-job-bottom{font-size:9px;color:#84909d}
+.render-job-error{margin:10px 0 0;color:#d99b9f;font-size:10px;line-height:1.5}
+.render-empty{padding:18px;border:1px dashed #303844;color:#8b96a2;font-size:10px;line-height:1.6}
+@media(max-width:680px){.render-panel{padding:14px}.render-job-bottom{align-items:flex-start;flex-direction:column}}
