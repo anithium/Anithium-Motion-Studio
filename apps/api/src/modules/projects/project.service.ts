@@ -136,13 +136,30 @@ export async function createProject(input: CreateProjectInput) {
 
 export async function updateProject(projectId: string, input: UpdateProjectInput) {
   return prisma.$transaction(async (transaction) => {
-    const existing = await transaction.project.findFirst({
-      where: { id: projectId, archivedAt: null },
-      select: { id: true },
+    const lockedProject = await transaction.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "Project"
+      WHERE "id" = ${projectId} AND "archivedAt" IS NULL
+      FOR UPDATE
+    `;
+
+    if (lockedProject.length === 0) {
+      throw new AppError(404, "PROJECT_NOT_FOUND", "The requested project was not found.");
+    }
+
+    const latestVersion = await transaction.projectVersion.findFirst({
+      where: { projectId },
+      orderBy: { version: "desc" },
+      select: { version: true },
     });
 
-    if (!existing) {
-      throw new AppError(404, "PROJECT_NOT_FOUND", "The requested project was not found.");
+    if (input.expectedVersion !== undefined && latestVersion?.version !== input.expectedVersion) {
+      throw new AppError(
+        409,
+        "PROJECT_VERSION_CONFLICT",
+        "This project changed after you opened it. Refresh the project and apply your changes again.",
+        { expectedVersion: input.expectedVersion, currentVersion: latestVersion?.version ?? 0 },
+      );
     }
 
     const canvas = input.aspectRatio === undefined ? undefined : getCanvasSize(input.aspectRatio);
@@ -165,12 +182,6 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
       include: projectInclude,
     });
 
-    const latestVersion = await transaction.projectVersion.findFirst({
-      where: { projectId },
-      orderBy: { version: "desc" },
-      select: { version: true },
-    });
-
     await transaction.projectVersion.create({
       data: {
         projectId,
@@ -185,12 +196,14 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
 
 export async function archiveProject(projectId: string) {
   return prisma.$transaction(async (transaction) => {
-    const existing = await transaction.project.findFirst({
-      where: { id: projectId, archivedAt: null },
-      select: { id: true },
-    });
+    const lockedProject = await transaction.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "Project"
+      WHERE "id" = ${projectId} AND "archivedAt" IS NULL
+      FOR UPDATE
+    `;
 
-    if (!existing) {
+    if (lockedProject.length === 0) {
       throw new AppError(404, "PROJECT_NOT_FOUND", "The requested project was not found.");
     }
 
