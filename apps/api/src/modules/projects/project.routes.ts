@@ -31,3 +31,4 @@ projectRouter.post("/:projectId/generate-voiceover", aiGenerationRateLimit, gene
 projectRouter.get("/:projectId", getProject);
 projectRouter.patch("/:projectId", updateProject);
 projectRouter.post("/:projectId/archive", archiveProject);
+projectRouter.delete("/:projectId", permanentlyDeleteProject);
