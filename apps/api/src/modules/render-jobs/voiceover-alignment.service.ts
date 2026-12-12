@@ -121,10 +121,10 @@ function alignSourceWords(
   for (let i = 1; i <= sourceWords.length; i += 1) {
     for (let j = 1; j <= transcriptWords.length; j += 1) {
       const cell = i * rowSize + j;
-      const diagonal = costs[(i - 1) * rowSize + (j - 1)] +
+      const diagonal = (costs[(i - 1) * rowSize + (j - 1)] ?? 0) +
         tokenSubstitutionCost(sourceWords[i - 1]?.text ?? "", transcriptWords[j - 1]?.text ?? "");
-      const deletion = costs[(i - 1) * rowSize + j] + deletionCost;
-      const insertion = costs[i * rowSize + (j - 1)] + insertionCost;
+      const deletion = (costs[(i - 1) * rowSize + j] ?? 0) + deletionCost;
+      const insertion = (costs[i * rowSize + (j - 1)] ?? 0) + insertionCost;
       const minimum = Math.min(diagonal, deletion, insertion);
       costs[cell] = minimum;
       operations[cell] = minimum === diagonal ? 1 : minimum === deletion ? 2 : 3;
