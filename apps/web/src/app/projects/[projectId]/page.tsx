@@ -14,6 +14,7 @@ import {
 import {
   createProjectRenderJob,
   getRenderDownloadUrl,
+  getRenderPreviewUrl,
   listProjectRenderJobs,
   type RenderJobSummary,
 } from "../../../lib/api/render-jobs";
@@ -26,6 +27,7 @@ import {
   uploadProjectAsset,
   type ProjectAsset,
 } from "../../../lib/api/assets";
+import { SceneTimeline } from "./scene-timeline";
 
 const visualTypes: Array<{ value: ProjectSceneInput["visualType"]; label: string }> = [
   { value: "KINETIC_TYPOGRAPHY", label: "Kinetic typography" },
@@ -415,6 +417,7 @@ export default function ProjectDetailsPage() {
   }
 
   const latestVersion = project.versions[0]?.version ?? 1;
+  const latestCompletedRender = renderJobs.find((job) => job.status === "COMPLETED");
 
   return (
     <main className="studio-page">
@@ -475,7 +478,13 @@ export default function ProjectDetailsPage() {
         <div className="overview-stat"><span>PROJECT VERSION</span><strong>v{latestVersion}</strong></div>
       </section>
 
-
+      <SceneTimeline
+        scenes={project.scenes}
+        width={project.width}
+        height={project.height}
+        fps={project.fps}
+        onEditScene={openEditSceneForm}
+      />
 
       <section className="asset-panel">
         <div className="section-heading-row">
@@ -531,6 +540,23 @@ export default function ProjectDetailsPage() {
         </div>
         <p className="render-intro">A render uses the current saved scenes and canvas settings. The background worker must be running to process queued jobs.</p>
         {renderQueueError && <div className="inline-error">{renderQueueError}</div>}
+        {latestCompletedRender && (
+          <div className="render-playback-panel">
+            <div className="render-playback-heading">
+              <div><p className="overline">LATEST APPROVED OUTPUT</p><strong>Render playback</strong></div>
+              <span>MP4 · {formatDate(latestCompletedRender.createdAt)}</span>
+            </div>
+            <video
+              className="render-video-player"
+              controls
+              playsInline
+              preload="metadata"
+              src={getRenderPreviewUrl(latestCompletedRender.id)}
+            >
+              Your browser does not support MP4 playback.
+            </video>
+          </div>
+        )}
         {renderJobs.length > 0 ? (
           <div className="render-job-list">
             {renderJobs.map((job) => (

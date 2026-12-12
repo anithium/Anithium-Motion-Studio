@@ -102,6 +102,7 @@ Project changes create immutable project-version snapshots. Updates accept an op
 - `GET /api/v1/projects/:projectId/render-jobs` — list recent render jobs for a project.
 - `GET /api/v1/render-jobs/:renderJobId` — inspect render status, progress and failure details.
 - `GET /api/v1/render-jobs/:renderJobId/download` — download a completed MP4.
+- `GET /api/v1/render-jobs/:renderJobId/preview` — stream a completed MP4 inline for browser playback and seeking.
 
 The API creates and reports jobs; a separate worker processes them.
 
@@ -134,6 +135,8 @@ pnpm --filter @anithium/renderer render:sample
 - Scene-to-image assignments with database-backed relationships and version snapshots.
 - Image-backed scene rendering with worker-side path/signature validation and per-render memory limits.
 - PostgreSQL render queue and separate worker with progress, completion/failure state and local MP4 downloads.
+- Scene timeline with per-scene live frame preview, play/pause and frame scrubbing using the same SVG frame renderer as MP4 export.
+- Inline completed-MP4 playback with browser seeking plus a separate download action.
 - Deterministic SVG-to-MP4 renderer with kinetic typography, animated interface, diagram, object-animation and image-first scene strategies.
 - GitHub Actions CI for Prisma generation/schema validation, PostgreSQL integration tests, type-checking, builds and sample MP4 export.
 

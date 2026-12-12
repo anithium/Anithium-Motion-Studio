@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./svg": {
+      "types": "./dist/svg/create-frame.d.ts",
+      "import": "./dist/svg/create-frame.js"
     }
   },
   "scripts": {

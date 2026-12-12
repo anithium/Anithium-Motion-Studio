@@ -12,6 +12,30 @@ function parseId(value: string | string[] | undefined, label: string): string {
   return value;
 }
 
+async function resolveCompletedRenderFile(renderJobId: string): Promise<{ filePath: string; fileName: string }> {
+  const job = await renderJobService.getRenderJob(renderJobId);
+
+  if (job.status !== "COMPLETED" || !job.outputStorageKey) {
+    throw new AppError(409, "RENDER_NOT_READY", "This video is not ready to view or download yet.");
+  }
+
+  const outputDirectory = resolve(env.RENDER_OUTPUT_DIRECTORY);
+  const filePath = resolve(outputDirectory, job.outputStorageKey);
+  const relativePath = relative(outputDirectory, filePath);
+
+  if (relativePath.startsWith("..") || isAbsolute(relativePath)) {
+    throw new AppError(500, "RENDER_PATH_INVALID", "The render output path is invalid.");
+  }
+
+  try {
+    await access(filePath);
+  } catch {
+    throw new AppError(404, "RENDER_FILE_NOT_FOUND", "The rendered video file could not be found.");
+  }
+
+  return { filePath, fileName: basename(filePath) };
+}
+
 export const createProjectRenderJob: RequestHandler = async (request, response) => {
   const projectId = parseId(request.params.projectId, "project ID");
   const job = await renderJobService.createProjectRenderJob(projectId);
@@ -32,27 +56,20 @@ export const getRenderJob: RequestHandler = async (request, response) => {
 
 export const downloadRenderJob: RequestHandler = async (request, response, next) => {
   const renderJobId = parseId(request.params.renderJobId, "render job ID");
-  const job = await renderJobService.getRenderJob(renderJobId);
+  const file = await resolveCompletedRenderFile(renderJobId);
 
-  if (job.status !== "COMPLETED" || !job.outputStorageKey) {
-    throw new AppError(409, "RENDER_NOT_READY", "This video is not ready to download yet.");
-  }
+  response.download(file.filePath, file.fileName, (error) => {
+    if (error && !response.headersSent) next(error);
+  });
+};
 
-  const outputDirectory = resolve(env.RENDER_OUTPUT_DIRECTORY);
-  const filePath = resolve(outputDirectory, job.outputStorageKey);
-  const relativePath = relative(outputDirectory, filePath);
+export const previewRenderJob: RequestHandler = async (request, response, next) => {
+  const renderJobId = parseId(request.params.renderJobId, "render job ID");
+  const file = await resolveCompletedRenderFile(renderJobId);
 
-  if (relativePath.startsWith("..") || isAbsolute(relativePath)) {
-    throw new AppError(500, "RENDER_PATH_INVALID", "The render output path is invalid.");
-  }
-
-  try {
-    await access(filePath);
-  } catch {
-    throw new AppError(404, "RENDER_FILE_NOT_FOUND", "The rendered video file could not be found.");
-  }
-
-  response.download(filePath, basename(filePath), (error) => {
+  response.type("video/mp4");
+  response.setHeader("Content-Disposition", `inline; filename="${file.fileName}"`);
+  response.sendFile(file.filePath, (error) => {
     if (error && !response.headersSent) next(error);
   });
 };

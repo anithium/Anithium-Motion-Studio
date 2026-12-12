@@ -64,3 +64,7 @@ export async function listProjectRenderJobs(projectId: string): Promise<RenderJo
 export function getRenderDownloadUrl(renderJobId: string): string {
   return `${API_BASE_URL}/render-jobs/${encodeURIComponent(renderJobId)}/download`;
 }
+
+export function getRenderPreviewUrl(renderJobId: string): string {
+  return `${API_BASE_URL}/render-jobs/${encodeURIComponent(renderJobId)}/preview`;
+}
