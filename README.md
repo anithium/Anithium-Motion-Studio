@@ -47,7 +47,7 @@ pnpm worker:render
 
 The worker claims queued render jobs from PostgreSQL, renders them outside the API request lifecycle, updates job progress and stores MP4 files under `storage/renders`. Keep this process running while you use the Render video action in a project.
 
-The renderer now selects a composition strategy per scene: kinetic typography, animated interface panels, four-stage process diagrams, rotating geometric objects and image-first frames. Interface rows, diagram progress and object rotation are driven by the frame index, so the output is a deterministic animation. Video footage is accepted by the media library but is not composited into MP4 output yet; voiceover/audio mixing and AI asset planning remain separate extensions.
+The renderer now selects a composition strategy per scene: kinetic typography, animated interface panels, four-stage process diagrams, rotating geometric objects and image-first frames. Interface rows, diagram progress and object rotation are driven by the frame index, so the output is a deterministic animation. Video clips from the media library can be selected as scene backgrounds. The renderer loops or trims each clip to the scene duration, scales and crops it to the project canvas, and layers the scene motion graphics above it. Original clip audio is currently omitted; voiceover/audio mixing and AI asset planning remain separate extensions.
 
 ## Media asset library
 
@@ -70,7 +70,7 @@ Project asset endpoints:
 - `GET /api/v1/assets/:assetId/download` — download an asset.
 - `DELETE /api/v1/assets/:assetId` — soft-delete metadata and remove the local file.
 
-The project scene editor can select an uploaded image as a scene background. The selected image ID is stored in the scene-to-asset relation and included in the immutable project version. Render jobs copy the selected image storage key and MIME type into their manifest; the worker loads and re-validates the image before the renderer composites it behind the scene typography. A scene currently uses one selected image background; full multi-image layers, animated image transitions, video/audio composition and AI asset planning are subsequent extensions.
+The project scene editor can select one uploaded image or video clip as a scene background. The selected asset ID is stored in the scene-to-asset relation and included in the immutable project version. Render jobs copy the asset storage key and MIME type into their manifest; the worker loads and re-validates the file before the renderer composites it behind the scene motion graphics. Video clips are looped or trimmed to the scene duration and cropped to the project canvas. Original clip audio is not mixed into the MP4 yet; full multi-layer media, animated transitions, voiceover/audio composition and AI asset planning are subsequent extensions.
 
 ## Database commands
 
@@ -132,8 +132,8 @@ pnpm --filter @anithium/renderer render:sample
 - Project CRUD API with pagination, search, status filtering, archiving and scene replacement.
 - Immutable project snapshots and optimistic version checks for edits.
 - Project-level media upload/library with file-signature checks, SHA-256 checksums, local storage, download and deletion.
-- Scene-to-image assignments with database-backed relationships and version snapshots.
-- Image-backed scene rendering with worker-side path/signature validation and per-render memory limits.
+- Scene-to-image/video assignments with database-backed relationships and version snapshots.
+- Image- and video-backed scene rendering with worker-side path/signature validation, per-render memory limits and deterministic clip timing.
 - PostgreSQL render queue and separate worker with progress, completion/failure state and local MP4 downloads.
 - Scene timeline with per-scene live frame preview, play/pause and frame scrubbing using the same SVG frame renderer as MP4 export.
 - Inline completed-MP4 playback with browser seeking plus a separate download action.
