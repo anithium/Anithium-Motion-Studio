@@ -167,7 +167,16 @@ let stopping = false;
 async function claimNextJob(): Promise<ClaimedRenderJob | null> {
   const leaseCutoff = getRenderWorkerLeaseCutoff();
   const exhaustedJobs = await prisma.$queryRaw<Array<{ id: string; workerLeaseId: string | null }>>`
-    UPDATE "RenderJob"
+    WITH expired_jobs AS (
+      SELECT "id", "workerLeaseId"
+      FROM "RenderJob"
+      WHERE
+        "status" = 'RENDERING'::"RenderJobStatus"
+        AND "updatedAt" < ${leaseCutoff}
+        AND "attemptCount" >= ${RENDER_WORKER_MAX_ATTEMPTS}
+      FOR UPDATE SKIP LOCKED
+    )
+    UPDATE "RenderJob" AS job
     SET
       "status" = 'FAILED'::"RenderJobStatus",
       "errorCode" = 'WORKER_LEASE_EXPIRED',
@@ -175,11 +184,9 @@ async function claimNextJob(): Promise<ClaimedRenderJob | null> {
       "finishedAt" = CURRENT_TIMESTAMP,
       "workerLeaseId" = NULL,
       "updatedAt" = CURRENT_TIMESTAMP
-    WHERE
-      "status" = 'RENDERING'::"RenderJobStatus"
-      AND "updatedAt" < ${leaseCutoff}
-      AND "attemptCount" >= ${RENDER_WORKER_MAX_ATTEMPTS}
-    RETURNING "id", "workerLeaseId"
+    FROM expired_jobs
+    WHERE job."id" = expired_jobs."id"
+    RETURNING job."id", expired_jobs."workerLeaseId" AS "workerLeaseId"
   `;
 
   for (const exhaustedJob of exhaustedJobs) {
