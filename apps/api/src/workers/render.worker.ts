@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { dirname, resolve, join, relative, isAbsolute } from "node:path";
 import { renderManifestSchema, type RenderManifest } from "@anithium/shared";
@@ -6,10 +7,18 @@ import { renderVideo } from "@anithium/renderer";
 import { alignProjectVoiceoverLocally } from "../modules/render-jobs/voiceover-alignment.service.js";
 import { env } from "../config/env.js";
 import { prisma } from "../infrastructure/database/prisma.js";
+import {
+  getRenderWorkerLeaseCutoff,
+  renderAttemptStorageKey,
+  RENDER_WORKER_HEARTBEAT_INTERVAL_MS,
+  RENDER_WORKER_MAX_ATTEMPTS,
+} from "./render-worker-lease.js";
 
 type ClaimedRenderJob = {
   id: string;
   manifest: unknown;
+  leaseId: string;
+  previousLeaseId: string | null;
 };
 
 const outputDirectory = resolve(env.RENDER_OUTPUT_DIRECTORY);
@@ -156,11 +165,50 @@ const sleep = (milliseconds: number) =>
 let stopping = false;
 
 async function claimNextJob(): Promise<ClaimedRenderJob | null> {
+  const leaseCutoff = getRenderWorkerLeaseCutoff();
+  const exhaustedJobs = await prisma.$queryRaw<Array<{ id: string; workerLeaseId: string | null }>>`
+    UPDATE "RenderJob"
+    SET
+      "status" = 'FAILED'::"RenderJobStatus",
+      "errorCode" = 'WORKER_LEASE_EXPIRED',
+      "errorMessage" = 'The render worker stopped unexpectedly and the automatic retry limit was reached.',
+      "finishedAt" = CURRENT_TIMESTAMP,
+      "workerLeaseId" = NULL,
+      "updatedAt" = CURRENT_TIMESTAMP
+    WHERE
+      "status" = 'RENDERING'::"RenderJobStatus"
+      AND "updatedAt" < ${leaseCutoff}
+      AND "attemptCount" >= ${RENDER_WORKER_MAX_ATTEMPTS}
+    RETURNING "id", "workerLeaseId"
+  `;
+
+  for (const exhaustedJob of exhaustedJobs) {
+    if (exhaustedJob.workerLeaseId) {
+      const abandonedPath = resolve(
+        outputDirectory,
+        renderAttemptStorageKey(exhaustedJob.id, exhaustedJob.workerLeaseId),
+      );
+      await rm(abandonedPath, { force: true }).catch(() => undefined);
+    }
+    console.error("Render job " + exhaustedJob.id + " exhausted its worker recovery attempts.");
+  }
+
+  const leaseId = randomUUID();
   const jobs = await prisma.$queryRaw<ClaimedRenderJob[]>`
     WITH next_job AS (
-      SELECT "id"
+      SELECT "id", "workerLeaseId" AS "previousLeaseId"
       FROM "RenderJob"
-      WHERE "status" = 'QUEUED'::"RenderJobStatus"
+      WHERE
+        (
+          "status" = 'QUEUED'::"RenderJobStatus"
+          AND "attemptCount" < ${RENDER_WORKER_MAX_ATTEMPTS}
+        )
+        OR
+        (
+          "status" = 'RENDERING'::"RenderJobStatus"
+          AND "updatedAt" < ${leaseCutoff}
+          AND "attemptCount" < ${RENDER_WORKER_MAX_ATTEMPTS}
+        )
       ORDER BY "createdAt" ASC
       FOR UPDATE SKIP LOCKED
       LIMIT 1
@@ -174,19 +222,56 @@ async function claimNextJob(): Promise<ClaimedRenderJob | null> {
       "finishedAt" = NULL,
       "errorCode" = NULL,
       "errorMessage" = NULL,
+      "workerLeaseId" = ${leaseId},
+      "outputStorageKey" = NULL,
       "updatedAt" = CURRENT_TIMESTAMP
     FROM next_job
     WHERE job."id" = next_job."id"
-    RETURNING job."id", job."manifest"
+    RETURNING
+      job."id",
+      job."manifest",
+      job."workerLeaseId" AS "leaseId",
+      next_job."previousLeaseId"
   `;
 
-  return jobs[0] ?? null;
+  const job = jobs[0] ?? null;
+  if (job?.previousLeaseId) {
+    const abandonedPath = resolve(
+      outputDirectory,
+      renderAttemptStorageKey(job.id, job.previousLeaseId),
+    );
+    await rm(abandonedPath, { force: true }).catch(() => undefined);
+  }
+  return job;
+}
+
+function startRenderWorkerHeartbeat(job: ClaimedRenderJob): () => void {
+  let updateInFlight = false;
+  const timer = setInterval(() => {
+    if (updateInFlight) return;
+    updateInFlight = true;
+    void prisma.renderJob.updateMany({
+      where: { id: job.id, status: "RENDERING", workerLeaseId: job.leaseId },
+      data: { updatedAt: new Date() },
+    }).then((result) => {
+      if (result.count === 0) {
+        console.warn("Render job " + job.id + " no longer belongs to this worker lease.");
+      }
+    }).catch((error: unknown) => {
+      console.error("Render worker heartbeat failed for " + job.id + ":", error);
+    }).finally(() => {
+      updateInFlight = false;
+    });
+  }, RENDER_WORKER_HEARTBEAT_INTERVAL_MS);
+  timer.unref();
+  return () => clearInterval(timer);
 }
 
 async function processJob(job: ClaimedRenderJob): Promise<void> {
-  const outputKey = join("renders", job.id + ".mp4").replaceAll("\\", "/");
+  const outputKey = renderAttemptStorageKey(job.id, job.leaseId);
   const outputPath = resolve(outputDirectory, outputKey);
   let lastReportedProgress = -1;
+  const stopHeartbeat = startRenderWorkerHeartbeat(job);
 
   try {
     const manifest = renderManifestSchema.parse(job.manifest);
@@ -194,6 +279,7 @@ async function processJob(job: ClaimedRenderJob): Promise<void> {
     const videoAssetBuffers = await loadVideoAssets(manifest);
     const audioAssetBuffers = await loadAudioAssets(manifest);
     await mkdir(dirname(outputPath), { recursive: true });
+    await rm(outputPath, { force: true });
 
     const voiceoverBuffer = manifest.voiceoverTrack
       ? audioAssetBuffers[manifest.voiceoverTrack.storageKey]
@@ -217,15 +303,15 @@ async function processJob(job: ClaimedRenderJob): Promise<void> {
         if (progress >= lastReportedProgress + 2) {
           lastReportedProgress = progress;
           await prisma.renderJob.updateMany({
-            where: { id: job.id, status: "RENDERING" },
-            data: { progress },
+            where: { id: job.id, status: "RENDERING", workerLeaseId: job.leaseId },
+            data: { progress, updatedAt: new Date() },
           });
         }
       },
     });
 
-    await prisma.renderJob.update({
-      where: { id: job.id },
+    const completed = await prisma.renderJob.updateMany({
+      where: { id: job.id, status: "RENDERING", workerLeaseId: job.leaseId },
       data: {
         status: "COMPLETED",
         progress: 100,
@@ -233,25 +319,39 @@ async function processJob(job: ClaimedRenderJob): Promise<void> {
         finishedAt: new Date(),
         errorCode: null,
         errorMessage: null,
+        workerLeaseId: null,
       },
     });
+
+    if (completed.count === 0) {
+      await rm(outputPath, { force: true }).catch(() => undefined);
+      console.warn("Discarded output for render job " + job.id + " because its worker lease expired.");
+      return;
+    }
 
     console.info("Render job " + job.id + " completed: " + outputPath);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     await rm(outputPath, { force: true }).catch(() => undefined);
 
-    await prisma.renderJob.update({
-      where: { id: job.id },
+    const failed = await prisma.renderJob.updateMany({
+      where: { id: job.id, status: "RENDERING", workerLeaseId: job.leaseId },
       data: {
         status: "FAILED",
         errorCode: "RENDER_FAILED",
         errorMessage: message.slice(0, 4000),
         finishedAt: new Date(),
+        workerLeaseId: null,
       },
     });
 
+    if (failed.count === 0) {
+      console.warn("Ignored failure from an expired worker lease for render job " + job.id + ".");
+      return;
+    }
     console.error("Render job " + job.id + " failed:", message);
+  } finally {
+    stopHeartbeat();
   }
 }
 

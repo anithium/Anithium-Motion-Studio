@@ -133,6 +133,7 @@ model RenderJob {
   errorCode        String?         @db.VarChar(80)
   errorMessage     String?         @db.Text
   attemptCount     Int             @default(0)
+  workerLeaseId     String?         @db.VarChar(64)
   startedAt        DateTime?       @db.Timestamptz(3)
   finishedAt       DateTime?       @db.Timestamptz(3)
   createdAt        DateTime        @default(now()) @db.Timestamptz(3)
