@@ -77,6 +77,7 @@ test("project lifecycle persists ordered scenes and immutable versions", async (
     assert.equal(manifest.scenes[0]?.durationFrames, 180);
 
     await updateProject(created.id, updateProjectInputSchema.parse({
+      expectedVersion: 1,
       title: `${titlePrefix}-updated`,
       scenes: [
         {
@@ -87,6 +88,14 @@ test("project lifecycle persists ordered scenes and immutable versions", async (
         },
       ],
     }));
+
+    await assert.rejects(
+      () => updateProject(created.id, updateProjectInputSchema.parse({
+        expectedVersion: 1,
+        title: "Stale editor update",
+      })),
+      (error: unknown) => error instanceof AppError && error.statusCode === 409,
+    );
 
     const updatedDetail = await getProject(created.id);
     assert.equal(updatedDetail.title, `${titlePrefix}-updated`);

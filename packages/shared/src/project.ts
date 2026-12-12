@@ -52,9 +52,10 @@ export const updateProjectInputSchema = z.object({
   status: editableProjectStatusSchema.optional(),
   expectedVersion: z.number().int().positive().optional(),
   scenes: z.array(projectSceneInputSchema).max(40).optional(),
-}).refine((value) => Object.values(value).some((entry) => entry !== undefined), {
-  message: "At least one field must be provided.",
-});
+}).refine(
+  (value) => Object.entries(value).some(([key, entry]) => key !== "expectedVersion" && entry !== undefined),
+  { message: "At least one project field must be provided." },
+);
 
 export const listProjectsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),

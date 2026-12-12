@@ -27,8 +27,8 @@ test("project list query rejects excessive page sizes", () => {
   assert.equal(result.success, false);
 });
 
-test("project update requires at least one field", () => {
-  const result = updateProjectInputSchema.safeParse({});
-
-  assert.equal(result.success, false);
+test("project update requires a change beyond the expected version token", () => {
+  assert.equal(updateProjectInputSchema.safeParse({}).success, false);
+  assert.equal(updateProjectInputSchema.safeParse({ expectedVersion: 1 }).success, false);
+  assert.equal(updateProjectInputSchema.safeParse({ expectedVersion: 1, title: "Updated" }).success, true);
 });
