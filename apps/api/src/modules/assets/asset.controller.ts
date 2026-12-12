@@ -33,19 +33,85 @@ export const listProjectAssets: RequestHandler = async (request, response) => {
   response.status(200).json({ data: assets });
 };
 
+export type SingleByteRange = { start: number; end: number };
+
+/** Parse a single HTTP byte range. Undefined means no Range header; null means invalid. */
+export function parseSingleByteRange(
+  header: string | undefined,
+  size: number,
+): SingleByteRange | null | undefined {
+  if (!header) return undefined;
+  if (!Number.isSafeInteger(size) || size <= 0) return null;
+
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!match) return null;
+
+  const startText = match[1] ?? "";
+  const endText = match[2] ?? "";
+  if (!startText && !endText) return null;
+
+  if (!startText) {
+    const suffixLength = Number(endText);
+    if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) return null;
+    return {
+      start: Math.max(0, size - suffixLength),
+      end: size - 1,
+    };
+  }
+
+  const start = Number(startText);
+  const requestedEnd = endText ? Number(endText) : size - 1;
+  if (
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(requestedEnd) ||
+    start < 0 ||
+    requestedEnd < start ||
+    start >= size
+  ) {
+    return null;
+  }
+
+  return { start, end: Math.min(requestedEnd, size - 1) };
+}
+
 async function streamAsset(request: Parameters<RequestHandler>[0], response: Parameters<RequestHandler>[1], inline: boolean) {
   const assetId = parseId(request.params.assetId, "asset ID");
   const result = await assetService.getAssetFile(assetId);
+  const size = result.asset.sizeBytes;
+  const range = parseSingleByteRange(request.headers.range, size);
 
   response.setHeader("Content-Type", result.asset.mimeType);
-  response.setHeader("Content-Length", String(result.asset.sizeBytes));
+  response.setHeader("Accept-Ranges", "bytes");
   response.setHeader("X-Content-Type-Options", "nosniff");
   response.setHeader(
     "Content-Disposition",
     (inline ? "inline" : "attachment") + "; filename*=UTF-8''" + encodeURIComponent(result.downloadName),
   );
 
-  const stream = createReadStream(result.filePath);
+  if (range === null) {
+    response.status(416);
+    response.setHeader("Content-Range", `bytes */${size}`);
+    response.end();
+    return;
+  }
+
+  const start = range?.start ?? 0;
+  const end = range?.end ?? size - 1;
+  response.setHeader("Content-Length", String(end - start + 1));
+
+  if (range) {
+    response.status(206);
+    response.setHeader("Content-Range", `bytes ${start}-${end}/${size}`);
+  } else {
+    response.status(200);
+  }
+
+  if (request.method === "HEAD") {
+    response.end();
+    return;
+  }
+
+  const stream = createReadStream(result.filePath, { start, end });
   stream.on("error", (error) => {
     if (!response.headersSent) {
       response.status(500).json({

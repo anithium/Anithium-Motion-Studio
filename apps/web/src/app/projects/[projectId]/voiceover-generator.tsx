@@ -24,7 +24,7 @@ export function SceneVoiceoverGenerator({
   disabled = false,
   onGenerated,
 }: SceneVoiceoverGeneratorProps) {
-  const [voice, setVoice] = useState<TtsVoice>("Kore");
+  const [voice, setVoice] = useState<TtsVoice>("Iapetus");
   const [style, setStyle] = useState<string>(ttsStyleOptions[0].value);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);

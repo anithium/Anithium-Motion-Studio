@@ -5,7 +5,7 @@ import { generateSceneVoiceover, ttsVoiceNames } from "./speech.service.js";
 
 const generateVoiceoverSchema = z.object({
   narration: z.string().trim().min(1).max(6000),
-  voice: z.enum(ttsVoiceNames).default("Kore"),
+  voice: z.enum(ttsVoiceNames).default("Iapetus"),
   style: z.string().trim().min(1).max(160).default("clear, natural narration"),
 });
 

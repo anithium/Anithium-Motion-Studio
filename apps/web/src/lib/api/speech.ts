@@ -4,20 +4,18 @@ const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
 
 export const ttsVoiceOptions = [
-  { value: "Kore", label: "Kore · firm" },
-  { value: "Aoede", label: "Aoede · breezy" },
-  { value: "Charon", label: "Charon · informative" },
-  { value: "Puck", label: "Puck · upbeat" },
-  { value: "Zephyr", label: "Zephyr · bright" },
-  { value: "Fenrir", label: "Fenrir · excitable" },
-  { value: "Leda", label: "Leda · youthful" },
-  { value: "Orus", label: "Orus · firm" },
+  { value: "Iapetus", label: "Iapetus · clear male" },
+  { value: "Charon", label: "Charon · informative male" },
+  { value: "Orus", label: "Orus · firm male" },
+  { value: "Alnilam", label: "Alnilam · firm male" },
+  { value: "Sadaltager", label: "Sadaltager · knowledgeable male" },
+  { value: "Zubenelgenubi", label: "Zubenelgenubi · casual male" },
 ] as const;
 
 export type TtsVoice = (typeof ttsVoiceOptions)[number]["value"];
 
 export const ttsStyleOptions = [
-  { value: "clear, natural narration", label: "Clear and natural" },
+  { value: "natural conversational delivery, clear diction, steady medium pace", label: "Natural and clear" },
   { value: "confident, precise and professional", label: "Confident and professional" },
   { value: "warm, friendly and conversational", label: "Warm and conversational" },
   { value: "calm, measured and thoughtful", label: "Calm and thoughtful" },

@@ -53,6 +53,12 @@ The renderer now selects a composition strategy per scene: kinetic typography, a
 
 Configure `GEMINI_API_KEY` in `apps/api/.env` to enable the project-level **Script & storyboard** assistant. The provider adapter uses Gemini's Interactions API with JSON-schema output and defaults to `gemini-3.5-flash-lite`; override `GEMINI_MODEL` when needed. The default is the low-latency, cost-effective Flash-Lite model; check your account's current Gemini API tier and data-use terms before production use. The key remains server-side. The generator creates an editable, unsaved draft with a hook, complete narration script and 3–12 scene cards. Scene lengths are normalized to the requested 15–90 second runtime. Review and edit the draft, then append it to the timeline or explicitly replace the existing scenes. Applying the draft saves it through the normal versioned project update path. No AI output is saved automatically.
 
+## Hinglish voiceovers and browser playback
+
+The voiceover editor defaults to Google's `Iapetus` prebuilt voice (described by Google as clear and male) and offers other male voice presets. Gemini automatically detects supported languages from the text. For Hinglish, write the Hindi parts in Roman script and keep technical terms in English; the selected voice follows the script, while the delivery style controls pacing and expression. The editor does not translate English text into Hinglish automatically.
+
+Generated audio preview and downloads support HTTP byte ranges (`206 Partial Content`) so browsers can load WAV metadata and seek through the file without downloading the entire asset first.
+
 ## AI voiceover generation
 
 Set `GEMINI_API_KEY` in `apps/api/.env`. Scene voiceover generation uses the Gemini Interactions API with the `GEMINI_TTS_MODEL` setting, defaulting to `gemini-3.8-flash-lite-tts`. The same server-side key used for storyboard generation is reused; no second key is required. Open an existing scene, add narration, choose a voice and delivery style, and select **Generate voiceover**. The generated WAV is stored in the project media library, attached as the scene's audio track, and saved with the narration in a new immutable project version. Regenerating replaces the previous audio assignment; the older media asset remains in the library.
