@@ -37,6 +37,8 @@ pnpm dev
 
 Open `http://localhost:3000` for the dashboard. The API listens on `http://localhost:4000`.
 
+The API uses the hosting platform's `PORT` value when `API_PORT` is not explicitly configured. It intentionally keeps `API_HOST=127.0.0.1` as the default; binding to `0.0.0.0` should be an explicit deployment decision made only after authentication and access controls are in place. Do not expose the current unauthenticated API directly to the public internet.
+
 ## Run the render worker
 
 Start a second terminal in the repository root and run:
