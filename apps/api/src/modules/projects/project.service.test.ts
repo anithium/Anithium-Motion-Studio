@@ -17,11 +17,12 @@ import {
   updateProject,
 } from "./project.service.js";
 
-test("project lifecycle persists ordered scenes and immutable versions", async () => {
+test("project lifecycle persists scenes, image assignments, render manifests and versions", async () => {
   await prisma.$connect();
 
   const titlePrefix = `integration-${randomUUID()}`;
   let projectId: string | undefined;
+  let mediaAssetId: string | undefined;
 
   try {
     const created = await createProject(createProjectInputSchema.parse({
@@ -56,6 +57,46 @@ test("project lifecycle persists ordered scenes and immutable versions", async (
     const initialDetail = await getProject(created.id);
     assert.equal(initialDetail.versions[0]?.version, 1);
 
+    const imageAsset = await prisma.mediaAsset.create({
+      data: {
+        projectId: created.id,
+        type: "IMAGE",
+        originalName: "scene-background.png",
+        storageKey: `images/${randomUUID()}.png`,
+        mimeType: "image/png",
+        sizeBytes: BigInt(64),
+        checksumSha256: "a".repeat(64),
+      },
+    });
+    mediaAssetId = imageAsset.id;
+
+    await updateProject(created.id, updateProjectInputSchema.parse({
+      expectedVersion: 1,
+      scenes: [
+        {
+          title: "Opening hook",
+          headline: "A WEBSITE CAN MANIPULATE AI",
+          narration: "An agent reads untrusted external content.",
+          visualType: "KINETIC_TYPOGRAPHY",
+          durationSeconds: 6,
+          assetIds: [imageAsset.id],
+        },
+        {
+          title: "Protection",
+          headline: "LIMIT PERMISSIONS",
+          narration: "Require approval for sensitive actions.",
+          visualType: "ANIMATED_INTERFACE",
+          durationSeconds: 5,
+          assetIds: [],
+        },
+      ],
+    }));
+
+    const linkedProject = await getProject(created.id);
+    assert.equal(linkedProject.scenes[0]?.assets[0]?.assetId, imageAsset.id);
+    assert.equal(linkedProject.scenes[0]?.assets[0]?.asset.originalName, "scene-background.png");
+    assert.equal(linkedProject.versions[0]?.version, 2);
+
     const renderJob = await createProjectRenderJob(created.id);
     assert.equal(renderJob.status, "QUEUED");
     assert.equal(renderJob.progress, 0);
@@ -68,16 +109,23 @@ test("project lifecycle persists ordered scenes and immutable versions", async (
       width: number;
       height: number;
       fps: number;
-      scenes: Array<{ headline: string; durationFrames: number }>;
+      scenes: Array<{
+        headline: string;
+        durationFrames: number;
+        imageAsset?: { storageKey: string; mimeType: string };
+      }>;
     };
     assert.equal(manifest.width, 1920);
     assert.equal(manifest.height, 1080);
     assert.equal(manifest.scenes.length, 2);
     assert.equal(manifest.scenes[0]?.headline, "A WEBSITE CAN MANIPULATE AI");
     assert.equal(manifest.scenes[0]?.durationFrames, 180);
+    assert.equal(manifest.scenes[0]?.imageAsset?.storageKey, imageAsset.storageKey);
+    assert.equal(manifest.scenes[0]?.imageAsset?.mimeType, "image/png");
+    assert.equal(manifest.scenes[1]?.imageAsset, undefined);
 
     await updateProject(created.id, updateProjectInputSchema.parse({
-      expectedVersion: 1,
+      expectedVersion: 2,
       title: `${titlePrefix}-updated`,
       scenes: [
         {
@@ -85,13 +133,14 @@ test("project lifecycle persists ordered scenes and immutable versions", async (
           headline: "REVIEW BEFORE YOU ACT",
           visualType: "DIAGRAM",
           durationSeconds: 8,
+          assetIds: [],
         },
       ],
     }));
 
     await assert.rejects(
       () => updateProject(created.id, updateProjectInputSchema.parse({
-        expectedVersion: 1,
+        expectedVersion: 2,
         title: "Stale editor update",
       })),
       (error: unknown) => error instanceof AppError && error.statusCode === 409,
@@ -103,7 +152,7 @@ test("project lifecycle persists ordered scenes and immutable versions", async (
     assert.equal(updatedDetail.scenes[0]?.position, 0);
     assert.deepEqual(
       updatedDetail.versions.map((item) => item.version),
-      [2, 1],
+      [3, 2, 1],
     );
 
     const activeProjects = await listProjects(listProjectsQuerySchema.parse({
@@ -125,8 +174,11 @@ test("project lifecycle persists ordered scenes and immutable versions", async (
     }));
     assert.equal(archivedProjects.pagination.total, 1);
   } finally {
+    if (mediaAssetId) {
+      await prisma.mediaAsset.delete({ where: { id: mediaAssetId } }).catch(() => undefined);
+    }
     if (projectId) {
-      await prisma.project.delete({ where: { id: projectId } });
+      await prisma.project.delete({ where: { id: projectId } }).catch(() => undefined);
     }
     await prisma.$disconnect();
   }
