@@ -1,6 +1,8 @@
 import cors from "cors";
-import express, { type ErrorRequestHandler, type Express } from "express";
+import express, { type Express } from "express";
 import helmet from "helmet";
+import { errorHandler } from "./middleware/error-handler.js";
+import { projectRouter } from "./modules/projects/project.routes.js";
 
 export function createApp(webOrigin: string): Express {
   const app = express();
@@ -18,18 +20,13 @@ export function createApp(webOrigin: string): Express {
     });
   });
 
+  app.use("/api/v1/projects", projectRouter);
+
   app.use((_request, response) => {
     response.status(404).json({
       error: { code: "NOT_FOUND", message: "The requested resource was not found." },
     });
   });
-
-  const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => {
-    console.error("Unhandled API error:", error);
-    response.status(500).json({
-      error: { code: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred." },
-    });
-  };
 
   app.use(errorHandler);
   return app;
