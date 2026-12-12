@@ -162,7 +162,6 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
       );
     }
 
-    const canvas = input.aspectRatio === undefined ? undefined : getCanvasSize(input.aspectRatio);
     const projectData: Prisma.ProjectUpdateInput = {
       ...(input.title === undefined ? {} : { title: input.title }),
       ...(input.description === undefined ? {} : { description: input.description }),
