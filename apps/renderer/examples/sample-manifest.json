@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "scenes": [
+    {
+      "id": "scene-01",
+      "kicker": "ANITHIUM / CREATIVE SYSTEM",
+      "headline": "IDEAS INTO MOTION",
+      "body": "A new way to build technical stories.",
+      "durationFrames": 90,
+      "accentColor": "#9db9d5"
+    },
+    {
+      "id": "scene-02",
+      "kicker": "MOTION DESIGN / 001",
+      "headline": "BUILT WITH INTENT",
+      "body": "Typography. Interfaces. Visual systems.",
+      "durationFrames": 90,
+      "accentColor": "#b7c7d8"
+    }
+  ]
+}

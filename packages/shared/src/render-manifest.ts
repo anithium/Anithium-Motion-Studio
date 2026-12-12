@@ -15,6 +15,21 @@ export const renderManifestSchema = z.object({
   height: z.number().int().min(360).max(3840),
   fps: z.number().int().min(12).max(60),
   scenes: z.array(renderSceneSchema).min(1).max(120),
+}).superRefine((manifest, context) => {
+  if (manifest.width % 2 !== 0 || manifest.height % 2 !== 0) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Video width and height must be even numbers for H.264 yuv420p output.",
+    });
+  }
+
+  const totalFrames = manifest.scenes.reduce((sum, scene) => sum + scene.durationFrames, 0);
+  if (totalFrames > manifest.fps * 180) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "A render manifest cannot exceed three minutes.",
+    });
+  }
 });
 
 export type RenderScene = z.infer<typeof renderSceneSchema>;
