@@ -16,5 +16,11 @@
   "devDependencies": {
     "prettier": "^3.5.0",
     "typescript": "^5.7.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "sharp"
+    ]
   }
 }
