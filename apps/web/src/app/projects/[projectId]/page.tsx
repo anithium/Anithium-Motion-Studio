@@ -543,7 +543,7 @@ export default function ProjectDetailsPage() {
         {latestCompletedRender && (
           <div className="render-playback-panel">
             <div className="render-playback-heading">
-              <div><p className="overline">LATEST APPROVED OUTPUT</p><strong>Render playback</strong></div>
+              <div><p className="overline">LATEST RENDER OUTPUT</p><strong>Render playback</strong></div>
               <span>MP4 · {formatDate(latestCompletedRender.createdAt)}</span>
             </div>
             <video
