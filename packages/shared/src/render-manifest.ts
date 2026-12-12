@@ -8,7 +8,7 @@ export const renderSceneSchema = z.object({
   durationFrames: z.number().int().positive().max(3600),
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   imageAsset: z.object({
-    storageKey: z.string().min(1).max(500).refine((key) => !key.startsWith("/") && !key.includes("..") && !key.includes("\\\\"), {
+    storageKey: z.string().min(1).max(500).refine((key) => !key.startsWith("/") && !key.includes("..") && !key.includes("\\"), {
       message: "Image storage keys must be relative and may not contain traversal segments.",
     }),
     mimeType: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif"]),
