@@ -261,7 +261,10 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
               }}>Restart</button>
               <button className="primary-button" type="button" onClick={() => {
                 if (sequenceMode) {
-                  setSequencePlaying((current) => !current);
+                  if (!sequencePlaying && safeSequenceFrame >= sequenceFrameCount - 1) {
+                    setSequenceFrame(0);
+                  }
+                  setSequencePlaying(!sequencePlaying);
                   return;
                 }
                 setSequenceMode(false);
