@@ -165,3 +165,19 @@ export async function archiveProject(projectId: string): Promise<void> {
     { method: "POST" },
   );
 }
+
+
+export type PermanentProjectDeleteResult = {
+  projectId: string;
+  deletedAssets: number;
+  deletedRenderJobs: number;
+  cleanupFailures: number;
+};
+
+export async function permanentlyDeleteProject(projectId: string): Promise<PermanentProjectDeleteResult> {
+  const result = await apiRequest<{ data: PermanentProjectDeleteResult }>(
+    `/projects/${encodeURIComponent(projectId)}`,
+    { method: "DELETE" },
+  );
+  return result.data;
+}

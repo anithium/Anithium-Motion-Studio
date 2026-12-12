@@ -16,6 +16,29 @@ export function WorkspaceAuthGate({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [retryKey, setRetryKey] = useState(0);
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
+
+  useEffect(() => {
+    let savedTheme: "dark" | "light" = "dark";
+    try {
+      savedTheme = window.localStorage.getItem("ams-theme") === "light" ? "light" : "dark";
+    } catch {
+      savedTheme = "dark";
+    }
+    document.documentElement.dataset.theme = savedTheme;
+    setTheme(savedTheme);
+  }, []);
+
+  function toggleTheme() {
+    const nextTheme = theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = nextTheme;
+    setTheme(nextTheme);
+    try {
+      window.localStorage.setItem("ams-theme", nextTheme);
+    } catch {
+      // Theme still applies for the current session when storage is unavailable.
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -145,9 +168,17 @@ export function WorkspaceAuthGate({ children }: { children: ReactNode }) {
 
   return (
     <>
-      {authEnabled && <button className="auth-lock-button" type="button" onClick={handleLogout} disabled={busy}>
-        {busy ? "LOCKING…" : "LOCK WORKSPACE"}
-      </button>}
+      <div className="workspace-toolbar">
+        <button className="theme-toggle-button" type="button" onClick={toggleTheme}
+          aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          aria-pressed={theme === "light"}>
+          <span aria-hidden="true">{theme === "dark" ? "☼" : "◐"}</span>
+          {theme === "dark" ? "LIGHT MODE" : "DARK MODE"}
+        </button>
+        {authEnabled && <button className="auth-lock-button" type="button" onClick={handleLogout} disabled={busy}>
+          {busy ? "LOCKING…" : "LOCK WORKSPACE"}
+        </button>}
+      </div>
       {children}
     </>
   );

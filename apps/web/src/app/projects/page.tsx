@@ -6,6 +6,7 @@ import type { ProjectAspectRatio, ProjectStatusValue } from "@anithium/shared";
 import {
   createProject,
   listProjects,
+  permanentlyDeleteProject,
   type ProjectListResult,
 } from "../../lib/api/projects";
 
@@ -52,6 +53,10 @@ export default function ProjectsPage() {
   const [description, setDescription] = useState("");
   const [aspectRatio, setAspectRatio] = useState<ProjectAspectRatio>("9:16");
   const [createError, setCreateError] = useState<string | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<{ projectId: string; message: string } | null>(null);
+  const [deleteNotice, setDeleteNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -100,6 +105,43 @@ export default function ProjectsPage() {
       setCreateError(cause instanceof Error ? cause.message : "Unable to create project.");
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function handlePermanentDelete(projectId: string) {
+    if (deletingProjectId) return;
+    const previousTotal = result?.meta.total ?? 0;
+    setDeletingProjectId(projectId);
+    setDeleteError(null);
+    setDeleteNotice(null);
+
+    try {
+      const deletion = await permanentlyDeleteProject(projectId);
+      setPendingDeleteId(null);
+      setResult((current) => current ? {
+        ...current,
+        data: current.data.filter((project) => project.id !== projectId),
+        meta: {
+          ...current.meta,
+          total: Math.max(0, current.meta.total - 1),
+          totalPages: Math.max(1, Math.ceil(Math.max(0, current.meta.total - 1) / PAGE_SIZE)),
+        },
+      } : current);
+
+      if (deletion.cleanupFailures > 0) {
+        setDeleteNotice("The project was deleted, but " + deletion.cleanupFailures + " stored file(s) could not be removed. Check the API logs.");
+      }
+
+      const nextTotalPages = Math.max(1, Math.ceil(Math.max(0, previousTotal - 1) / PAGE_SIZE));
+      if (page > nextTotalPages) setPage(nextTotalPages);
+      else setReloadToken((value) => value + 1);
+    } catch (cause) {
+      setDeleteError({
+        projectId,
+        message: cause instanceof Error ? cause.message : "Unable to permanently delete this project.",
+      });
+    } finally {
+      setDeletingProjectId(null);
     }
   }
 
@@ -162,6 +204,8 @@ export default function ProjectsPage() {
         </form>
       )}
 
+      {deleteNotice && <div className="project-delete-notice" role="status">{deleteNotice}<button type="button" onClick={() => setDeleteNotice(null)} aria-label="Dismiss notice">×</button></div>}
+
       <section className="library-toolbar" aria-label="Project filters">
         <label className="search-field">
           <span aria-hidden="true">⌕</span>
@@ -196,7 +240,30 @@ export default function ProjectsPage() {
                   <span>{project.aspectRatio}</span>
                   <span>UPDATED {formatDate(project.updatedAt)}</span>
                 </div>
-                <Link className="project-open-link" href={`/projects/${project.id}`}>Open project <span>↗</span></Link>
+                {pendingDeleteId === project.id ? (
+                  <div className="project-delete-confirm" role="group" aria-label={`Confirm deletion of ${project.title}`}>
+                    <p>Delete this project permanently? All scenes, versions, uploaded media, voiceovers and render files will be removed. This cannot be undone.</p>
+                    {deleteError?.projectId === project.id && <p className="project-delete-error" role="alert">{deleteError.message}</p>}
+                    <div>
+                      <button className="danger-button" type="button" disabled={deletingProjectId === project.id}
+                        onClick={() => void handlePermanentDelete(project.id)}>
+                        {deletingProjectId === project.id ? "Deleting…" : "Delete permanently"}
+                      </button>
+                      <button className="secondary-button" type="button" disabled={deletingProjectId === project.id}
+                        onClick={() => { setPendingDeleteId(null); setDeleteError(null); }}>
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="project-card-actions">
+                    <Link className="project-open-link" href={`/projects/${project.id}`}>Open project <span>↗</span></Link>
+                    <button className="danger-text-action project-delete-trigger" type="button"
+                      onClick={() => { setPendingDeleteId(project.id); setDeleteError(null); }}>
+                      Delete
+                    </button>
+                  </div>
+                )}
               </article>
             ))}
           </div>
