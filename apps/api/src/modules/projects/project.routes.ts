@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { projectRenderJobRouter } from "../render-jobs/project-render-job.routes.js";
 import {
   archiveProject,
   createProject,
@@ -9,6 +10,7 @@ import {
 
 export const projectRouter: Router = Router();
 
+projectRouter.use("/:projectId/render-jobs", projectRenderJobRouter);
 projectRouter.get("/", listProjects);
 projectRouter.post("/", createProject);
 projectRouter.get("/:projectId", getProject);
