@@ -26,7 +26,8 @@
     "express": "^5.1.0",
     "helmet": "^8.0.0",
     "pg": "^8.22.0",
-    "zod": "^3.24.0"
+    "zod": "^3.24.0",
+    "multer": "^2.5.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
@@ -35,6 +36,7 @@
     "@types/pg": "^8.20.0",
     "prisma": "^7.10.1",
     "tsx": "^4.19.0",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "@types/multer": "^2.3.0"
   }
 }
