@@ -9,6 +9,7 @@ import {
 import { AppError } from "../../errors/app-error.js";
 import { prisma } from "../../infrastructure/database/prisma.js";
 import { createProjectRenderJob } from "../render-jobs/render-job.service.js";
+import { deleteAsset } from "../assets/asset-storage.service.js";
 import {
   archiveProject,
   createProject,
@@ -96,6 +97,10 @@ test("project lifecycle persists scenes, image assignments, render manifests and
     assert.equal(linkedProject.scenes[0]?.assets[0]?.assetId, imageAsset.id);
     assert.equal(linkedProject.scenes[0]?.assets[0]?.asset.originalName, "scene-background.png");
     assert.equal(linkedProject.versions[0]?.version, 2);
+    await assert.rejects(
+      () => deleteAsset(imageAsset.id),
+      (error: unknown) => error instanceof AppError && error.statusCode === 409,
+    );
 
     const renderJob = await createProjectRenderJob(created.id);
     assert.equal(renderJob.status, "QUEUED");
