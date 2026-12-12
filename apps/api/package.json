@@ -8,6 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
+    "worker:render": "tsx src/workers/render.worker.ts",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
     "db:migrate:dev": "prisma migrate dev",
@@ -16,6 +17,7 @@
     "test": "tsx --test src/modules/projects/project.service.test.ts"
   },
   "dependencies": {
+    "@anithium/renderer": "workspace:*",
     "@anithium/shared": "workspace:*",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",

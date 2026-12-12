@@ -2,7 +2,17 @@
   "name": "@anithium/renderer",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
   "scripts": {
+    "build": "tsc -p tsconfig.json",
     "render:sample": "tsx src/cli.ts examples/sample-manifest.json renders/sample.mp4",
     "typecheck": "tsc --noEmit"
   },
