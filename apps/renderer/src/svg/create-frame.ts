@@ -178,6 +178,105 @@ function createVideoVisual(scene: RenderScene, width: number, height: number): s
     "</g>";
 }
 
+
+function splitCaptionSegments(narration: string, maxCharsPerLine: number): string[] {
+  const words = narration.trim().replace(/\\s+/g, " ").split(" ").filter(Boolean);
+  const segments: string[] = [];
+  let current: string[] = [];
+  let currentLength = 0;
+  const maxSegmentChars = Math.max(36, maxCharsPerLine * 1.65);
+
+  for (const word of words) {
+    const nextLength = currentLength + (current.length > 0 ? 1 : 0) + word.length;
+    if (current.length > 0 && (nextLength > maxSegmentChars || current.length >= 7)) {
+      segments.push(current.join(" "));
+      current = [];
+      currentLength = 0;
+    }
+
+    current.push(word);
+    currentLength += (current.length > 1 ? 1 : 0) + word.length;
+
+    if (/[.!?]$/.test(word)) {
+      segments.push(current.join(" "));
+      current = [];
+      currentLength = 0;
+    }
+  }
+
+  if (current.length > 0) segments.push(current.join(" "));
+  return segments;
+}
+
+function wrapCaptionLine(value: string, maxChars: number): string[] {
+  const words = value.split(/\\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = "";
+
+  for (const word of words) {
+    const candidate = current ? current + " " + word : word;
+    if (current && candidate.length > maxChars) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = candidate;
+    }
+  }
+
+  if (current) lines.push(current);
+  return lines.slice(0, 2);
+}
+
+function createCaptionVisual(scene: RenderScene, width: number, height: number, localFrame: number): string {
+  const narration = scene.narration?.trim();
+  if (!narration) return "";
+
+  const fontSize = clamp(Math.round(width * 0.026), 22, 38);
+  const maxCharsPerLine = clamp(Math.floor((width * 0.76) / (fontSize * 0.56)), 18, 58);
+  const segments = splitCaptionSegments(narration, maxCharsPerLine);
+  if (segments.length === 0) return "";
+
+  const totalWords = segments.reduce((sum, segment) => sum + segment.split(/\\s+/).length, 0);
+  const progress = clamp((localFrame + 0.5) / scene.durationFrames, 0, 0.999999) * totalWords;
+  let accumulatedWords = 0;
+  let captionIndex = segments.length - 1;
+
+  for (let index = 0; index < segments.length; index += 1) {
+    const segmentWords = segments[index]?.split(/\\s+/).length ?? 0;
+    accumulatedWords += segmentWords;
+    if (progress < accumulatedWords) {
+      captionIndex = index;
+      break;
+    }
+  }
+
+  const caption = segments[captionIndex] ?? "";
+  const lines = wrapCaptionLine(caption, maxCharsPerLine);
+  const lineHeight = Math.round(fontSize * 1.28);
+  const paddingY = Math.round(fontSize * 0.55);
+  const boxWidth = Math.round(width * 0.84);
+  const boxHeight = lines.length * lineHeight + paddingY * 2;
+  const boxX = Math.round((width - boxWidth) / 2);
+  const boxY = height - Math.round(height * 0.10) - boxHeight;
+  const accent = scene.accentColor ?? "#9db9d5";
+  const textStartY = boxY + paddingY + fontSize;
+  const captionText = lines.map((line, index) =>
+    text(width / 2, textStartY + index * lineHeight, escapeXml(line), {
+      fill: "#f6f8fa",
+      size: fontSize,
+      weight: 600,
+      anchor: "middle",
+    }),
+  ).join("");
+
+  return '<g id="auto-captions" data-caption-index="' + captionIndex + '">' +
+    '<rect x="' + boxX + '" y="' + boxY + '" width="' + boxWidth + '" height="' + boxHeight +
+    '" rx="14" fill="#05080c" fill-opacity=".88" stroke="' + accent +
+    '" stroke-opacity=".58" stroke-width="1.5"/>' +
+    captionText +
+    "</g>";
+}
+
 export function getActiveScene(manifest: RenderManifest, frame: number) {
   let cursor = 0;
 
@@ -257,6 +356,7 @@ export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackg
     '<path d="M80 ' + Math.round(height * 0.22) + " H" + (width - 80) + '" stroke="#c5ccd4" stroke-opacity=".18"/>' +
     text(80, Math.round(height * 0.18), "ANITHIUM / MOTION SYSTEM", { fill: "#aeb8c4", size: 22, spacing: 7 }) +
     visual +
+    createCaptionVisual(scene, width, height, localFrame) +
     text(80, height - 105, "DESIGNED FOR CONTROL", { fill: "#7f8995", size: 18, spacing: 4 }) +
     text(width - 80, height - 105, sceneNumber + " / " + totalScenes, { fill: "#7f8995", size: 18, anchor: "end", spacing: 4 }) +
     '<rect x="80" y="' + (height - 72) + '" width="' + (width - 160) + '" height="3" fill="#27303a"/>' +

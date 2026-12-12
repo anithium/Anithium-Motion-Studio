@@ -7,6 +7,7 @@ export const renderSceneSchema = z.object({
   kicker: z.string().max(100).optional(),
   headline: z.string().min(1).max(160),
   body: z.string().max(240).optional(),
+  narration: z.string().max(6000).optional(),
   durationFrames: z.number().int().positive().max(3600),
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   imageAsset: z.object({

@@ -174,3 +174,57 @@ test("escapes special characters in animated interface copy", () => {
   assert.match(svg, /AUTH &amp; ACCESS CONTROL/);
   assert.doesNotMatch(svg, /&AMP;/);
 });
+
+
+test("renders narration as timed auto-captions in scene frames", () => {
+  const captionManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{
+      id: "caption-scene",
+      headline: "CAPTION TEST",
+      narration: "The first caption explains the problem. The second caption reveals the solution. The final caption gives the key takeaway.",
+      durationFrames: 150,
+    }],
+  });
+
+  const firstFrame = createFrameSvg(captionManifest, 0);
+  const lastFrame = createFrameSvg(captionManifest, 149);
+  assert.match(firstFrame, /id="auto-captions"/);
+  assert.match(firstFrame, /The first caption explains/);
+  assert.match(lastFrame, /The final caption gives/);
+  assert.notEqual(firstFrame, lastFrame);
+});
+
+test("escapes narration before adding it to caption SVG markup", () => {
+  const captionManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{
+      id: "caption-escape",
+      headline: "CAPTION ESCAPE",
+      narration: "<script>alert('unsafe')</script> & keep this text safe.",
+      durationFrames: 60,
+    }],
+  });
+  const svg = createFrameSvg(captionManifest, 0);
+
+  assert.doesNotMatch(svg, /<script>/);
+  assert.match(svg, /&lt;script&gt;/);
+  assert.match(svg, /&amp; keep this text safe/);
+});
+
+test("does not draw an empty caption box when narration is blank", () => {
+  const noCaptionManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{ id: "no-caption", headline: "NO CAPTION", narration: "   ", durationFrames: 30 }],
+  });
+  assert.doesNotMatch(createFrameSvg(noCaptionManifest, 0), /id="auto-captions"/);
+});

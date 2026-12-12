@@ -131,6 +131,7 @@ test("project lifecycle persists scenes, image assignments, render manifests and
       fps: number;
       scenes: Array<{
         headline: string;
+        narration?: string;
         durationFrames: number;
         imageAsset?: { storageKey: string; mimeType: string };
         audioAsset?: { storageKey: string; mimeType: string };
@@ -140,6 +141,7 @@ test("project lifecycle persists scenes, image assignments, render manifests and
     assert.equal(manifest.height, 1080);
     assert.equal(manifest.scenes.length, 2);
     assert.equal(manifest.scenes[0]?.headline, "A WEBSITE CAN MANIPULATE AI");
+    assert.equal(manifest.scenes[0]?.narration, "An agent reads untrusted external content.");
     assert.equal(manifest.scenes[0]?.durationFrames, 180);
     assert.equal(manifest.scenes[0]?.imageAsset?.storageKey, imageAsset.storageKey);
     assert.equal(manifest.scenes[0]?.imageAsset?.mimeType, "image/png");

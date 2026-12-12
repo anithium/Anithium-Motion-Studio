@@ -665,6 +665,7 @@ export default function ProjectDetailsPage() {
                 <label className="field-label full-field">
                   Narration <span className="optional-label">OPTIONAL</span>
                   <textarea rows={3} maxLength={6000} value={sceneNarration} onChange={(event) => setSceneNarration(event.target.value)} placeholder="Voiceover for this scene" />
+                  <span className="field-help">This narration is also rendered as on-screen captions with estimated timing.</span>
                 </label>
                 <label className="field-label full-field">
                   Visual direction <span className="optional-label">OPTIONAL</span>

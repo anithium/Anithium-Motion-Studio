@@ -187,6 +187,7 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
       kicker: scene.kicker ?? "ANITHIUM / MOTION STUDIO",
       headline: scene.headline?.trim() || scene.title,
       ...(scene.body ? { body: scene.body } : {}),
+      ...(scene.narration.trim() ? { narration: scene.narration } : {}),
       durationFrames: getSceneDurationFrames(scene, fps),
       ...(scene.accentColor ? { accentColor: scene.accentColor } : {}),
     });
