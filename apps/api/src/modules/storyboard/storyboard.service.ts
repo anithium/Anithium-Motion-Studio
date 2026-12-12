@@ -98,7 +98,16 @@ export function buildStoryboardPrompt(input: GenerateStoryboardInput, aspectRati
     "- Headlines must be short enough to read on a phone. Supporting text must remain concise.",
     "",
     "VIDEO BRIEF:",
-    "Topic: " + input.topic,
+    "Input mode: " + input.sourceType,
+    "Topic: " + (input.topic || "Derive a concise topic from the supplied script."),
+    ...(input.sourceType === "SCRIPT" ? [
+      "AUTHORITATIVE USER SCRIPT (preserve its meaning, factual claims, names and numbers; do not add new claims):",
+      input.sourceScript,
+      "Divide this script into scene narration segments in the original order. Preserve its factual meaning, sequence, names and numbers; do not add unsupported claims.",
+      ...(input.language === "HINGLISH" ? [
+        "Convert the spoken scene narration to natural conversational Indian Hinglish, using Roman-script Hindi mixed with familiar English technology terms. Preserve meaning; do not keep an English-only narration merely because the source script is English.",
+      ] : []),
+    ] : []),
     "Objective: " + input.objective,
     "Audience: " + input.audience,
     "Platform: " + input.platform,
@@ -115,7 +124,8 @@ export function buildStoryboardPrompt(input: GenerateStoryboardInput, aspectRati
     "- Use only KINETIC_TYPOGRAPHY, ANIMATED_INTERFACE, DIAGRAM or OBJECT_ANIMATION as visualType.",
     "- The script field is the complete spoken script in scene order, not a summary.",
     "- The hook must be a strong opening line suitable for the first 2-3 seconds.",
-    "- For HINGLISH, use natural Hindi-English code switching, not literal translations.",
+    "- For HINGLISH, use natural Hindi-English code switching, not literal translations. Prefer Roman-script Hindi mixed with familiar English technology terms for spoken narration.",
+    "- When a user script is supplied, preserve its information and sequence. Divide it into scenes, but do not add unsupported facts.",
     "- Return JSON only, with no markdown fences or commentary.",
   ].join("\n");
 }

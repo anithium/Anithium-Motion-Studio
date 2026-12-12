@@ -212,3 +212,77 @@ test("project lifecycle persists scenes, image assignments, render manifests and
     await prisma.$disconnect();
   }
 });
+
+
+test("only narration changes invalidate the project master voiceover", async () => {
+  await prisma.$connect();
+  const title = "master-voiceover-invalidation-" + randomUUID();
+  let projectId: string | undefined;
+  let voiceoverId: string | undefined;
+
+  try {
+    const project = await createProject(createProjectInputSchema.parse({
+      title,
+      aspectRatio: "9:16",
+      scenes: [{
+        title: "Opening",
+        headline: "FIRST HEADLINE",
+        narration: "A natural Hinglish narration.",
+        visualType: "KINETIC_TYPOGRAPHY",
+        visualBrief: "Large type enters from the left.",
+        durationSeconds: 5,
+      }],
+    }));
+    projectId = project.id;
+
+    const voiceover = await prisma.mediaAsset.create({
+      data: {
+        projectId: project.id,
+        type: "AUDIO",
+        originalName: "project-voiceover-test.wav",
+        storageKey: "audios/" + randomUUID() + ".wav",
+        mimeType: "audio/wav",
+        sizeBytes: BigInt(128),
+        checksumSha256: "c".repeat(64),
+        durationSeconds: 5,
+      },
+    });
+    voiceoverId = voiceover.id;
+
+    await updateProject(project.id, updateProjectInputSchema.parse({
+      expectedVersion: 1,
+      scenes: [{
+        title: "Opening",
+        headline: "UPDATED HEADLINE",
+        narration: "A natural Hinglish narration.",
+        visualType: "ANIMATED_INTERFACE",
+        visualBrief: "Show a secure interface card.",
+        durationSeconds: 5,
+        assetIds: [],
+      }],
+    }));
+
+    const afterVisualEdit = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: voiceover.id } });
+    assert.equal(afterVisualEdit.deletedAt, null);
+
+    await updateProject(project.id, updateProjectInputSchema.parse({
+      expectedVersion: 2,
+      scenes: [{
+        title: "Opening",
+        headline: "UPDATED HEADLINE",
+        narration: "A different Hinglish narration.",
+        visualType: "ANIMATED_INTERFACE",
+        visualBrief: "Show a secure interface card.",
+        durationSeconds: 5,
+        assetIds: [],
+      }],
+    }));
+
+    const afterNarrationEdit = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: voiceover.id } });
+    assert.ok(afterNarrationEdit.deletedAt instanceof Date);
+  } finally {
+    if (projectId) await prisma.project.delete({ where: { id: projectId } }).catch(() => undefined);
+    if (voiceoverId) await prisma.mediaAsset.delete({ where: { id: voiceoverId } }).catch(() => undefined);
+    await prisma.$disconnect();
+  }
+});

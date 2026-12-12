@@ -193,6 +193,33 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
     }
 
     if (input.scenes !== undefined) {
+      const currentNarrationRows = await transaction.scene.findMany({
+        where: { projectId },
+        orderBy: { position: "asc" },
+        select: { narration: true },
+      });
+      const currentNarration = currentNarrationRows
+        .map((scene) => scene.narration.trim())
+        .filter(Boolean)
+        .join("\n\n");
+      const nextNarration = input.scenes
+        .map((scene) => scene.narration.trim())
+        .filter(Boolean)
+        .join("\n\n");
+
+      // Do not spend another TTS request on title, layout or visual-only changes.
+      if (currentNarration !== nextNarration) {
+        await transaction.mediaAsset.updateMany({
+          where: {
+            projectId,
+            type: "AUDIO",
+            deletedAt: null,
+            originalName: { startsWith: "project-voiceover-" },
+          },
+          data: { deletedAt: new Date() },
+        });
+      }
+
       const requestedAssetIds = [...new Set(input.scenes.flatMap((scene) => scene.assetIds))];
 
       if (requestedAssetIds.length > 0) {

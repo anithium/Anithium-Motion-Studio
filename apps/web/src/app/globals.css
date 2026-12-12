@@ -313,3 +313,12 @@ a{color:inherit}
 .voiceover-preview>span{font-size:8px;letter-spacing:1px;color:#90a2b5}
 .voiceover-preview audio{width:100%;height:34px}
 @media(max-width:760px){.voiceover-generator-controls{grid-template-columns:1fr}.voiceover-generate-button{width:100%}}
+
+.storyboard-source-toggle{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 12px}
+.source-mode-button{border:1px solid #303b48;background:#0b1016;color:#9ba9b8;padding:9px 12px;font-size:10px;cursor:pointer}
+.source-mode-button.is-active{border-color:#8faec9;color:#e6edf4;background:#172330}
+.storyboard-apply-row .primary-button{white-space:nowrap}
+.project-voiceover-panel{margin:18px 0 22px}
+.project-voiceover-panel .voiceover-generator-heading>div{max-width:650px}
+.project-voiceover-panel .voiceover-generator-heading .field-help{margin:0}
+@media(max-width:760px){.storyboard-apply-row{flex-wrap:wrap}.storyboard-apply-row button{width:100%}}

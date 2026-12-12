@@ -35,6 +35,12 @@ export const renderManifestSchema = z.object({
   width: z.number().int().min(360).max(3840),
   height: z.number().int().min(360).max(3840),
   fps: z.number().int().min(12).max(60),
+  voiceoverTrack: z.object({
+    storageKey: z.string().min(1).max(500).refine((key) => !key.startsWith("/") && !key.includes("..") && !key.includes("\\"), {
+      message: "Voiceover storage keys must be relative and may not contain traversal segments.",
+    }),
+    mimeType: z.enum(["audio/wav", "audio/x-wav"]),
+  }).optional(),
   scenes: z.array(renderSceneSchema).min(1).max(120),
 }).superRefine((manifest, context) => {
   if (manifest.width % 2 !== 0 || manifest.height % 2 !== 0) {

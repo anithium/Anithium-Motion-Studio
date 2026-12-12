@@ -64,3 +64,29 @@ export async function generateSceneVoiceover(
   }
   return payload.data;
 }
+
+
+export async function generateProjectVoiceover(
+  projectId: string,
+  input: { voice: TtsVoice; style: string },
+): Promise<SceneVoiceoverResult> {
+  let response: Response;
+  try {
+    response = await fetch(
+      API_BASE_URL + "/projects/" + encodeURIComponent(projectId) + "/generate-voiceover",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+        cache: "no-store",
+      },
+    );
+  } catch {
+    throw new Error("Cannot connect to the Motion Studio API.");
+  }
+
+  const payload = (await response.json().catch(() => ({}))) as ApiErrorPayload;
+  if (!response.ok) throw new Error(payload.error?.message ?? "Unable to generate the project voiceover.");
+  if (!payload.data?.asset) throw new Error("The API did not return a project voiceover asset.");
+  return payload.data;
+}

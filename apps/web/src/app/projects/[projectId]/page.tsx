@@ -30,6 +30,8 @@ import {
 import { SceneTimeline } from "./scene-timeline";
 import { StoryboardGenerator } from "./storyboard-generator";
 import { SceneVoiceoverGenerator } from "./voiceover-generator";
+import { ProjectVoiceoverGenerator } from "./project-voiceover-generator";
+import { generateProjectVoiceover } from "../../../lib/api/speech";
 
 const visualTypes: Array<{ value: ProjectSceneInput["visualType"]; label: string }> = [
   { value: "KINETIC_TYPOGRAPHY", label: "Kinetic typography" },
@@ -275,6 +277,16 @@ export default function ProjectDetailsPage() {
   }
 
   async function saveScenes(nextScenes: ProjectSceneInput[]) {
+    const currentNarration = (project?.scenes ?? [])
+      .map((scene) => scene.narration.trim())
+      .filter(Boolean)
+      .join("\n\n");
+    const nextNarration = nextScenes
+      .map((scene) => scene.narration.trim())
+      .filter(Boolean)
+      .join("\n\n");
+    const narrationChanged = currentNarration !== nextNarration;
+
     setSaving(true);
     setError(null);
 
@@ -284,6 +296,9 @@ export default function ProjectDetailsPage() {
         scenes: nextScenes,
       });
       await refreshProject();
+      if (narrationChanged) {
+        setAssets((current) => current.filter((asset) => !asset.originalName.startsWith("project-voiceover-")));
+      }
       return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to save scene changes.");
@@ -405,6 +420,52 @@ export default function ProjectDetailsPage() {
     }
   }
 
+  async function handleAutoProduce(nextScenes: ProjectSceneInput[]): Promise<boolean> {
+    const currentNarration = (project?.scenes ?? [])
+      .map((scene) => scene.narration.trim())
+      .filter(Boolean)
+      .join("\n\n");
+    const nextNarration = nextScenes
+      .map((scene) => scene.narration.trim())
+      .filter(Boolean)
+      .join("\n\n");
+    const narrationChanged = currentNarration !== nextNarration;
+    const reusableVoiceover = narrationChanged
+      ? undefined
+      : assets.find((asset) => asset.type === "AUDIO" && asset.originalName.startsWith("project-voiceover-"));
+
+    const saved = await saveScenes(nextScenes);
+    if (!saved) return false;
+
+    setQueueingRender(true);
+    setRenderQueueError(null);
+    try {
+      // Reuse a valid master track on retry or visual-only changes. Otherwise
+      // generate once for the complete narration, never once per scene.
+      if (!reusableVoiceover) {
+        const generated = await generateProjectVoiceover(projectId, {
+          voice: "Iapetus",
+          style: "clear, confident Indian Hinglish narration with natural Hindi-English code-switching, crisp diction and a steady medium pace",
+        });
+        setAssets((current) => [
+          generated.asset,
+          ...current.filter((asset) => !asset.originalName.startsWith("project-voiceover-")),
+        ]);
+      }
+      const job = await createProjectRenderJob(projectId);
+      setRenderJobs((current) => [job, ...current.filter((item) => item.id !== job.id)].slice(0, 20));
+      await refreshProject();
+      return true;
+    } catch (cause) {
+      setRenderQueueError(cause instanceof Error
+        ? "Scenes are saved, but automatic production could not finish: " + cause.message
+        : "Scenes are saved, but automatic production could not finish.");
+      return false;
+    } finally {
+      setQueueingRender(false);
+    }
+  }
+
   async function handleStartRender() {
     setQueueingRender(true);
     setRenderQueueError(null);
@@ -513,7 +574,16 @@ export default function ProjectDetailsPage() {
         projectId={projectId}
         existingScenes={project.scenes}
         onApply={saveScenes}
-        disabled={saving || project.status === "ARCHIVED"}
+        onProduce={handleAutoProduce}
+        disabled={saving || queueingRender || project.status === "ARCHIVED"}
+      />
+
+      <ProjectVoiceoverGenerator
+        projectId={projectId}
+        scenes={project.scenes}
+        currentVoiceover={assets.find((asset) => asset.type === "AUDIO" && asset.originalName.startsWith("project-voiceover-")) ?? null}
+        disabled={saving || queueingRender || project.status === "ARCHIVED"}
+        onGenerated={(asset) => setAssets((current) => [asset, ...current.filter((item) => !item.originalName.startsWith("project-voiceover-"))])}
       />
 
       <SceneTimeline
@@ -730,7 +800,7 @@ export default function ProjectDetailsPage() {
                     disabled={assetsLoading}
                   >
                     <option value="">No scene audio</option>
-                    {assets.filter((asset) => asset.type === "AUDIO").map((asset) => (
+                    {assets.filter((asset) => asset.type === "AUDIO" && !asset.originalName.startsWith("project-voiceover-")).map((asset) => (
                       <option value={asset.id} key={asset.id}>{asset.originalName}</option>
                     ))}
                   </select>

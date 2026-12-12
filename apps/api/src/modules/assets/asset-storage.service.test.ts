@@ -163,3 +163,58 @@ test("generated WAV assets attach to a scene and create a versioned project snap
     await prisma.$disconnect();
   }
 });
+
+
+test("project voiceover is stored once at project level and creates a version snapshot", async () => {
+  await prisma.$connect();
+  const title = "project-voiceover-test-" + randomUUID();
+  let projectId: string | undefined;
+  let assetId: string | undefined;
+  const pcmBytes = 24000;
+  const wav = Buffer.alloc(44 + pcmBytes);
+  wav.write("RIFF", 0, "ascii");
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVE", 8, "ascii");
+  wav.write("fmt ", 12, "ascii");
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(24000, 24);
+  wav.writeUInt32LE(48000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36, "ascii");
+  wav.writeUInt32LE(pcmBytes, 40);
+
+  try {
+    const project = await createProject(createProjectInputSchema.parse({
+      title,
+      aspectRatio: "9:16",
+      scenes: [
+        { title: "Opening", narration: "First sentence.", visualType: "KINETIC_TYPOGRAPHY", durationSeconds: 5, assetIds: [] },
+        { title: "Ending", narration: "Final sentence.", visualType: "DIAGRAM", durationSeconds: 5, assetIds: [] },
+      ],
+    }));
+    projectId = project.id;
+    const { createProjectVoiceoverAsset } = await import("./asset-storage.service.js");
+    const asset = await createProjectVoiceoverAsset(project.id, wav, {
+      model: "gemini-3.8-flash-lite-tts", voice: "Iapetus", style: "clear Hinglish narration",
+    });
+    assetId = asset.id;
+
+    assert.equal(asset.type, "AUDIO");
+    assert.equal(asset.originalName.startsWith("project-voiceover-"), true);
+    assert.equal(asset.durationSeconds, 0.5);
+    const storedRecord = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: asset.id } });
+    assert.equal(storedRecord.projectId, project.id);
+    assert.equal(await prisma.sceneAsset.count({ where: { assetId: asset.id } }), 0);
+    const versions = await prisma.projectVersion.findMany({ where: { projectId }, orderBy: { version: "asc" } });
+    assert.deepEqual(versions.map((version) => version.version), [1, 2]);
+    const storedFile = await getAssetFile(asset.id);
+    assert.deepEqual(await readFile(storedFile.filePath), wav);
+  } finally {
+    if (projectId) await prisma.project.delete({ where: { id: projectId } }).catch(() => undefined);
+    if (assetId) await prisma.mediaAsset.delete({ where: { id: assetId } }).catch(() => undefined);
+    await prisma.$disconnect();
+  }
+});

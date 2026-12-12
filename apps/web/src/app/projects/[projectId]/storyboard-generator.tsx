@@ -14,6 +14,7 @@ type Props = {
   projectId: string;
   existingScenes: ProjectScene[];
   onApply: (scenes: ProjectSceneInput[]) => Promise<boolean>;
+  onProduce: (scenes: ProjectSceneInput[]) => Promise<boolean>;
   disabled: boolean;
 };
 
@@ -59,17 +60,20 @@ function toSceneInput(scene: ProjectScene): ProjectSceneInput {
   };
 }
 
-export function StoryboardGenerator({ projectId, existingScenes, onApply, disabled }: Props) {
+export function StoryboardGenerator({ projectId, existingScenes, onApply, onProduce, disabled }: Props) {
+  const [sourceType, setSourceType] = useState<GenerateStoryboardInput["sourceType"]>("TOPIC");
   const [topic, setTopic] = useState("");
+  const [sourceScript, setSourceScript] = useState("");
   const [objective, setObjective] = useState("Explain the topic clearly and make the key idea memorable.");
   const [audience, setAudience] = useState("Technology-aware social media audience");
   const [platform, setPlatform] = useState<GenerateStoryboardInput["platform"]>("INSTAGRAM_REELS");
   const [targetDurationSeconds, setTargetDurationSeconds] = useState(30);
-  const [language, setLanguage] = useState<GenerateStoryboardInput["language"]>("ENGLISH");
+  const [language, setLanguage] = useState<GenerateStoryboardInput["language"]>("HINGLISH");
   const [tone, setTone] = useState<GenerateStoryboardInput["tone"]>("PROFESSIONAL");
   const [callToAction, setCallToAction] = useState("Follow ANITHIUM for practical technology insights.");
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState(false);
+  const [producing, setProducing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [storyboard, setStoryboard] = useState<GeneratedStoryboard | null>(null);
@@ -84,7 +88,10 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, disabl
     setNotice(null);
     try {
       const input: GenerateStoryboardInput = {
-        topic, objective, audience, platform, targetDurationSeconds, language, tone, callToAction,
+        sourceType,
+        topic: sourceType === "TOPIC" ? topic : "",
+        sourceScript: sourceType === "SCRIPT" ? sourceScript : "",
+        objective, audience, platform, targetDurationSeconds, language, tone, callToAction,
       };
       const result = await generateStoryboard(projectId, input);
       setStoryboard(result.storyboard);
@@ -103,8 +110,8 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, disabl
     ));
   }
 
-  async function handleApply() {
-    if (!draftScenes.length) return;
+  function buildNextScenes(): ProjectSceneInput[] | null {
+    if (!draftScenes.length) return null;
     const baseScenes = replaceExisting ? [] : existingScenes.map(toSceneInput);
     const generatedScenes: ProjectSceneInput[] = draftScenes.map((scene) => ({
       title: scene.title.trim(),
@@ -121,9 +128,21 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, disabl
     const nextScenes = [...baseScenes, ...generatedScenes];
     if (nextScenes.length > 40) {
       setError("A project can contain up to 40 scenes. Replace the current scenes or reduce the storyboard.");
-      return;
+      return null;
     }
+    return nextScenes;
+  }
 
+  function resetDraft() {
+    setStoryboard(null);
+    setDraftScenes([]);
+    setTopic("");
+    setSourceScript("");
+  }
+
+  async function handleApply() {
+    const nextScenes = buildNextScenes();
+    if (!nextScenes) return;
     setApplying(true);
     setError(null);
     setNotice(null);
@@ -131,12 +150,27 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, disabl
       const saved = await onApply(nextScenes);
       if (saved) {
         setNotice(replaceExisting ? "Storyboard saved. Existing scenes were replaced." : "Storyboard added to the project timeline.");
-        setStoryboard(null);
-        setDraftScenes([]);
-        setTopic("");
+        resetDraft();
       }
     } finally {
       setApplying(false);
+    }
+  }
+
+  async function handleProduce() {
+    const nextScenes = buildNextScenes();
+    if (!nextScenes) return;
+    setProducing(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const produced = await onProduce(nextScenes);
+      if (produced) {
+        setNotice("Scenes saved, one continuous voiceover generated, and the MP4 render was queued.");
+        resetDraft();
+      }
+    } finally {
+      setProducing(false);
     }
   }
 
@@ -146,18 +180,34 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, disabl
         <div>
           <p className="overline">AI PRODUCTION ASSISTANT</p>
           <h2>Script & storyboard <span>GEMINI</span></h2>
-          <p className="storyboard-intro">Turn a topic into a complete short-video script and editable scene plan.</p>
+          <p className="storyboard-intro">Start from a topic or paste your finished script. Review the scene plan, then produce the video in one workflow.</p>
         </div>
         <span className="storyboard-index">01 / PLAN</span>
       </div>
 
       <form className="storyboard-form" onSubmit={handleGenerate}>
-        <label className="field-label storyboard-topic-field">
-          Video topic or brief
-          <textarea required minLength={8} maxLength={1200} rows={3} value={topic}
-            onChange={(event) => setTopic(event.target.value)}
-            placeholder="Example: How indirect prompt injection can manipulate AI agents, and three safeguards developers should implement." />
-        </label>
+        <div className="storyboard-source-toggle" role="group" aria-label="Storyboard input type">
+          <button className={sourceType === "TOPIC" ? "source-mode-button is-active" : "source-mode-button"}
+            type="button" aria-pressed={sourceType === "TOPIC"} onClick={() => setSourceType("TOPIC")}>Generate from topic</button>
+          <button className={sourceType === "SCRIPT" ? "source-mode-button is-active" : "source-mode-button"}
+            type="button" aria-pressed={sourceType === "SCRIPT"} onClick={() => setSourceType("SCRIPT")}>Use my complete script</button>
+        </div>
+        {sourceType === "TOPIC" ? (
+          <label className="field-label storyboard-topic-field">
+            Video topic or brief
+            <textarea required minLength={8} maxLength={1200} rows={3} value={topic}
+              onChange={(event) => setTopic(event.target.value)}
+              placeholder="Example: How indirect prompt injection can manipulate AI agents, and three safeguards developers should implement." />
+          </label>
+        ) : (
+          <label className="field-label storyboard-topic-field">
+            Complete narration script
+            <textarea required minLength={30} maxLength={6000} rows={6} value={sourceScript}
+              onChange={(event) => setSourceScript(event.target.value)}
+              placeholder="Paste your finished script. Motion Studio will divide it into scenes without inventing extra claims." />
+            <span className="field-help">{sourceScript.length.toLocaleString("en-IN")} / 6,000 characters · Scene narration follows your script.</span>
+          </label>
+        )}
         <div className="storyboard-fields-grid">
           <label className="field-label">Platform
             <select value={platform} onChange={(event) => setPlatform(event.target.value as GenerateStoryboardInput["platform"])}>
@@ -193,7 +243,7 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, disabl
         {notice && <p className="storyboard-notice" role="status">{notice}</p>}
         <div className="storyboard-form-footer">
           <span>Generated content is a draft. Review it before adding it to the timeline.</span>
-          <button className="primary-button" type="submit" disabled={loading || disabled || topic.trim().length < 8}>
+          <button className="primary-button" type="submit" disabled={loading || disabled || (sourceType === "TOPIC" ? topic.trim().length < 8 : sourceScript.trim().length < 30)}>
             {loading ? "Generating storyboard…" : "✦ Generate script & scenes"}
           </button>
         </div>
@@ -257,10 +307,14 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, disabl
               <input type="checkbox" checked={replaceExisting} onChange={(event) => setReplaceExisting(event.target.checked)} />
               <span>Replace existing scenes ({existingScenes.length})</span>
             </label>
-            <button className="secondary-button" type="button" onClick={() => { setStoryboard(null); setDraftScenes([]); }} disabled={applying}>Discard draft</button>
-            <button className="primary-button" type="button" onClick={() => void handleApply()}
-              disabled={applying || disabled || draftScenes.length === 0 || draftScenes.some((scene) => !scene.title.trim() || !scene.headline.trim() || !scene.narration.trim())}>
-              {applying ? "Saving scenes…" : replaceExisting ? "Replace scenes" : "Add scenes to timeline"}
+            <button className="secondary-button" type="button" onClick={resetDraft} disabled={applying || producing}>Discard draft</button>
+            <button className="secondary-button" type="button" onClick={() => void handleApply()}
+              disabled={applying || producing || disabled || draftScenes.length === 0 || draftScenes.some((scene) => !scene.title.trim() || !scene.headline.trim() || !scene.narration.trim())}>
+              {applying ? "Saving scenes…" : replaceExisting ? "Save scenes only" : "Add scenes only"}
+            </button>
+            <button className="primary-button" type="button" onClick={() => void handleProduce()}
+              disabled={applying || producing || disabled || draftScenes.length === 0 || draftScenes.some((scene) => !scene.title.trim() || !scene.headline.trim() || !scene.narration.trim())}>
+              {producing ? "Producing video…" : "✦ Auto-produce MP4"}
             </button>
           </div>
         </div>

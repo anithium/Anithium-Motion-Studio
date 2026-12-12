@@ -43,7 +43,9 @@ test("does not create zero-length scenes when normalizing a short runtime", () =
 
 test("prompt includes brand direction and supplied brief constraints", () => {
   const prompt = buildStoryboardPrompt({
+    sourceType: "TOPIC",
     topic: "How prompt injection affects AI agents",
+    sourceScript: "",
     objective: "Explain three safeguards",
     audience: "Developers",
     platform: "LINKEDIN",
@@ -57,4 +59,24 @@ test("prompt includes brand direction and supplied brief constraints", () => {
   assert.match(prompt, /LINKEDIN/);
   assert.match(prompt, /30 seconds/);
   assert.match(prompt, /9:16/);
+});
+
+
+test("script-first prompt preserves the supplied script as the authoritative source", () => {
+  const sourceScript = "AI agents ko secure rakhne ke liye least privilege aur human approval zaroori hain.";
+  const prompt = buildStoryboardPrompt({
+    sourceType: "SCRIPT",
+    topic: "",
+    sourceScript,
+    objective: "Create a clear educational short.",
+    audience: "Developers",
+    platform: "INSTAGRAM_REELS",
+    targetDurationSeconds: 30,
+    language: "HINGLISH",
+    tone: "EDUCATIONAL",
+    callToAction: "Follow ANITHIUM",
+  }, "9:16");
+  assert.match(prompt, /AUTHORITATIVE USER SCRIPT/);
+  assert.ok(prompt.includes(sourceScript));
+  assert.match(prompt, /do not add unsupported facts/i);
 });

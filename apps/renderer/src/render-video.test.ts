@@ -223,3 +223,68 @@ test("fails clearly when a render manifest references an image without a buffer"
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
 });
+
+
+test("renders one project-wide voiceover continuously across all scenes", async () => {
+  const temporaryDirectory = await mkdtemp(join(tmpdir(), "anithium-render-project-voiceover-test-"));
+  const sourcePath = join(temporaryDirectory, "project-voiceover.wav");
+  const outputPath = join(temporaryDirectory, "project-voiceover.mp4");
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn("ffmpeg", [
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", "sine=frequency=440:duration=0.2",
+        "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", sourcePath,
+      ], { stdio: ["ignore", "ignore", "pipe"] });
+      let errorOutput = "";
+      child.stderr?.setEncoding("utf8");
+      child.stderr?.on("data", (chunk: string) => { errorOutput = (errorOutput + chunk).slice(-4000); });
+      child.on("error", reject);
+      child.on("close", (code) => {
+        if (code === 0) resolve();
+        else reject(new Error("Unable to create master voiceover fixture: " + errorOutput));
+      });
+    });
+
+    const manifest = renderManifestSchema.parse({
+      version: 1,
+      width: 360,
+      height: 640,
+      fps: 12,
+      voiceoverTrack: { storageKey: "audios/project-voiceover.wav", mimeType: "audio/wav" },
+      scenes: [
+        { id: "scene-one", headline: "FIRST SCENE", durationFrames: 3 },
+        { id: "scene-two", headline: "SECOND SCENE", durationFrames: 3 },
+      ],
+    });
+    const result = await renderVideo(manifest, {
+      outputPath,
+      concurrency: 1,
+      audioAssetBuffers: { "audios/project-voiceover.wav": await readFile(sourcePath) },
+    });
+    assert.equal(result.totalFrames, 6);
+    assert.ok((await stat(result.outputPath)).size > 0);
+
+    const audioStream = await new Promise<string>((resolve, reject) => {
+      const child = spawn("ffprobe", [
+        "-v", "error", "-select_streams", "a:0",
+        "-show_entries", "stream=codec_type,duration", "-of", "csv=p=0", outputPath,
+      ], { stdio: ["ignore", "pipe", "pipe"] });
+      let stdout = "";
+      let stderr = "";
+      child.stdout?.setEncoding("utf8");
+      child.stderr?.setEncoding("utf8");
+      child.stdout?.on("data", (chunk: string) => { stdout += chunk; });
+      child.stderr?.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-4000); });
+      child.on("error", reject);
+      child.on("close", (code) => {
+        if (code === 0) resolve(stdout.trim());
+        else reject(new Error("FFprobe could not inspect the master voiceover: " + stderr));
+      });
+    });
+    assert.match(audioStream, /^audio,0\.5/);
+  } finally {
+    await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+});

@@ -1,7 +1,7 @@
 import { AppError } from "../../errors/app-error.js";
 import { env } from "../../config/env.js";
 import { prisma } from "../../infrastructure/database/prisma.js";
-import { createSceneAudioAsset, inspectPcmWav } from "../assets/asset-storage.service.js";
+import { createProjectVoiceoverAsset, createSceneAudioAsset, inspectPcmWav } from "../assets/asset-storage.service.js";
 
 export const ttsVoiceNames = [
   "Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda", "Orus", "Aoede",
@@ -104,49 +104,28 @@ function providerFailureMessage(status: number): { code: string; message: string
   };
 }
 
-export async function generateSceneVoiceover(
-  projectId: string,
-  sceneId: string,
+async function requestGeminiVoiceoverAudio(
+  narration: string,
   input: GenerateSceneVoiceInput,
-) {
+): Promise<Buffer> {
   if (!env.GEMINI_API_KEY) {
     throw new AppError(503, "GEMINI_API_KEY_MISSING", "Add GEMINI_API_KEY to the API environment to enable AI voice generation.");
   }
-
-  const narration = input.narration.trim();
-  if (!narration) {
-    throw new AppError(422, "NARRATION_REQUIRED", "Add narration before generating a voiceover.");
-  }
-  if (narration.length > 6000) {
-    throw new AppError(422, "NARRATION_TOO_LONG", "Scene narration must be 6,000 characters or fewer.");
-  }
-
-  const scene = await prisma.scene.findFirst({
-    where: { id: sceneId, projectId, project: { archivedAt: null } },
-    select: { id: true },
-  });
-  if (!scene) {
-    throw new AppError(404, "SCENE_NOT_FOUND", "The requested scene was not found in this project.");
-  }
+  if (!narration.trim()) throw new AppError(422, "NARRATION_REQUIRED", "Add narration before generating a voiceover.");
+  if (narration.length > 6000) throw new AppError(422, "NARRATION_TOO_LONG", "The complete narration must be 6,000 characters or fewer.");
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), env.GEMINI_API_TIMEOUT_MS);
   let response: Response;
-
   try {
     response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": env.GEMINI_API_KEY,
-      },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
       body: JSON.stringify(buildTtsInteractionRequest({ ...input, narration })),
       signal: controller.signal,
     });
   } catch {
-    if (controller.signal.aborted) {
-      throw new AppError(504, "GEMINI_TTS_TIMEOUT", "Gemini voice generation timed out. Please retry.");
-    }
+    if (controller.signal.aborted) throw new AppError(504, "GEMINI_TTS_TIMEOUT", "Gemini voice generation timed out. Please retry.");
     throw new AppError(502, "GEMINI_TTS_UNAVAILABLE", "Unable to connect to Gemini voice generation.");
   } finally {
     clearTimeout(timeout);
@@ -156,20 +135,55 @@ export async function generateSceneVoiceover(
     const failure = providerFailureMessage(response.status);
     throw new AppError(failure.statusCode, failure.code, failure.message, { providerStatus: response.status });
   }
-
   let responseBody: unknown;
   try {
     responseBody = await response.json();
   } catch {
     throw new AppError(502, "GEMINI_TTS_RESPONSE_INVALID", "Gemini returned an unreadable voiceover response.");
   }
+  return extractGeneratedWav(responseBody);
+}
 
-  const audioBuffer = extractGeneratedWav(responseBody);
-  const asset = await createSceneAudioAsset(projectId, sceneId, narration, audioBuffer, {
-    model: env.GEMINI_TTS_MODEL,
-    voice: input.voice,
-    style: input.style,
+export async function generateSceneVoiceover(
+  projectId: string,
+  sceneId: string,
+  input: GenerateSceneVoiceInput,
+) {
+  const narration = input.narration.trim();
+  const scene = await prisma.scene.findFirst({
+    where: { id: sceneId, projectId, project: { archivedAt: null } },
+    select: { id: true },
   });
+  if (!scene) throw new AppError(404, "SCENE_NOT_FOUND", "The requested scene was not found in this project.");
 
+  const audioBuffer = await requestGeminiVoiceoverAudio(narration, input);
+  const asset = await createSceneAudioAsset(projectId, sceneId, narration, audioBuffer, {
+    model: env.GEMINI_TTS_MODEL, voice: input.voice, style: input.style,
+  });
+  return { asset, voice: input.voice, model: env.GEMINI_TTS_MODEL };
+}
+
+export async function generateProjectVoiceover(
+  projectId: string,
+  input: Omit<GenerateSceneVoiceInput, "narration">,
+) {
+  const project = await prisma.project.findFirst({
+    where: { id: projectId, archivedAt: null },
+    select: { id: true, scenes: { orderBy: { position: "asc" }, select: { narration: true } } },
+  });
+  if (!project) throw new AppError(404, "PROJECT_NOT_FOUND", "The requested project was not found.");
+
+  // Reuse the scene script verbatim: one paid TTS request for the whole timeline.
+  const narration = project.scenes.map((scene) => scene.narration.trim()).filter(Boolean).join("\n\n");
+  if (!narration) {
+    throw new AppError(422, "NARRATION_REQUIRED", "Add narration to at least one saved scene before generating the project voiceover.");
+  }
+
+  const audioBuffer = await requestGeminiVoiceoverAudio(narration, {
+    narration, voice: input.voice, style: input.style,
+  });
+  const asset = await createProjectVoiceoverAsset(projectId, audioBuffer, {
+    model: env.GEMINI_TTS_MODEL, voice: input.voice, style: input.style,
+  });
   return { asset, voice: input.voice, model: env.GEMINI_TTS_MODEL };
 }

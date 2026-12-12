@@ -114,6 +114,39 @@ async function createSceneAudioTrack(
   return audioTrackPath;
 }
 
+async function createProjectVoiceoverTrack(
+  manifest: RenderManifest,
+  audioAssetBuffers: Readonly<Record<string, Buffer>> | undefined,
+  frameDirectory: string,
+): Promise<string | undefined> {
+  if (!manifest.voiceoverTrack) return undefined;
+
+  const { storageKey, mimeType } = manifest.voiceoverTrack;
+  const buffer = audioAssetBuffers?.[storageKey];
+  if (!buffer) {
+    throw new Error(`Missing project voiceover buffer for render key: ${storageKey}`);
+  }
+
+  const sourcePath = join(frameDirectory, "project-voiceover-source" + audioFileExtension(mimeType));
+  const outputPath = join(frameDirectory, "project-voiceover-track.wav");
+  await writeFile(sourcePath, buffer, { flag: "wx" });
+  const durationSeconds = (
+    manifest.scenes.reduce((sum, scene) => sum + scene.durationFrames, 0) / manifest.fps
+  ).toFixed(6);
+
+  await runFfmpeg([
+    "-hide_banner", "-loglevel", "error", "-y",
+    "-i", sourcePath,
+    "-vn",
+    "-af", `aresample=48000,apad,atrim=duration=${durationSeconds}`,
+    "-ac", "2",
+    "-ar", "48000",
+    "-c:a", "pcm_s16le",
+    outputPath,
+  ]);
+  return outputPath;
+}
+
 export async function renderVideo(
   input: unknown,
   options: RenderOptions,
@@ -202,7 +235,10 @@ export async function renderVideo(
       await options.onProgress?.(batchEnd, totalFrames);
     }
 
-    const audioTrackPath = await createSceneAudioTrack(manifest, options.audioAssetBuffers, frameDirectory);
+    // Prefer the one continuous project narration when present. Per-scene audio remains supported for older projects.
+    const audioTrackPath = manifest.voiceoverTrack
+      ? await createProjectVoiceoverTrack(manifest, options.audioAssetBuffers, frameDirectory)
+      : await createSceneAudioTrack(manifest, options.audioAssetBuffers, frameDirectory);
     const ffmpegArgs = [
       "-hide_banner", "-loglevel", "error", "-y",
       "-framerate", String(manifest.fps),

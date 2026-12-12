@@ -349,6 +349,112 @@ export async function createSceneAudioAsset(
   }
 }
 
+/**
+ * Stores one continuous project voiceover as a master audio track. It is not
+ * attached to individual scenes; the render manifest references it once.
+ */
+export async function createProjectVoiceoverAsset(
+  projectId: string,
+  audioBuffer: Buffer,
+  metadata: { model: string; voice: string; style: string },
+) {
+  const specification = supportedAssetTypes["audio/wav"];
+  if (!specification || audioBuffer.length <= 44 || audioBuffer.length > specification.maxBytes) {
+    throw new AppError(413, "GENERATED_AUDIO_SIZE_INVALID", "The generated voiceover is empty or exceeds the supported size limit.");
+  }
+  if (!matchesFileSignature("audio/wav", audioBuffer.subarray(0, 16))) {
+    throw new AppError(502, "GENERATED_AUDIO_INVALID", "Gemini returned an invalid WAV container.");
+  }
+  const audioInfo = inspectPcmWav(audioBuffer);
+
+  const storageKey = "audios/" + randomUUID() + ".wav";
+  const destination = safeStoragePath(storageKey);
+  await mkdir(dirname(destination), { recursive: true });
+  await writeFile(destination, audioBuffer, { flag: "wx" });
+
+  try {
+    const asset = await prisma.$transaction(async (transaction) => {
+      const lockedProject = await transaction.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "Project"
+        WHERE "id" = ${projectId} AND "archivedAt" IS NULL
+        FOR UPDATE
+      `;
+      if (lockedProject.length === 0) {
+        throw new AppError(404, "PROJECT_NOT_FOUND", "The requested project was not found.");
+      }
+
+      await transaction.mediaAsset.updateMany({
+        where: {
+          projectId,
+          type: "AUDIO",
+          deletedAt: null,
+          originalName: { startsWith: "project-voiceover-" },
+        },
+        data: { deletedAt: new Date() },
+      });
+
+      const createdAsset = await transaction.mediaAsset.create({
+        data: {
+          projectId,
+          type: "AUDIO",
+          originalName: sanitizeOriginalFilename("project-voiceover-" + projectId.slice(-8) + ".wav"),
+          storageKey,
+          mimeType: "audio/wav",
+          sizeBytes: BigInt(audioBuffer.length),
+          checksumSha256: createHash("sha256").update(audioBuffer).digest("hex"),
+          durationSeconds: audioInfo.durationSeconds,
+          metadata: {
+            provider: "google-gemini",
+            scope: "PROJECT_VOICEOVER",
+            model: metadata.model,
+            voice: metadata.voice,
+            style: metadata.style,
+          },
+        },
+      });
+
+      await transaction.project.update({ where: { id: projectId }, data: { updatedAt: new Date() } });
+      const snapshotProject = await transaction.project.findUniqueOrThrow({
+        where: { id: projectId },
+        include: {
+          scenes: {
+            orderBy: { position: "asc" },
+            include: {
+              assets: {
+                orderBy: { position: "asc" },
+                include: {
+                  asset: {
+                    select: { id: true, type: true, originalName: true, mimeType: true, width: true, height: true },
+                  },
+                },
+              },
+            },
+          },
+          _count: { select: { scenes: true, assets: true, renderJobs: true } },
+        },
+      });
+      const latestVersion = await transaction.projectVersion.findFirst({
+        where: { projectId },
+        orderBy: { version: "desc" },
+        select: { version: true },
+      });
+      await transaction.projectVersion.create({
+        data: {
+          projectId,
+          version: (latestVersion?.version ?? 0) + 1,
+          snapshot: JSON.parse(JSON.stringify(snapshotProject)) as Prisma.InputJsonValue,
+        },
+      });
+      return createdAsset;
+    });
+    return toAssetResponse(asset);
+  } catch (error) {
+    await rm(destination, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
 export async function listProjectAssets(projectId: string) {
   const project = await prisma.project.findFirst({
     where: { id: projectId, archivedAt: null },

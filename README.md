@@ -59,6 +59,12 @@ The voiceover editor defaults to Google's `Iapetus` prebuilt voice (described by
 
 Generated audio preview and downloads support HTTP byte ranges (`206 Partial Content`) so browsers can load WAV metadata and seek through the file without downloading the entire asset first.
 
+## One-input production workflow
+
+The AI production assistant supports two inputs: a topic, or a finished script (up to 6,000 characters). Topic mode generates a script and editable storyboard. Script mode treats the supplied script as the source of truth and divides it into scenes while preserving its meaning, claims and sequence. Review and adjust the draft before production.
+
+Select **Auto-produce MP4** to save the scene plan, synthesize all saved scene narration in one Gemini TTS request, store one project-level WAV, and enqueue the MP4 render. The renderer uses the master voiceover continuously and scales scene frame durations to match its actual duration (subject to the three-minute render limit). This avoids a separate TTS request for every scene. A project voiceover panel can regenerate and preview the master track. Uploaded media is optional for typography, interface and diagram-driven videos; specific real-world footage still needs suitable media assets.
+
 ## AI voiceover generation
 
 Set `GEMINI_API_KEY` in `apps/api/.env`. Scene voiceover generation uses the Gemini Interactions API with the `GEMINI_TTS_MODEL` setting, defaulting to `gemini-3.8-flash-lite-tts`. The same server-side key used for storyboard generation is reused; no second key is required. Open an existing scene, add narration, choose a voice and delivery style, and select **Generate voiceover**. The generated WAV is stored in the project media library, attached as the scene's audio track, and saved with the narration in a new immutable project version. Regenerating replaces the previous audio assignment; the older media asset remains in the library.
