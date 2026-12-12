@@ -17,6 +17,15 @@ import {
   listProjectRenderJobs,
   type RenderJobSummary,
 } from "../../../lib/api/render-jobs";
+import {
+  deleteProjectAsset,
+  formatAssetSize,
+  getAssetContentUrl,
+  getAssetDownloadUrl,
+  listProjectAssets,
+  uploadProjectAsset,
+  type ProjectAsset,
+} from "../../../lib/api/assets";
 
 const visualTypes: Array<{ value: ProjectSceneInput["visualType"]; label: string }> = [
   { value: "KINETIC_TYPOGRAPHY", label: "Kinetic typography" },
@@ -70,7 +79,11 @@ export default function ProjectDetailsPage() {
   const [project, setProject] = useState<ProjectDetails | null>(null);
   const [renderJobs, setRenderJobs] = useState<RenderJobSummary[]>([]);
   const [renderQueueError, setRenderQueueError] = useState<string | null>(null);
-  const [queueingRender, setQueueingRender] = useState(false);\n  const [assets, setAssets] = useState<ProjectAsset[]>([]);\n  const [assetsLoading, setAssetsLoading] = useState(true);\n  const [uploadingAsset, setUploadingAsset] = useState(false);\n  const [assetError, setAssetError] = useState<string | null>(null);
+  const [queueingRender, setQueueingRender] = useState(false);
+  const [assets, setAssets] = useState<ProjectAsset[]>([]);
+  const [assetsLoading, setAssetsLoading] = useState(true);
+  const [uploadingAsset, setUploadingAsset] = useState(false);
+  const [assetError, setAssetError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +104,28 @@ export default function ProjectDetailsPage() {
   const [sceneDuration, setSceneDuration] = useState(5);
   const [sceneAccentColor, setSceneAccentColor] = useState("#9db9d5");
 
-  const hasActiveRender = renderJobs.some((job) => job.status === "QUEUED" || job.status === "RENDERING");\n\n  useEffect(() => {\n    let cancelled = false;\n    setAssetsLoading(true);\n\n    listProjectAssets(projectId)\n      .then((items) => {\n        if (!cancelled) {\n          setAssets(items);\n          setAssetError(null);\n        }\n      })\n      .catch((cause: unknown) => {\n        if (!cancelled) setAssetError(cause instanceof Error ? cause.message : "Unable to load media assets.");\n      })\n      .finally(() => {\n        if (!cancelled) setAssetsLoading(false);\n      });\n\n    return () => { cancelled = true; };\n  }, [projectId]);
+  const hasActiveRender = renderJobs.some((job) => job.status === "QUEUED" || job.status === "RENDERING");
+
+  useEffect(() => {
+    let cancelled = false;
+    setAssetsLoading(true);
+
+    listProjectAssets(projectId)
+      .then((items) => {
+        if (!cancelled) {
+          setAssets(items);
+          setAssetError(null);
+        }
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) setAssetError(cause instanceof Error ? cause.message : "Unable to load media assets.");
+      })
+      .finally(() => {
+        if (!cancelled) setAssetsLoading(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [projectId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -300,7 +334,36 @@ export default function ProjectDetailsPage() {
     await saveScenes(ordered.map(toSceneInput));
   }
 
-  async function handleAssetUpload(event: ChangeEvent<HTMLInputElement>) {\n    const input = event.currentTarget;\n    const file = input.files?.[0];\n    if (!file) return;\n\n    setUploadingAsset(true);\n    setAssetError(null);\n    try {\n      const asset = await uploadProjectAsset(projectId, file);\n      setAssets((current) => [asset, ...current]);\n      input.value = "";\n    } catch (cause) {\n      setAssetError(cause instanceof Error ? cause.message : "Unable to upload this file.");\n    } finally {\n      setUploadingAsset(false);\n    }\n  }\n\n  async function handleAssetDelete(asset: ProjectAsset) {\n    if (!window.confirm(`Delete \“${asset.originalName}\” from this project?`)) return;\n    setAssetError(null);\n    try {\n      await deleteProjectAsset(asset.id);\n      setAssets((current) => current.filter((item) => item.id !== asset.id));\n    } catch (cause) {\n      setAssetError(cause instanceof Error ? cause.message : "Unable to delete this asset.");\n    }\n  }\n\n  async function handleStartRender() {
+  async function handleAssetUpload(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    setUploadingAsset(true);
+    setAssetError(null);
+    try {
+      const asset = await uploadProjectAsset(projectId, file);
+      setAssets((current) => [asset, ...current]);
+      input.value = "";
+    } catch (cause) {
+      setAssetError(cause instanceof Error ? cause.message : "Unable to upload this file.");
+    } finally {
+      setUploadingAsset(false);
+    }
+  }
+
+  async function handleAssetDelete(asset: ProjectAsset) {
+    if (!window.confirm(`Delete \“${asset.originalName}\” from this project?`)) return;
+    setAssetError(null);
+    try {
+      await deleteProjectAsset(asset.id);
+      setAssets((current) => current.filter((item) => item.id !== asset.id));
+    } catch (cause) {
+      setAssetError(cause instanceof Error ? cause.message : "Unable to delete this asset.");
+    }
+  }
+
+  async function handleStartRender() {
     setQueueingRender(true);
     setRenderQueueError(null);
     try {
