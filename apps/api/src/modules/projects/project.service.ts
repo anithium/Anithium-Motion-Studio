@@ -151,8 +151,7 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
       ...(input.description === undefined ? {} : { description: input.description }),
       ...(input.aspectRatio === undefined ? {} : {
         aspectRatio: input.aspectRatio,
-        width: canvas?.width,
-        height: canvas?.height,
+        ...getCanvasSize(input.aspectRatio),
       }),
       ...(input.status === undefined ? {} : { status: input.status }),
       ...(input.scenes === undefined
