@@ -10,8 +10,8 @@ This is a scene-driven video production studio, not a fixed template with only t
 
 | Workspace | Responsibility |
 | --- | --- |
-| `apps/web` | Next.js dashboard, project workflows, editor, preview and approval UI |
-| `apps/api` | Express API, PostgreSQL persistence, project lifecycle and job orchestration |
+| `apps/web` | Next.js dashboard, project workflows, scene editor, preview and approval UI |
+| `apps/api` | Express API, PostgreSQL persistence, project lifecycle and render-job orchestration |
 | `apps/renderer` | Deterministic SVG frame generation and FFmpeg video export |
 | `packages/shared` | Shared domain contracts and runtime validation schemas |
 | `docs` | Architecture decisions and developer documentation |
@@ -37,6 +37,18 @@ pnpm dev
 
 Open `http://localhost:3000` for the dashboard. The API listens on `http://localhost:4000`.
 
+## Run the render worker
+
+Start a second terminal in the repository root and run:
+
+```bash
+pnpm worker:render
+```
+
+The worker claims queued render jobs from PostgreSQL, renders them outside the API request lifecycle, updates job progress and stores MP4 files under `storage/renders`. Keep this process running while you use the Render video action in a project.
+
+The current renderer turns saved scene manifests into branded kinetic-typography MP4s. Additional scene-specific animated interfaces, diagrams, object motion, voiceover/audio mixing and AI asset planning are separate extensions and are not implied to be complete yet.
+
 ## Database commands
 
 Run these from the repository root:
@@ -59,11 +71,21 @@ The local PostgreSQL service uses port `5440` to avoid colliding with an existin
 - `PATCH /api/v1/projects/:projectId` — update project details or replace its ordered scene list.
 - `POST /api/v1/projects/:projectId/archive` — archive a project without deleting its history.
 
-Project changes create immutable project-version snapshots. Request bodies and query strings are validated with the shared Zod contracts.
+Project changes create immutable project-version snapshots.
+
+## API — rendering
+
+- `POST /api/v1/projects/:projectId/render-jobs` — build a versioned render manifest from the saved scenes and queue a render.
+- `GET /api/v1/projects/:projectId/render-jobs` — list recent render jobs for a project.
+- `GET /api/v1/render-jobs/:renderJobId` — inspect render status, progress and any failure details.
+- `GET /api/v1/render-jobs/:renderJobId/download` — download a completed MP4.
+
+The renderer is independent of the Express request lifecycle. The API only creates and reports jobs; the separate worker processes them.
 
 ## Sample video export
 
 ```bash
+pnpm build:packages
 pnpm --filter @anithium/renderer render:sample
 ```
 
@@ -73,7 +95,7 @@ pnpm --filter @anithium/renderer render:sample
 - Use strict TypeScript and runtime validation at system boundaries.
 - Keep AI and publishing providers behind replaceable adapters.
 - Make renders deterministic from versioned, serializable scene manifests.
-- Keep media bytes in storage and metadata in PostgreSQL.
+- Keep media bytes in local/object storage and metadata in PostgreSQL.
 - Require explicit human approval before publishing.
 - Never commit secrets or generated media.
 - Avoid unnecessary dependencies and paid infrastructure.
@@ -81,12 +103,14 @@ pnpm --filter @anithium/renderer render:sample
 ## Current implementation
 
 - Foundation monorepo and responsive dashboard.
-- Express API with structured error handling.
+- Project library, metadata editor and scene add/edit/delete/reorder controls.
 - PostgreSQL schema for projects, ordered scenes, versions, media assets and render jobs.
 - Project CRUD API with pagination, search, status filtering, archiving and scene replacement.
 - Immutable project snapshots on project creation and updates.
+- PostgreSQL render-job queue with atomic `SKIP LOCKED` job claiming.
+- Separate worker process with render progress, completion/failure states and local MP4 downloads.
 - Deterministic SVG-to-MP4 renderer.
-- GitHub Actions CI for Prisma generation/schema validation, tests, type-checking, builds and sample MP4 export.
+- GitHub Actions CI for Prisma generation/schema validation, PostgreSQL integration tests, type-checking, builds and sample MP4 export.
 
 ## Security note
 
