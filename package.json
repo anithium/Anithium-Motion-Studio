@@ -9,15 +9,17 @@
   "scripts": {
     "dev": "pnpm -r --parallel --if-present dev",
     "build": "pnpm -r --if-present build",
-    "typecheck": "pnpm -r --if-present typecheck",
+    "typecheck": "pnpm build:packages && pnpm -r --if-present typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "pnpm -r --if-present test",
+    "test": "pnpm build:packages && pnpm -r --if-present test",
     "db:generate": "pnpm --filter @anithium/api db:generate",
     "db:validate": "pnpm --filter @anithium/api db:validate",
     "db:migrate:dev": "pnpm --filter @anithium/api db:migrate:dev",
     "db:migrate:deploy": "pnpm --filter @anithium/api db:migrate:deploy",
-    "db:studio": "pnpm --filter @anithium/api db:studio"
+    "db:studio": "pnpm --filter @anithium/api db:studio",
+    "build:packages": "pnpm --filter @anithium/shared build && pnpm --filter @anithium/renderer build",
+    "worker:render": "pnpm build:packages && pnpm --filter @anithium/api worker:render"
   },
   "devDependencies": {
     "prettier": "^3.5.0",
