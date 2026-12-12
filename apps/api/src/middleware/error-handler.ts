@@ -31,6 +31,20 @@ export const errorHandler: ErrorRequestHandler = (error, _request, response, _ne
   }
 
   const prismaCode = getErrorCode(error);
+
+  if (prismaCode === "LIMIT_FILE_SIZE") {
+    response.status(413).json({
+      error: { code: "UPLOAD_TOO_LARGE", message: "The uploaded file exceeds the server upload limit." },
+    });
+    return;
+  }
+
+  if (prismaCode?.startsWith("LIMIT_")) {
+    response.status(400).json({
+      error: { code: "UPLOAD_LIMIT_EXCEEDED", message: "The upload contains too many files or form fields." },
+    });
+    return;
+  }
   if (prismaCode === "P2025") {
     response.status(404).json({
       error: { code: "RESOURCE_NOT_FOUND", message: "The requested resource was not found." },
