@@ -182,6 +182,7 @@ export default function ProjectDetailsPage() {
 
     try {
       await updateProject(projectId, {
+        expectedVersion: project?.versions[0]?.version ?? 1,
         title: projectTitle,
         description: projectDescription.trim() || null,
       });
@@ -199,7 +200,10 @@ export default function ProjectDetailsPage() {
     setError(null);
 
     try {
-      await updateProject(projectId, { status: nextStatus as Exclude<ProjectStatusValue, "ARCHIVED"> });
+      await updateProject(projectId, {
+        expectedVersion: project?.versions[0]?.version ?? 1,
+        status: nextStatus as Exclude<ProjectStatusValue, "ARCHIVED">,
+      });
       await refreshProject();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to update project status.");
@@ -213,7 +217,10 @@ export default function ProjectDetailsPage() {
     setError(null);
 
     try {
-      await updateProject(projectId, { scenes: nextScenes });
+      await updateProject(projectId, {
+        expectedVersion: project?.versions[0]?.version ?? 1,
+        scenes: nextScenes,
+      });
       await refreshProject();
       return true;
     } catch (cause) {
