@@ -59,7 +59,7 @@ test("Gemini TTS rejects responses without audio, PCM samples or complete WAV ch
   const invalidWav = Buffer.from("not a wav").toString("base64");
   assert.throws(
     () => extractGeneratedWav({ output_audio: { data: invalidWav } }),
-    (error: unknown) => error instanceof AppError && error.code === "GENERATED_AUDIO_INVALID",
+    (error: unknown) => error instanceof AppError && error.code === "GEMINI_TTS_AUDIO_INVALID",
   );
 
   const emptyWav = createWavFixture(0);
