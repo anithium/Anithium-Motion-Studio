@@ -61,7 +61,10 @@ export default function ProjectDetailsPage() {
   const router = useRouter();
   const projectId = params.projectId;
 
-  const [project, setProject] = useState<ProjectDetails | null>(null);\n  const [renderJobs, setRenderJobs] = useState<RenderJobSummary[]>([]);\n  const [renderQueueError, setRenderQueueError] = useState<string | null>(null);\n  const [queueingRender, setQueueingRender] = useState(false);
+  const [project, setProject] = useState<ProjectDetails | null>(null);
+  const [renderJobs, setRenderJobs] = useState<RenderJobSummary[]>([]);
+  const [renderQueueError, setRenderQueueError] = useState<string | null>(null);
+  const [queueingRender, setQueueingRender] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +85,35 @@ export default function ProjectDetailsPage() {
   const [sceneDuration, setSceneDuration] = useState(5);
   const [sceneAccentColor, setSceneAccentColor] = useState("#9db9d5");
 
-  const hasActiveRender = renderJobs.some((job) => job.status === "QUEUED" || job.status === "RENDERING");\n\n  useEffect(() => {\n    let cancelled = false;\n\n    const loadRenderJobs = async () => {\n      try {\n        const jobs = await listProjectRenderJobs(projectId);\n        if (!cancelled) {\n          setRenderJobs(jobs);\n          setRenderQueueError(null);\n        }\n      } catch (cause) {\n        if (!cancelled) {\n          setRenderQueueError(cause instanceof Error ? cause.message : "Unable to load render jobs.");\n        }\n      }\n    };\n\n    void loadRenderJobs();\n    const interval = hasActiveRender ? setInterval(() => void loadRenderJobs(), 1500) : null;\n\n    return () => {\n      cancelled = true;\n      if (interval) clearInterval(interval);\n    };\n  }, [projectId, hasActiveRender]);\n\n  async function refreshProject(signal?: AbortSignal) {
+  const hasActiveRender = renderJobs.some((job) => job.status === "QUEUED" || job.status === "RENDERING");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadRenderJobs = async () => {
+      try {
+        const jobs = await listProjectRenderJobs(projectId);
+        if (!cancelled) {
+          setRenderJobs(jobs);
+          setRenderQueueError(null);
+        }
+      } catch (cause) {
+        if (!cancelled) {
+          setRenderQueueError(cause instanceof Error ? cause.message : "Unable to load render jobs.");
+        }
+      }
+    };
+
+    void loadRenderJobs();
+    const interval = hasActiveRender ? setInterval(() => void loadRenderJobs(), 1500) : null;
+
+    return () => {
+      cancelled = true;
+      if (interval) clearInterval(interval);
+    };
+  }, [projectId, hasActiveRender]);
+
+  async function refreshProject(signal?: AbortSignal) {
     const data = await getProject(projectId, signal);
     setProject(data);
     setProjectTitle(data.title);
@@ -256,7 +287,20 @@ export default function ProjectDetailsPage() {
     await saveScenes(ordered.map(toSceneInput));
   }
 
-  async function handleStartRender() {\n    setQueueingRender(true);\n    setRenderQueueError(null);\n    try {\n      const job = await createProjectRenderJob(projectId);\n      setRenderJobs((current) => [job, ...current.filter((item) => item.id !== job.id)].slice(0, 20));\n    } catch (cause) {\n      setRenderQueueError(cause instanceof Error ? cause.message : "Unable to queue this render.");\n    } finally {\n      setQueueingRender(false);\n    }\n  }\n\n  async function handleArchive() {
+  async function handleStartRender() {
+    setQueueingRender(true);
+    setRenderQueueError(null);
+    try {
+      const job = await createProjectRenderJob(projectId);
+      setRenderJobs((current) => [job, ...current.filter((item) => item.id !== job.id)].slice(0, 20));
+    } catch (cause) {
+      setRenderQueueError(cause instanceof Error ? cause.message : "Unable to queue this render.");
+    } finally {
+      setQueueingRender(false);
+    }
+  }
+
+  async function handleArchive() {
     if (!project || !window.confirm("Archive this project? It will leave the active project list, but its history will be retained.")) {
       return;
     }
@@ -379,7 +423,8 @@ export default function ProjectDetailsPage() {
           <div className="render-empty">No renders yet. Save at least one scene, then render the project to create its first MP4.</div>
         )}
       </section>
-\n      <div className="detail-content-grid">
+
+      <div className="detail-content-grid">
         <section className="scene-section">
           <div className="section-heading-row">
             <div><p className="overline">VIDEO STRUCTURE</p><h2>Scenes <span>{project.scenes.length.toString().padStart(2, "0")}</span></h2></div>
