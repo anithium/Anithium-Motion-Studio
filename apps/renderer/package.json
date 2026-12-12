@@ -14,7 +14,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "render:sample": "tsx src/cli.ts examples/sample-manifest.json renders/sample.mp4",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/svg/create-frame.test.ts"
   },
   "dependencies": {
     "@anithium/shared": "workspace:*",
