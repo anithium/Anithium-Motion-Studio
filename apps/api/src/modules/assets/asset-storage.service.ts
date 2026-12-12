@@ -174,6 +174,19 @@ export async function deleteAsset(assetId: string) {
     throw new AppError(404, "ASSET_NOT_FOUND", "The requested media asset was not found.");
   }
 
+  const sceneReferences = await prisma.sceneAsset.count({
+    where: { assetId },
+  });
+
+  if (sceneReferences > 0) {
+    throw new AppError(
+      409,
+      "ASSET_IN_USE",
+      "Remove this image from its scenes before deleting the asset.",
+      { sceneReferences },
+    );
+  }
+
   const updated = await prisma.mediaAsset.update({
     where: { id: assetId },
     data: { deletedAt: new Date() },
