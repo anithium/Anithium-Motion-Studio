@@ -71,7 +71,7 @@ export function extractGeneratedWav(payload: unknown): Buffer {
 
   const audioBuffer = Buffer.from(encodedAudio, "base64");
   if (
-    audioBuffer.length <= 44 ||
+    audioBuffer.length < 12 ||
     audioBuffer.subarray(0, 4).toString("ascii") !== "RIFF" ||
     audioBuffer.subarray(8, 12).toString("ascii") !== "WAVE"
   ) {
