@@ -330,6 +330,18 @@ export default function ProjectDetailsPage() {
     }
   }
 
+  async function handleTimelineReorder(sceneIds: string[]) {
+    if (!project || saving || sceneIds.length !== project.scenes.length || new Set(sceneIds).size !== sceneIds.length) {
+      return false;
+    }
+
+    const scenesById = new Map(project.scenes.map((scene) => [scene.id, scene]));
+    const orderedScenes = sceneIds.map((sceneId) => scenesById.get(sceneId));
+    if (orderedScenes.some((scene) => scene === undefined)) return false;
+
+    return saveScenes(orderedScenes.map((scene) => toSceneInput(scene as ProjectScene)));
+  }
+
   async function moveScene(sceneId: string, direction: -1 | 1) {
     if (!project) return;
 
@@ -484,6 +496,8 @@ export default function ProjectDetailsPage() {
         height={project.height}
         fps={project.fps}
         onEditScene={openEditSceneForm}
+        onReorderScenes={handleTimelineReorder}
+        disabled={saving || project.status === "ARCHIVED"}
       />
 
       <section className="asset-panel">

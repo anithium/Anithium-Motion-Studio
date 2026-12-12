@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type DragEvent } from "react";
 import { createFrameSvg } from "@anithium/renderer/svg";
 import type { RenderManifest } from "@anithium/shared";
 import { getAssetContentUrl } from "../../../lib/api/assets";
@@ -12,6 +12,8 @@ type SceneTimelineProps = {
   height: number;
   fps: number;
   onEditScene: (scene: ProjectScene) => void;
+  onReorderScenes: (sceneIds: string[]) => Promise<boolean>;
+  disabled?: boolean;
 };
 
 function formatDuration(totalSeconds: number): string {
@@ -25,10 +27,13 @@ function getSceneDurationFrames(scene: ProjectScene, fps: number): number {
   return Math.max(1, Math.round(scene.durationSeconds * fps));
 }
 
-export function SceneTimeline({ scenes, width, height, fps, onEditScene }: SceneTimelineProps) {
+export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReorderScenes, disabled = false }: SceneTimelineProps) {
   const [selectedSceneId, setSelectedSceneId] = useState(scenes[0]?.id ?? "");
   const [frameIndex, setFrameIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [draggedSceneId, setDraggedSceneId] = useState<string | null>(null);
+  const [dropTargetSceneId, setDropTargetSceneId] = useState<string | null>(null);
+  const [reordering, setReordering] = useState(false);
 
   useEffect(() => {
     if (scenes.length === 0) {
@@ -53,6 +58,63 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene }: Scene
   const backgroundAssignment = selectedScene?.assets.find((assignment) => assignment.asset.type === "IMAGE");
   const backgroundImageUrl = backgroundAssignment ? getAssetContentUrl(backgroundAssignment.assetId) : null;
   const totalDuration = scenes.reduce((sum, scene) => sum + scene.durationSeconds, 0);
+
+  function clearDragState() {
+    setDraggedSceneId(null);
+    setDropTargetSceneId(null);
+  }
+
+  function handleSceneDragStart(event: DragEvent<HTMLButtonElement>, sceneId: string) {
+    if (disabled || reordering) {
+      event.preventDefault();
+      return;
+    }
+
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", sceneId);
+    setDraggedSceneId(sceneId);
+  }
+
+  function handleSceneDragOver(event: DragEvent<HTMLButtonElement>, sceneId: string) {
+    if (!draggedSceneId || draggedSceneId === sceneId || disabled || reordering) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    setDropTargetSceneId(sceneId);
+  }
+
+  function handleSceneDrop(event: DragEvent<HTMLButtonElement>, targetSceneId: string) {
+    event.preventDefault();
+    const sourceSceneId = event.dataTransfer.getData("text/plain") || draggedSceneId;
+
+    if (!sourceSceneId || sourceSceneId === targetSceneId || disabled || reordering) {
+      clearDragState();
+      return;
+    }
+
+    const orderedScenes = [...scenes];
+    const sourceIndex = orderedScenes.findIndex((scene) => scene.id === sourceSceneId);
+    const targetIndex = orderedScenes.findIndex((scene) => scene.id === targetSceneId);
+
+    if (sourceIndex < 0 || targetIndex < 0) {
+      clearDragState();
+      return;
+    }
+
+    const [movedScene] = orderedScenes.splice(sourceIndex, 1);
+    if (!movedScene) {
+      clearDragState();
+      return;
+    }
+    orderedScenes.splice(targetIndex, 0, movedScene);
+
+    setReordering(true);
+    void onReorderScenes(orderedScenes.map((scene) => scene.id))
+      .catch(() => false)
+      .finally(() => {
+        setReordering(false);
+        clearDragState();
+      });
+  }
 
   useEffect(() => {
     setFrameIndex(0);
@@ -167,7 +229,7 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene }: Scene
         <div className="timeline-column">
           <div className="timeline-column-heading">
             <div><span className="overline">EDITABLE SEQUENCE</span><strong>Scenes in playback order</strong></div>
-            <span>{scenes.length} tracks</span>
+            <span>{reordering ? "Saving order…" : disabled ? "Reordering unavailable" : "Drag clips to reorder"}</span>
           </div>
           <div className="timeline-ruler">
             <span>00:00</span>
@@ -179,9 +241,16 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene }: Scene
               const active = scene.id === selectedScene.id;
               return (
                 <button
-                  className={`timeline-clip${active ? " is-selected" : ""}`}
+                  className={`timeline-clip${active ? " is-selected" : ""}${draggedSceneId === scene.id ? " is-dragging" : ""}${dropTargetSceneId === scene.id ? " is-drop-target" : ""}`}
                   key={scene.id}
                   type="button"
+                  draggable={!disabled && !reordering}
+                  disabled={disabled || reordering}
+                  onDragStart={(event) => handleSceneDragStart(event, scene.id)}
+                  onDragOver={(event) => handleSceneDragOver(event, scene.id)}
+                  onDrop={(event) => handleSceneDrop(event, scene.id)}
+                  onDragEnd={clearDragState}
+                  onDragLeave={() => { if (dropTargetSceneId === scene.id) setDropTargetSceneId(null); }}
                   onClick={() => { setSelectedSceneId(scene.id); setFrameIndex(0); setPlaying(false); }}
                   style={{ flexGrow: Math.max(1, scene.durationSeconds), flexBasis: 0 }}
                   aria-pressed={active}
@@ -198,7 +267,7 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene }: Scene
             <span className="timeline-live-dot" />
             <div><strong>{selectedScene.title}</strong><small>Selected scene · {selectedScene.durationSeconds.toFixed(1)} seconds</small></div>
           </div>
-          <p className="timeline-help">Select any scene to preview its motion. Use the scene controls below to reorder, edit or remove clips from the sequence.</p>
+          <p className="timeline-help">Drag a clip onto another clip to change playback order. The new order is saved as a project version. For keyboard or touch controls, use the Move Up and Move Down actions in the scene list below.</p>
         </div>
       </div>
     </section>
