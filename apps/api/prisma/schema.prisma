@@ -143,6 +143,7 @@ model RenderJob {
 
   @@index([projectId, createdAt(sort: Desc)])
   @@index([status, createdAt])
+  @@index([status, updatedAt])
 }
 
 
