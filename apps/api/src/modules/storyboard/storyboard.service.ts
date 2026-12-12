@@ -66,7 +66,8 @@ export function fitStoryboardDurations(scenes: GeneratedStoryboardScene[], targe
   let difference = targetDurationSeconds - durations.reduce((sum, duration) => sum + duration, 0);
   let cursor = 0;
   while (difference > 0) {
-    durations[cursor % durations.length] += 1;
+    const targetIndex = cursor % durations.length;
+    durations[targetIndex] = (durations[targetIndex] ?? 0) + 1;
     difference -= 1;
     cursor += 1;
   }
@@ -75,7 +76,7 @@ export function fitStoryboardDurations(scenes: GeneratedStoryboardScene[], targe
       .filter((item) => item.duration > 1)
       .sort((left, right) => right.duration - left.duration)[0];
     if (!candidate) break;
-    durations[candidate.index] -= 1;
+    durations[candidate.index] = (durations[candidate.index] ?? 1) - 1;
     difference += 1;
   }
   return scenes.map((scene, index) => ({ ...scene, durationSeconds: durations[index] ?? scene.durationSeconds }));
