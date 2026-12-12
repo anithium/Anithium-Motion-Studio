@@ -9,7 +9,7 @@ import { createFrameSvg } from "./svg/create-frame.js";
 type RenderOptions = {
   outputPath: string;
   concurrency?: number;
-  onProgress?: (completed: number, total: number) => void;
+  onProgress?: (completed: number, total: number) => void | Promise<void>;
 };
 
 function runFfmpeg(args: string[]): Promise<void> {
@@ -60,7 +60,7 @@ export async function renderVideo(
       }
 
       await Promise.all(tasks);
-      options.onProgress?.(batchEnd, totalFrames);
+      await options.onProgress?.(batchEnd, totalFrames);
     }
 
     await runFfmpeg([
