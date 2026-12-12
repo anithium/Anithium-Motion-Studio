@@ -35,3 +35,11 @@ jobs:
 
       - name: Build workspaces
         run: pnpm build
+
+      - name: Verify sample MP4 export
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          pnpm --filter @anithium/renderer render:sample
