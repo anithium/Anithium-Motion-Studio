@@ -5,7 +5,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-function findActiveScene(manifest: RenderManifest, frame: number) {
+export function getActiveScene(manifest: RenderManifest, frame: number) {
   let cursor = 0;
 
   for (const [index, scene] of manifest.scenes.entries()) {
@@ -26,8 +26,8 @@ function findActiveScene(manifest: RenderManifest, frame: number) {
   };
 }
 
-export function createFrameSvg(manifest: RenderManifest, frame: number): string {
-  const active = findActiveScene(manifest, frame);
+export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackgroundImage = false): string {
+  const active = getActiveScene(manifest, frame);
   const { scene, sceneIndex, localFrame } = active;
   const { width, height, fps } = manifest;
   const reveal = clamp(localFrame / Math.max(1, Math.round(fps * 0.65)), 0, 1);
@@ -45,6 +45,10 @@ export function createFrameSvg(manifest: RenderManifest, frame: number): string 
   const glowY = Math.round(height * 0.36);
   const radius = Math.round(Math.min(width, height) * 0.23);
 
+  const background = hasBackgroundImage
+    ? '<rect width="100%" height="100%" fill="#08090b" fill-opacity=".46"/>'
+    : '<rect width="100%" height="100%" fill="#08090b"/>';
+
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
   <defs>
     <radialGradient id="glow" cx="76%" cy="18%" r="72%">
@@ -56,7 +60,7 @@ export function createFrameSvg(manifest: RenderManifest, frame: number): string 
       <stop offset="100%" stop-color="${accent}" stop-opacity=".08"/>
     </linearGradient>
   </defs>
-  <rect width="100%" height="100%" fill="#08090b"/>
+  ${background}
   <rect width="100%" height="100%" fill="url(#glow)"/>
   <circle cx="${glowX}" cy="${glowY}" r="${radius}" fill="none" stroke="${accent}" stroke-opacity=".18" stroke-width="2"/>
   <circle cx="${glowX}" cy="${glowY}" r="${Math.round(radius * .74)}" fill="none" stroke="${accent}" stroke-opacity=".10" stroke-width="2"/>

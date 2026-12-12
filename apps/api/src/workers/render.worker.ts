@@ -1,6 +1,7 @@
-import { mkdir, rm } from "node:fs/promises";
-import { dirname, resolve, join } from "node:path";
-import { renderManifestSchema } from "@anithium/shared";
+import { mkdir, readFile, rm } from "node:fs/promises";
+import { dirname, resolve, join, relative, isAbsolute } from "node:path";
+import { renderManifestSchema, type RenderManifest } from "@anithium/shared";
+import { matchesFileSignature } from "../modules/assets/file-signature.js";
 import { renderVideo } from "@anithium/renderer";
 import { env } from "../config/env.js";
 import { prisma } from "../infrastructure/database/prisma.js";
@@ -11,6 +12,41 @@ type ClaimedRenderJob = {
 };
 
 const outputDirectory = resolve(env.RENDER_OUTPUT_DIRECTORY);
+const mediaDirectory = resolve(env.MEDIA_LOCAL_DIRECTORY);
+
+async function loadImageAssets(manifest: RenderManifest): Promise<Record<string, Buffer>> {
+  const imageAssets = new Map<string, "image/jpeg" | "image/png" | "image/webp" | "image/gif">();
+
+  for (const scene of manifest.scenes) {
+    if (scene.imageAsset) {
+      imageAssets.set(scene.imageAsset.storageKey, scene.imageAsset.mimeType);
+    }
+  }
+
+  const buffers: Record<string, Buffer> = {};
+
+  for (const [storageKey, mimeType] of imageAssets) {
+    const filePath = resolve(mediaDirectory, storageKey);
+    const pathFromRoot = relative(mediaDirectory, filePath);
+
+    if (pathFromRoot.startsWith("..") || isAbsolute(pathFromRoot)) {
+      throw new Error("A render image asset resolved outside the media storage directory.");
+    }
+
+    const buffer = await readFile(filePath);
+    if (buffer.byteLength === 0 || buffer.byteLength > 25 * 1024 * 1024) {
+      throw new Error("A render image asset is empty or exceeds the 25 MB image limit.");
+    }
+
+    if (!matchesFileSignature(mimeType, buffer.subarray(0, 16))) {
+      throw new Error("A render image asset no longer matches its stored media type.");
+    }
+
+    buffers[storageKey] = buffer;
+  }
+
+  return buffers;
+}
 const sleep = (milliseconds: number) =>
   new Promise<void>((resolvePromise) => setTimeout(resolvePromise, milliseconds));
 
@@ -51,11 +87,13 @@ async function processJob(job: ClaimedRenderJob): Promise<void> {
 
   try {
     const manifest = renderManifestSchema.parse(job.manifest);
+    const assetBuffers = await loadImageAssets(manifest);
     await mkdir(dirname(outputPath), { recursive: true });
 
     await renderVideo(manifest, {
       outputPath,
       concurrency: env.RENDER_CONCURRENCY,
+      assetBuffers,
       onProgress: async (completed, total) => {
         const progress = Math.min(99, Math.floor((completed / total) * 100));
         if (progress >= lastReportedProgress + 2) {

@@ -4,12 +4,13 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import sharp from "sharp";
 import { renderManifestSchema, type RenderManifest } from "@anithium/shared";
-import { createFrameSvg } from "./svg/create-frame.js";
+import { createFrameSvg, getActiveScene } from "./svg/create-frame.js";
 
 type RenderOptions = {
   outputPath: string;
   concurrency?: number;
   onProgress?: (completed: number, total: number) => void | Promise<void>;
+  assetBuffers?: Readonly<Record<string, Buffer>>;
 };
 
 function runFfmpeg(args: string[]): Promise<void> {
@@ -54,9 +55,23 @@ export async function renderVideo(
       const tasks: Promise<unknown>[] = [];
 
       for (let frame = batchStart; frame < batchEnd; frame += 1) {
-        const svg = createFrameSvg(manifest, frame);
+        const activeScene = getActiveScene(manifest, frame).scene;
+        const imageKey = activeScene.imageAsset?.storageKey;
+        const imageBuffer = imageKey ? options.assetBuffers?.[imageKey] : undefined;
+
+        if (imageKey && !imageBuffer) {
+          throw new Error(`Missing image asset buffer for render key: ${imageKey}`);
+        }
+
+        const svgBuffer = Buffer.from(createFrameSvg(manifest, frame, Boolean(imageBuffer)));
         const framePath = join(frameDirectory, `frame-${String(frame).padStart(6, "0")}.png`);
-        tasks.push(sharp(Buffer.from(svg)).png().toFile(framePath));
+        const frameImage = imageBuffer
+          ? sharp(imageBuffer)
+              .resize(manifest.width, manifest.height, { fit: "cover" })
+              .composite([{ input: svgBuffer, blend: "over" }])
+          : sharp(svgBuffer);
+
+        tasks.push(frameImage.png().toFile(framePath));
       }
 
       await Promise.all(tasks);
