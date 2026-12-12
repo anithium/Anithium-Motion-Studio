@@ -1,12 +1,13 @@
 import type {
   CreateProjectInput,
   ListProjectsQuery,
+  ProjectAspectRatio,
   ProjectSceneInput,
   UpdateProjectInput,
 } from "@anithium/shared";
+import type { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../errors/app-error.js";
 import { prisma } from "../../infrastructure/database/prisma.js";
-import type { Prisma } from "../../generated/prisma/client.js";
 
 const projectListInclude = {
   _count: {
@@ -22,6 +23,16 @@ const projectInclude = {
     select: { scenes: true, assets: true, renderJobs: true },
   },
 };
+
+function getCanvasSize(aspectRatio: ProjectAspectRatio) {
+  const dimensions: Record<ProjectAspectRatio, { width: number; height: number }> = {
+    "9:16": { width: 1080, height: 1920 },
+    "16:9": { width: 1920, height: 1080 },
+    "1:1": { width: 1080, height: 1080 },
+  };
+
+  return dimensions[aspectRatio];
+}
 
 function sceneCreateData(scenes: ProjectSceneInput[]) {
   return scenes.map((scene, position) => ({
@@ -96,12 +107,16 @@ export async function getProject(projectId: string) {
 }
 
 export async function createProject(input: CreateProjectInput) {
+  const canvas = getCanvasSize(input.aspectRatio);
+
   return prisma.$transaction(async (transaction) => {
     const project = await transaction.project.create({
       data: {
         title: input.title,
         description: input.description ?? null,
         aspectRatio: input.aspectRatio,
+        width: canvas.width,
+        height: canvas.height,
         scenes: { create: sceneCreateData(input.scenes) },
       },
       include: projectInclude,
@@ -130,10 +145,15 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
       throw new AppError(404, "PROJECT_NOT_FOUND", "The requested project was not found.");
     }
 
+    const canvas = input.aspectRatio === undefined ? undefined : getCanvasSize(input.aspectRatio);
     const projectData: Prisma.ProjectUpdateInput = {
       ...(input.title === undefined ? {} : { title: input.title }),
       ...(input.description === undefined ? {} : { description: input.description }),
-      ...(input.aspectRatio === undefined ? {} : { aspectRatio: input.aspectRatio }),
+      ...(input.aspectRatio === undefined ? {} : {
+        aspectRatio: input.aspectRatio,
+        width: canvas?.width,
+        height: canvas?.height,
+      }),
       ...(input.status === undefined ? {} : { status: input.status }),
       ...(input.scenes === undefined
         ? {}

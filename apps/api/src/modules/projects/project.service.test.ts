@@ -8,6 +8,7 @@ import {
 } from "@anithium/shared";
 import { AppError } from "../../errors/app-error.js";
 import { prisma } from "../../infrastructure/database/prisma.js";
+import { createProjectRenderJob } from "../render-jobs/render-job.service.js";
 import {
   archiveProject,
   createProject,
@@ -26,6 +27,7 @@ test("project lifecycle persists ordered scenes and immutable versions", async (
     const created = await createProject(createProjectInputSchema.parse({
       title: titlePrefix,
       description: "Project created by the API integration test.",
+      aspectRatio: "16:9",
       scenes: [
         {
           title: "Opening hook",
@@ -48,9 +50,27 @@ test("project lifecycle persists ordered scenes and immutable versions", async (
     assert.equal(created.scenes.length, 2);
     assert.equal(created.scenes[0]?.position, 0);
     assert.equal(created.scenes[1]?.position, 1);
+    assert.equal(created.width, 1920);
+    assert.equal(created.height, 1080);
 
     const initialDetail = await getProject(created.id);
     assert.equal(initialDetail.versions[0]?.version, 1);
+
+    const renderJob = await createProjectRenderJob(created.id);
+    assert.equal(renderJob.status, "QUEUED");
+    assert.equal(renderJob.progress, 0);
+
+    const manifest = renderJob.manifest as {
+      width: number;
+      height: number;
+      fps: number;
+      scenes: Array<{ headline: string; durationFrames: number }>;
+    };
+    assert.equal(manifest.width, 1920);
+    assert.equal(manifest.height, 1080);
+    assert.equal(manifest.scenes.length, 2);
+    assert.equal(manifest.scenes[0]?.headline, "A WEBSITE CAN MANIPULATE AI");
+    assert.equal(manifest.scenes[0]?.durationFrames, 180);
 
     await updateProject(created.id, updateProjectInputSchema.parse({
       title: `${titlePrefix}-updated`,
