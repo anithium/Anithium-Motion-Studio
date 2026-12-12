@@ -16,7 +16,7 @@ export default function HomePage() {
         <div className="nav-caption">WORKSPACE</div>
         <nav className="navigation" aria-label="Main navigation">
           <a className="nav-item selected" href="/">Overview</a>
-          <a className="nav-item" href="#projects">Projects</a>
+          <a className="nav-item" href="/projects">Projects</a>
           <a className="nav-item" href="#planner">Content planner</a>
           <a className="nav-item" href="#editor">Motion editor</a>
           <a className="nav-item" href="#renders">Render queue</a>
