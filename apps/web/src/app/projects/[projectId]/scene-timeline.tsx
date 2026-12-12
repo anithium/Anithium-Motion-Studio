@@ -105,7 +105,8 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
       clearDragState();
       return;
     }
-    orderedScenes.splice(targetIndex, 0, movedScene);
+    const insertionIndex = sourceIndex < targetIndex ? targetIndex - 1 : targetIndex;
+    orderedScenes.splice(insertionIndex, 0, movedScene);
 
     setReordering(true);
     void onReorderScenes(orderedScenes.map((scene) => scene.id))
