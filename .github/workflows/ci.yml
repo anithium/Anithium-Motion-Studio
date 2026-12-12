@@ -55,7 +55,14 @@ jobs:
       - name: Apply database migrations
         run: pnpm db:migrate:deploy
 
-      - name: Run contract and database integration tests
+      - name: Ensure FFmpeg is available for renderer tests
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+
+      - name: Run contract, database and renderer integration tests
         run: pnpm test
 
       - name: Type-check workspaces
