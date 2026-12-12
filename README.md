@@ -10,8 +10,8 @@ This is a scene-driven video production studio, not a fixed template with only t
 
 | Workspace | Responsibility |
 | --- | --- |
-| `apps/web` | Next.js dashboard, project workflows, scene editor, preview and approval UI |
-| `apps/api` | Express API, PostgreSQL persistence, project lifecycle and render-job orchestration |
+| `apps/web` | Next.js dashboard, project workflows, scene editor, media library, preview and approval UI |
+| `apps/api` | Express API, PostgreSQL persistence, project lifecycle, asset storage and render-job orchestration |
 | `apps/renderer` | Deterministic SVG frame generation and FFmpeg video export |
 | `packages/shared` | Shared domain contracts and runtime validation schemas |
 | `docs` | Architecture decisions and developer documentation |
@@ -47,7 +47,30 @@ pnpm worker:render
 
 The worker claims queued render jobs from PostgreSQL, renders them outside the API request lifecycle, updates job progress and stores MP4 files under `storage/renders`. Keep this process running while you use the Render video action in a project.
 
-The current renderer turns saved scene manifests into branded kinetic-typography MP4s. Additional scene-specific animated interfaces, diagrams, object motion, voiceover/audio mixing and AI asset planning are separate extensions and are not implied to be complete yet.
+The current renderer turns saved scene manifests into branded kinetic-typography MP4s. Scene-specific animated interfaces, diagrams, object motion, voiceover/audio mixing and AI asset planning are separate extensions and are not implied to be complete yet.
+
+## Media asset library
+
+Each project has a media library. Use **Upload asset** in a project to add:
+
+- Images: JPEG, PNG, WebP and GIF (up to 25 MB each)
+- Video: MP4 and WebM (up to 100 MB each)
+- Audio: MP3, WAV, AAC and M4A (up to 50 MB each)
+- Fonts: WOFF, WOFF2, TTF and OTF (up to 10 MB each)
+
+The API checks the declared media type and file signature, generates a storage key instead of trusting the uploaded filename, calculates a SHA-256 checksum and stores the metadata in PostgreSQL. The original filename is retained only for display. The current storage adapter uses the local filesystem; object storage can be added behind this boundary later.
+
+Media files are stored under `MEDIA_LOCAL_DIRECTORY` and temporary upload files under `MEDIA_UPLOAD_TEMP_DIRECTORY`. Both default to ignored local `storage/` directories. Asset records are soft-deleted and the corresponding local file is removed.
+
+Project asset endpoints:
+
+- `GET /api/v1/projects/:projectId/assets` — list project assets.
+- `POST /api/v1/projects/:projectId/assets` — upload one multipart file using the field name `file`.
+- `GET /api/v1/assets/:assetId/content` — serve validated media content inline.
+- `GET /api/v1/assets/:assetId/download` — download an asset.
+- `DELETE /api/v1/assets/:assetId` — soft-delete metadata and remove the local file.
+
+The current library is project-level. Scene-to-asset references and using uploaded media inside the video renderer are a subsequent integration step.
 
 ## Database commands
 
@@ -71,16 +94,16 @@ The local PostgreSQL service uses port `5440` to avoid colliding with an existin
 - `PATCH /api/v1/projects/:projectId` — update project details or replace its ordered scene list.
 - `POST /api/v1/projects/:projectId/archive` — archive a project without deleting its history.
 
-Project changes create immutable project-version snapshots.
+Project changes create immutable project-version snapshots. Updates accept an optional `expectedVersion`; stale editor updates return a conflict instead of silently overwriting newer work.
 
 ## API — rendering
 
 - `POST /api/v1/projects/:projectId/render-jobs` — build a versioned render manifest from the saved scenes and queue a render.
 - `GET /api/v1/projects/:projectId/render-jobs` — list recent render jobs for a project.
-- `GET /api/v1/render-jobs/:renderJobId` — inspect render status, progress and any failure details.
+- `GET /api/v1/render-jobs/:renderJobId` — inspect render status, progress and failure details.
 - `GET /api/v1/render-jobs/:renderJobId/download` — download a completed MP4.
 
-The renderer is independent of the Express request lifecycle. The API only creates and reports jobs; the separate worker processes them.
+The API creates and reports jobs; a separate worker processes them.
 
 ## Sample video export
 
@@ -106,12 +129,12 @@ pnpm --filter @anithium/renderer render:sample
 - Project library, metadata editor and scene add/edit/delete/reorder controls.
 - PostgreSQL schema for projects, ordered scenes, versions, media assets and render jobs.
 - Project CRUD API with pagination, search, status filtering, archiving and scene replacement.
-- Immutable project snapshots on project creation and updates.
-- PostgreSQL render-job queue with atomic `SKIP LOCKED` job claiming.
-- Separate worker process with render progress, completion/failure states and local MP4 downloads.
+- Immutable project snapshots and optimistic version checks for edits.
+- Project-level media upload/library with file-signature checks, SHA-256 checksums, local storage, download and deletion.
+- PostgreSQL render queue and separate worker with progress, completion/failure state and local MP4 downloads.
 - Deterministic SVG-to-MP4 renderer.
 - GitHub Actions CI for Prisma generation/schema validation, PostgreSQL integration tests, type-checking, builds and sample MP4 export.
 
 ## Security note
 
-The API binds to loopback by default and is intended for local development at this stage. Authentication and authorization must be implemented before exposing the API beyond the trusted development environment.
+The API binds to loopback by default and is intended for local development at this stage. Authentication and authorization must be implemented before exposing the API beyond the trusted development environment. Local upload validation does not replace malware scanning or a production object-storage security policy.
