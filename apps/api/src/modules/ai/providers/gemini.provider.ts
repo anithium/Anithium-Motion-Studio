@@ -71,23 +71,36 @@ export function buildGeminiInteractionBody(request: AiGenerationRequest): Record
   };
 }
 
+export type GeminiProviderOptions = {
+  /** Injectable so failover behavior can be tested without live API calls. */
+  loadCredentials?: () => GeminiCredential[];
+  fetchImpl?: typeof fetch;
+  warningLogger?: (message: string) => void;
+};
+
 export class GeminiProvider implements AiProviderAdapter {
   readonly id = "gemini";
+  private readonly loadCredentials: () => GeminiCredential[];
+  private readonly fetchImpl: typeof fetch;
+  private readonly warningLogger: (message: string) => void;
 
-  private credentials(): GeminiCredential[] {
-    return parseGeminiCredentialPool(
-      env.GEMINI_API_KEY,
-      env.GEMINI_API_KEYS,
-      env.GEMINI_API_PROJECT_IDS,
-    );
+  constructor(options: GeminiProviderOptions = {}) {
+    this.loadCredentials = options.loadCredentials ?? (() =>
+      parseGeminiCredentialPool(
+        env.GEMINI_API_KEY,
+        env.GEMINI_API_KEYS,
+        env.GEMINI_API_PROJECT_IDS,
+      ));
+    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.warningLogger = options.warningLogger ?? ((message) => console.warn(message));
   }
 
   isConfigured(): boolean {
-    return this.credentials().length > 0;
+    return this.loadCredentials().length > 0;
   }
 
   async generate(request: AiGenerationRequest, timeoutMs: number): Promise<Response> {
-    const credentials = this.credentials();
+    const credentials = this.loadCredentials();
     if (credentials.length === 0) {
       throw new AppError(
         503,
@@ -105,7 +118,7 @@ export class GeminiProvider implements AiProviderAdapter {
 
       let response: Response;
       try {
-        response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+        response = await this.fetchImpl("https://generativelanguage.googleapis.com/v1beta/interactions", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -115,7 +128,7 @@ export class GeminiProvider implements AiProviderAdapter {
           body,
           signal: controller.signal,
         });
-      } catch (error) {
+      } catch {
         if (controller.signal.aborted) {
           throw new AppError(504, "AI_PROVIDER_TIMEOUT", "The AI provider request timed out. Please retry.");
         }
@@ -130,7 +143,7 @@ export class GeminiProvider implements AiProviderAdapter {
         return response;
       }
 
-      console.warn(
+      this.warningLogger(
         "Gemini project credential " + (index + 1) + " returned HTTP " + response.status +
         "; trying the next configured Google project.",
       );

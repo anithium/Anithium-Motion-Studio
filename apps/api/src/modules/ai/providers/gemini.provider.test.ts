@@ -2,8 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildGeminiInteractionBody,
+  GeminiProvider,
   parseGeminiCredentialPool,
 } from "./gemini.provider.js";
+
+const structuredRequest = {
+  task: "structured-text" as const,
+  model: "gemini-3.5-flash-lite",
+  prompt: "Create a storyboard.",
+  schema: { type: "object", properties: { title: { type: "string" } } },
+};
 
 test("uses one Gemini API key for all generation tasks by default", () => {
   assert.deepEqual(parseGeminiCredentialPool("primary-key", "", ""), [
@@ -47,12 +55,7 @@ test("disables key rotation when an additional key has no distinct project mappi
 });
 
 test("one Gemini adapter builds requests for both structured text and speech", () => {
-  const storyboard = buildGeminiInteractionBody({
-    task: "structured-text",
-    model: "gemini-3.5-flash-lite",
-    prompt: "Create a storyboard.",
-    schema: { type: "object", properties: { title: { type: "string" } } },
-  });
+  const storyboard = buildGeminiInteractionBody(structuredRequest);
   assert.equal(storyboard.model, "gemini-3.5-flash-lite");
   assert.equal(storyboard.store, false);
   assert.deepEqual(storyboard.response_format, {
@@ -72,4 +75,46 @@ test("one Gemini adapter builds requests for both structured text and speech", (
   assert.deepEqual(voice.response_format, { type: "audio" });
   const input = voice.input as Array<{ content: Array<{ text: string }> }>;
   assert.equal(input[0]?.content[0]?.text, "AI agents ko safe rakhna zaroori hai.");
+});
+
+for (const quotaStatus of [401, 403, 429]) {
+  test("fails over to the next Google project after HTTP " + quotaStatus, async () => {
+    const usedKeys: string[] = [];
+    const provider = new GeminiProvider({
+      loadCredentials: () => [
+        { apiKey: "project-a-key", projectId: "project-a" },
+        { apiKey: "project-b-key", projectId: "project-b" },
+      ],
+      fetchImpl: async (_input, init) => {
+        usedKeys.push(new Headers(init?.headers).get("x-goog-api-key") ?? "");
+        return usedKeys.length === 1
+          ? new Response("provider limit", { status: quotaStatus })
+          : new Response(JSON.stringify({ output_text: "{}" }), { status: 200 });
+      },
+      warningLogger: () => undefined,
+    });
+
+    const response = await provider.generate(structuredRequest, 10_000);
+    assert.equal(response.status, 200);
+    assert.deepEqual(usedKeys, ["project-a-key", "project-b-key"]);
+  });
+}
+
+test("does not rotate keys for non-quota server errors", async () => {
+  const usedKeys: string[] = [];
+  const provider = new GeminiProvider({
+    loadCredentials: () => [
+      { apiKey: "project-a-key", projectId: "project-a" },
+      { apiKey: "project-b-key", projectId: "project-b" },
+    ],
+    fetchImpl: async (_input, init) => {
+      usedKeys.push(new Headers(init?.headers).get("x-goog-api-key") ?? "");
+      return new Response("provider failure", { status: 503 });
+    },
+    warningLogger: () => undefined,
+  });
+
+  const response = await provider.generate(structuredRequest, 10_000);
+  assert.equal(response.status, 503);
+  assert.deepEqual(usedKeys, ["project-a-key"]);
 });
