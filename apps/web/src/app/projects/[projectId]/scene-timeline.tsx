@@ -86,8 +86,6 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
 
   const previewScene = sequenceMode ? sequencePosition?.scene ?? selectedScene : selectedScene;
   const previewSceneIndex = sequenceMode ? sequencePosition?.sceneIndex ?? selectedIndex : selectedIndex;
-  const previewFrame = sequenceMode ? sequencePosition?.localFrame ?? 0 : frame;
-  const previewFrameCount = previewScene ? getSceneDurationFrames(previewScene, fps) : 1;
   const backgroundAssignment = previewScene?.assets.find((assignment) => assignment.asset.type === "IMAGE");
   const backgroundImageUrl = backgroundAssignment ? getAssetContentUrl(backgroundAssignment.assetId) : null;
 
@@ -269,14 +267,14 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
                 setSequenceMode(false);
                 setPlaying((current) => !current);
               }}>
-                {sequenceMode && sequencePlaying ? "Pause sequence" : "Play scene"}
+                {sequenceMode ? (sequencePlaying ? "Pause sequence" : "Resume sequence") : (playing ? "Pause scene" : "Play scene")}
               </button>
               <button className="secondary-button" type="button" onClick={() => {
                 setPlaying(false);
                 if (safeSequenceFrame >= sequenceFrameCount - 1) setSequenceFrame(0);
                 setSequenceMode(true);
                 setSequencePlaying(true);
-              }}>Play sequence</button>
+              }}>{sequenceMode ? "Restart sequence" : "Play sequence"}</button>
               <button className="secondary-button" type="button" onClick={() => onEditScene(previewScene ?? selectedScene)}>Edit scene</button>
             </div>
             <label className="preview-scrubber-label">
@@ -328,7 +326,13 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
                   onDrop={(event) => handleSceneDrop(event, scene.id)}
                   onDragEnd={clearDragState}
                   onDragLeave={() => { if (dropTargetSceneId === scene.id) setDropTargetSceneId(null); }}
-                  onClick={() => { setSelectedSceneId(scene.id); setFrameIndex(0); setPlaying(false); }}
+                  onClick={() => {
+                    setSelectedSceneId(scene.id);
+                    setFrameIndex(0);
+                    setPlaying(false);
+                    setSequencePlaying(false);
+                    setSequenceMode(false);
+                  }}
                   style={{ flexGrow: Math.max(1, scene.durationSeconds), flexBasis: 0 }}
                   aria-pressed={active}
                   aria-label={`Select scene ${index + 1}: ${scene.title}`}
