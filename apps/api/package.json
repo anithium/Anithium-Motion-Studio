@@ -12,7 +12,8 @@
     "db:validate": "prisma validate",
     "db:migrate:dev": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "test": "tsx --test src/modules/projects/project.service.test.ts"
   },
   "dependencies": {
     "@anithium/shared": "workspace:*",
