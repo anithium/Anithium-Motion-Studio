@@ -21,6 +21,20 @@ export type ProjectScene = {
   visualBrief: string | null;
   durationSeconds: number;
   accentColor: string | null;
+  assets: Array<{
+    id: string;
+    sceneId: string;
+    assetId: string;
+    position: number;
+    asset: {
+      id: string;
+      type: ProjectAsset["type"];
+      originalName: string;
+      mimeType: string;
+      width: number | null;
+      height: number | null;
+    };
+  }>;
 };
 
 export type ProjectSummary = {
