@@ -7,6 +7,9 @@ const envSchema = z.object({
   API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   WEB_ORIGIN: z.string().url().default("http://localhost:3000"),
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required."),
+  RENDER_OUTPUT_DIRECTORY: z.string().default("../../storage/renders"),
+  RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(4),
+  RENDER_POLL_INTERVAL_MS: z.coerce.number().int().min(250).max(30000).default(1500),
 });
 
 const parsed = envSchema.safeParse(process.env);
