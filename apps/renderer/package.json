@@ -1,0 +1,18 @@
+{
+  "name": "@anithium/renderer",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "render:sample": "tsx src/cli.ts examples/sample-manifest.json renders/sample.mp4",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anithium/shared": "workspace:*",
+    "sharp": "^0.34.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}
