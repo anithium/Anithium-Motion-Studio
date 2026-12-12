@@ -672,6 +672,11 @@ export default function ProjectDetailsPage() {
                   projectId={projectId}
                   sceneId={editingSceneId}
                   narration={sceneNarration}
+                  currentAudioAsset={
+                    project.scenes
+                      .find((scene) => scene.id === editingSceneId)
+                      ?.assets.find((assignment) => assignment.asset.type === "AUDIO")?.asset ?? null
+                  }
                   disabled={saving || project.status === "ARCHIVED"}
                   onGenerated={(asset) => {
                     setAssets((current) => [asset, ...current.filter((item) => item.id !== asset.id)]);

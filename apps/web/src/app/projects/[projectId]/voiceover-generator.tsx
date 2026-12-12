@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { getAssetContentUrl, type ProjectAsset } from "../../../lib/api/assets";
 import {
   generateSceneVoiceover,
@@ -13,6 +13,7 @@ type SceneVoiceoverGeneratorProps = {
   projectId: string;
   sceneId: string | null;
   narration: string;
+  currentAudioAsset: Pick<ProjectAsset, "id" | "originalName"> | null;
   disabled?: boolean;
   onGenerated: (asset: ProjectAsset) => void;
 };
@@ -21,6 +22,7 @@ export function SceneVoiceoverGenerator({
   projectId,
   sceneId,
   narration,
+  currentAudioAsset,
   disabled = false,
   onGenerated,
 }: SceneVoiceoverGeneratorProps) {
@@ -29,6 +31,13 @@ export function SceneVoiceoverGenerator({
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [generatedAsset, setGeneratedAsset] = useState<ProjectAsset | null>(null);
+
+  useEffect(() => {
+    setGeneratedAsset(null);
+    setError(null);
+  }, [sceneId]);
+
+  const previewAsset = generatedAsset ?? currentAudioAsset;
 
   async function handleGenerate() {
     if (!sceneId || !narration.trim() || generating || disabled) return;
@@ -87,10 +96,27 @@ export function SceneVoiceoverGenerator({
       </div>
       {!sceneId && <p className="field-help">Save this scene first, then reopen it to generate a voiceover.</p>}
       {error && <p className="voiceover-error">{error}</p>}
-      {generatedAsset && (
+      {previewAsset && (
         <div className="voiceover-preview">
-          <span>GENERATED AUDIO · {generatedAsset.originalName}</span>
-          <audio controls preload="metadata" src={getAssetContentUrl(generatedAsset.id)}>
+          <span>
+            SAVED VOICEOVER · {previewAsset.originalName}
+            {generatedAsset?.durationSeconds
+              ? " · " + generatedAsset.durationSeconds.toFixed(1) + "s"
+              : ""}
+          </span>
+          <audio
+            key={previewAsset.id}
+            controls
+            preload="metadata"
+            src={getAssetContentUrl(previewAsset.id)}
+            onLoadedMetadata={(event) => {
+              const duration = event.currentTarget.duration;
+              if (!Number.isFinite(duration) || duration < 0.15) {
+                setError("The saved audio has no playable duration. Generate a new voiceover after checking the API connection.");
+              }
+            }}
+            onError={() => setError("The saved WAV could not be loaded. Check the API audio response or download the file to inspect it.")}
+          >
             Your browser does not support audio playback.
           </audio>
         </div>
