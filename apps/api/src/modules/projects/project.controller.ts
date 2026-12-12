@@ -44,6 +44,11 @@ export const updateProject: RequestHandler = async (request, response) => {
   response.status(200).json({ data: project });
 };
 
+export const permanentlyDeleteProject: RequestHandler = async (request, response) => {
+  const result = await projectService.permanentlyDeleteProject(parseProjectId(request.params.projectId));
+  response.status(200).json({ data: result });
+};
+
 export const archiveProject: RequestHandler = async (request, response) => {
   const project = await projectService.archiveProject(parseProjectId(request.params.projectId));
   response.status(200).json({ data: project });

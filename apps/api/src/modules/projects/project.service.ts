@@ -8,6 +8,9 @@ import type {
 import type { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../errors/app-error.js";
 import { prisma } from "../../infrastructure/database/prisma.js";
+import { removeStoredAssetFiles } from "../assets/asset-storage.service.js";
+import { removeRenderOutputFiles } from "../render-jobs/render-output-storage.js";
+import { renderAttemptStorageKey } from "../../workers/render-worker-lease.js";
 
 const projectListInclude = {
   _count: {
@@ -288,6 +291,64 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
 
     return updated;
   });
+}
+
+/** Permanently remove a project and every database/file artifact it owns. */
+export async function permanentlyDeleteProject(projectId: string) {
+  const deletion = await prisma.$transaction(async (transaction) => {
+    const lockedProject = await transaction.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "Project"
+      WHERE "id" = ${projectId}
+      FOR UPDATE
+    `;
+
+    if (lockedProject.length === 0) {
+      throw new AppError(404, "PROJECT_NOT_FOUND", "The requested project was not found.");
+    }
+
+    const assets = await transaction.mediaAsset.findMany({
+      where: { projectId },
+      select: { storageKey: true },
+    });
+    const renderJobs = await transaction.renderJob.findMany({
+      where: { projectId },
+      select: { id: true, outputStorageKey: true, workerLeaseId: true },
+    });
+
+    // MediaAsset.projectId uses SetNull, so delete these rows explicitly.
+    // SceneAsset rows cascade from both assets and scenes.
+    await transaction.mediaAsset.deleteMany({ where: { projectId } });
+
+    // Project deletion cascades scenes, immutable versions, render jobs and their relations.
+    await transaction.project.delete({ where: { id: projectId } });
+
+    const renderStorageKeys = renderJobs
+      .map((job) => job.outputStorageKey ?? (
+        job.workerLeaseId ? renderAttemptStorageKey(job.id, job.workerLeaseId) : null
+      ))
+      .filter((key): key is string => Boolean(key));
+
+    return {
+      assetStorageKeys: assets.map((asset) => asset.storageKey),
+      renderStorageKeys,
+      deletedAssets: assets.length,
+      deletedRenderJobs: renderJobs.length,
+    };
+  });
+
+  const [assetCleanupFailures, renderCleanupFailures] = await Promise.all([
+    removeStoredAssetFiles(deletion.assetStorageKeys),
+    removeRenderOutputFiles(deletion.renderStorageKeys),
+  ]);
+  const cleanupFailures = assetCleanupFailures.length + renderCleanupFailures.length;
+
+  return {
+    projectId,
+    deletedAssets: deletion.deletedAssets,
+    deletedRenderJobs: deletion.deletedRenderJobs,
+    cleanupFailures,
+  };
 }
 
 export async function archiveProject(projectId: string) {

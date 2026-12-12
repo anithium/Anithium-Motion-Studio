@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import {
@@ -8,6 +10,8 @@ import {
 } from "@anithium/shared";
 import { AppError } from "../../errors/app-error.js";
 import { prisma } from "../../infrastructure/database/prisma.js";
+import { env } from "../../config/env.js";
+import { renderAttemptStorageKey } from "../../workers/render-worker-lease.js";
 import { createProjectRenderJob } from "../render-jobs/render-job.service.js";
 import { deleteAsset } from "../assets/asset-storage.service.js";
 import {
@@ -15,6 +19,7 @@ import {
   createProject,
   getProject,
   listProjects,
+  permanentlyDeleteProject,
   updateProject,
 } from "./project.service.js";
 
@@ -283,6 +288,105 @@ test("only narration changes invalidate the project master voiceover", async () 
   } finally {
     if (projectId) await prisma.project.delete({ where: { id: projectId } }).catch(() => undefined);
     if (voiceoverId) await prisma.mediaAsset.delete({ where: { id: voiceoverId } }).catch(() => undefined);
+    await prisma.$disconnect();
+  }
+});
+
+
+test("permanently deletes project records, media files and completed/active render outputs", async () => {
+  await prisma.$connect();
+
+  const title = "permanent-delete-" + randomUUID();
+  const assetStorageKey = "audios/permanent-delete-" + randomUUID() + ".wav";
+  const completedRenderKey = "renders/permanent-delete-" + randomUUID() + "/complete.mp4";
+  const activeLeaseId = randomUUID();
+  let projectId: string | undefined;
+  const filesToClean: string[] = [];
+
+  try {
+    const project = await createProject(createProjectInputSchema.parse({
+      title,
+      aspectRatio: "9:16",
+      scenes: [{
+        title: "Opening",
+        headline: "DELETE TEST",
+        narration: "A test narration.",
+        visualType: "KINETIC_TYPOGRAPHY",
+        durationSeconds: 5,
+      }],
+    }));
+    projectId = project.id;
+
+    const asset = await prisma.mediaAsset.create({
+      data: {
+        projectId,
+        type: "AUDIO",
+        originalName: "project-voiceover-delete-test.wav",
+        storageKey: assetStorageKey,
+        mimeType: "audio/wav",
+        sizeBytes: BigInt(128),
+        checksumSha256: "d".repeat(64),
+      },
+    });
+    await prisma.sceneAsset.create({
+      data: { sceneId: project.scenes[0]!.id, assetId: asset.id, position: 0 },
+    });
+
+    const completedJob = await createProjectRenderJob(projectId);
+    const activeJob = await createProjectRenderJob(projectId);
+    await prisma.renderJob.update({
+      where: { id: completedJob.id },
+      data: {
+        status: "COMPLETED",
+        progress: 100,
+        outputStorageKey: completedRenderKey,
+        finishedAt: new Date(),
+      },
+    });
+    await prisma.renderJob.update({
+      where: { id: activeJob.id },
+      data: {
+        status: "RENDERING",
+        progress: 42,
+        attemptCount: 1,
+        workerLeaseId: activeLeaseId,
+        startedAt: new Date(),
+      },
+    });
+
+    const activeRenderKey = renderAttemptStorageKey(activeJob.id, activeLeaseId);
+    const assetPath = resolve(env.MEDIA_LOCAL_DIRECTORY, assetStorageKey);
+    const completedRenderPath = resolve(env.RENDER_OUTPUT_DIRECTORY, completedRenderKey);
+    const activeRenderPath = resolve(env.RENDER_OUTPUT_DIRECTORY, activeRenderKey);
+    filesToClean.push(assetPath, completedRenderPath, activeRenderPath);
+
+    await mkdir(resolve(assetPath, ".."), { recursive: true });
+    await mkdir(resolve(completedRenderPath, ".."), { recursive: true });
+    await mkdir(resolve(activeRenderPath, ".."), { recursive: true });
+    await Promise.all([
+      writeFile(assetPath, Buffer.from("test-media")),
+      writeFile(completedRenderPath, Buffer.from("completed-mp4")),
+      writeFile(activeRenderPath, Buffer.from("active-mp4")),
+    ]);
+
+    const result = await permanentlyDeleteProject(projectId);
+    assert.equal(result.projectId, projectId);
+    assert.equal(result.deletedAssets, 1);
+    assert.equal(result.deletedRenderJobs, 2);
+    assert.equal(result.cleanupFailures, 0);
+
+    assert.equal(await prisma.project.findUnique({ where: { id: projectId } }), null);
+    assert.equal(await prisma.mediaAsset.findUnique({ where: { id: asset.id } }), null);
+    assert.equal(await prisma.projectVersion.count({ where: { projectId } }), 0);
+    assert.equal(await prisma.renderJob.count({ where: { projectId } }), 0);
+    assert.equal(await prisma.sceneAsset.count({ where: { sceneId: project.scenes[0]!.id } }), 0);
+
+    for (const filePath of filesToClean) {
+      await assert.rejects(() => stat(filePath));
+    }
+  } finally {
+    await Promise.all(filesToClean.map((filePath) => rm(filePath, { force: true }).catch(() => undefined)));
+    if (projectId) await prisma.project.delete({ where: { id: projectId } }).catch(() => undefined);
     await prisma.$disconnect();
   }
 });

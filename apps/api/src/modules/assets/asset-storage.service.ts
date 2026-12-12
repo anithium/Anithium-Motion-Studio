@@ -31,6 +31,20 @@ function safeStoragePath(storageKey: string): string {
   return path;
 }
 
+/** Remove media bytes after the owning database records have been deleted. */
+export async function removeStoredAssetFiles(storageKeys: string[]): Promise<string[]> {
+  const failures: string[] = [];
+  await Promise.all(storageKeys.map(async (storageKey) => {
+    try {
+      await rm(safeStoragePath(storageKey), { force: true });
+    } catch (error) {
+      console.error("Unable to remove project media file:", storageKey, error);
+      failures.push(storageKey);
+    }
+  }));
+  return failures;
+}
+
 async function readFileHeader(filePath: string): Promise<Buffer> {
   const handle = await open(filePath, "r");
   try {

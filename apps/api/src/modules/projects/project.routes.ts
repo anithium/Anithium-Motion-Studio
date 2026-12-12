@@ -9,6 +9,7 @@ import {
   createProject,
   getProject,
   listProjects,
+  permanentlyDeleteProject,
   updateProject,
 } from "./project.controller.js";
 
