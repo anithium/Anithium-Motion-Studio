@@ -63,6 +63,9 @@ function toSceneInput(scene: ProjectScene): ProjectSceneInput {
     narration: scene.narration,
     visualType: scene.visualType,
     durationSeconds: scene.durationSeconds,
+    assetIds: scene.assets
+      .filter((assignment) => assignment.asset.type === "IMAGE")
+      .map((assignment) => assignment.assetId),
     ...(scene.headline ? { headline: scene.headline } : {}),
     ...(scene.body ? { body: scene.body } : {}),
     ...(scene.kicker ? { kicker: scene.kicker } : {}),
@@ -103,6 +106,7 @@ export default function ProjectDetailsPage() {
   const [sceneVisualType, setSceneVisualType] = useState<ProjectSceneInput["visualType"]>("KINETIC_TYPOGRAPHY");
   const [sceneDuration, setSceneDuration] = useState(5);
   const [sceneAccentColor, setSceneAccentColor] = useState("#9db9d5");
+  const [selectedImageAssetId, setSelectedImageAssetId] = useState("");
 
   const hasActiveRender = renderJobs.some((job) => job.status === "QUEUED" || job.status === "RENDERING");
 
@@ -194,6 +198,7 @@ export default function ProjectDetailsPage() {
     setSceneVisualType("KINETIC_TYPOGRAPHY");
     setSceneDuration(5);
     setSceneAccentColor("#9db9d5");
+    setSelectedImageAssetId("");
   }
 
   function openNewSceneForm() {
@@ -212,6 +217,9 @@ export default function ProjectDetailsPage() {
     setSceneVisualType(scene.visualType);
     setSceneDuration(scene.durationSeconds);
     setSceneAccentColor(scene.accentColor ?? "#9db9d5");
+    setSelectedImageAssetId(
+      scene.assets.find((assignment) => assignment.asset.type === "IMAGE")?.assetId ?? "",
+    );
     setSceneFormOpen(true);
   }
 
@@ -285,6 +293,7 @@ export default function ProjectDetailsPage() {
       visualType: sceneVisualType,
       durationSeconds: sceneDuration,
       accentColor: sceneAccentColor,
+      assetIds: selectedImageAssetId ? [selectedImageAssetId] : [],
     };
 
     const currentScenes = project.scenes.map(toSceneInput);
@@ -596,6 +605,20 @@ export default function ProjectDetailsPage() {
                   Visual direction <span className="optional-label">OPTIONAL</span>
                   <textarea rows={2} maxLength={3000} value={sceneVisualBrief} onChange={(event) => setSceneVisualBrief(event.target.value)} placeholder="Describe the motion, layout or visual assets this scene needs" />
                 </label>
+                <label className="field-label full-field">
+                  Background image <span className="optional-label">OPTIONAL</span>
+                  <select
+                    value={selectedImageAssetId}
+                    onChange={(event) => setSelectedImageAssetId(event.target.value)}
+                    disabled={assetsLoading}
+                  >
+                    <option value="">No background image</option>
+                    {assets.filter((asset) => asset.type === "IMAGE").map((asset) => (
+                      <option value={asset.id} key={asset.id}>{asset.originalName}</option>
+                    ))}
+                  </select>
+                  <span className="field-help">The selected image is placed behind the scene typography when rendering.</span>
+                </label>
                 <label className="field-label">
                   Duration (seconds)
                   <input type="number" min={1} max={120} value={sceneDuration} onChange={(event) => setSceneDuration(Number(event.target.value))} />
@@ -618,6 +641,12 @@ export default function ProjectDetailsPage() {
                     {scene.headline && <p className="scene-headline">{scene.headline}</p>}
                     {scene.narration && <p className="scene-narration">{scene.narration}</p>}
                     {scene.visualBrief && <p className="scene-visual-brief">{scene.visualBrief}</p>}
+                    {scene.assets.filter((assignment) => assignment.asset.type === "IMAGE").map((assignment) => (
+                      <div className="scene-image-assignment" key={assignment.id}>
+                        <img src={getAssetContentUrl(assignment.assetId)} alt={assignment.asset.originalName} />
+                        <span>BACKGROUND · {assignment.asset.originalName}</span>
+                      </div>
+                    ))}
                     <div className="scene-tags"><span>{readable(scene.visualType)}</span><span>{scene.durationSeconds} seconds</span></div>
                     <div className="scene-actions">
                       <button className="text-action" type="button" disabled={saving} onClick={() => openEditSceneForm(scene)}>Edit scene</button>
