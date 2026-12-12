@@ -1,0 +1,84 @@
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
+
+export type ProjectAsset = {
+  id: string;
+  projectId: string | null;
+  type: "IMAGE" | "VIDEO" | "AUDIO" | "FONT" | "OTHER";
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  checksumSha256: string | null;
+  width: number | null;
+  height: number | null;
+  durationSeconds: number | null;
+  createdAt: string;
+};
+
+type ApiErrorPayload = {
+  error?: { message?: string };
+};
+
+async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let response: Response;
+
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      cache: "no-store",
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") throw error;
+    throw new Error("Cannot connect to the Motion Studio API.");
+  }
+
+  const payload = (await response.json().catch(() => ({}))) as ApiErrorPayload & Record<string, unknown>;
+  if (!response.ok) {
+    throw new Error(payload.error?.message ?? `Request failed with status ${response.status}.`);
+  }
+
+  return payload as T;
+}
+
+export async function listProjectAssets(projectId: string): Promise<ProjectAsset[]> {
+  const result = await apiRequest<{ data: ProjectAsset[] }>(
+    `/projects/${encodeURIComponent(projectId)}/assets`,
+  );
+  return result.data;
+}
+
+export async function uploadProjectAsset(projectId: string, file: File): Promise<ProjectAsset> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const result = await apiRequest<{ data: ProjectAsset }>(
+    `/projects/${encodeURIComponent(projectId)}/assets`,
+    {
+      method: "POST",
+      body: formData,
+    },
+  );
+
+  return result.data;
+}
+
+export async function deleteProjectAsset(assetId: string): Promise<void> {
+  await apiRequest<{ data: ProjectAsset }>(
+    `/assets/${encodeURIComponent(assetId)}`,
+    { method: "DELETE" },
+  );
+}
+
+export function getAssetContentUrl(assetId: string): string {
+  return `${API_BASE_URL}/assets/${encodeURIComponent(assetId)}/content`;
+}
+
+export function getAssetDownloadUrl(assetId: string): string {
+  return `${API_BASE_URL}/assets/${encodeURIComponent(assetId)}/download`;
+}
+
+export function formatAssetSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
