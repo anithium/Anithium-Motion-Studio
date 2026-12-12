@@ -49,15 +49,33 @@ The worker claims queued render jobs from PostgreSQL, renders them outside the A
 
 The renderer now selects a composition strategy per scene: kinetic typography, animated interface panels, four-stage process diagrams, rotating geometric objects and image-first frames. Interface rows, diagram progress and object rotation are driven by the frame index, so the output is a deterministic animation. Video clips from the media library can be selected as scene backgrounds. The renderer loops or trims each clip to the scene duration, scales and crops it to the project canvas, and layers the scene motion graphics above it. An optional audio asset can also be assigned to each scene; the renderer trims it to that scene's duration, pads shorter clips with silence, and combines the scene audio in sequence. Scene narration is carried into the render manifest and displayed as frame-timed captions in both the live preview and MP4. Caption timing is estimated from word count and scene duration; exact word-level synchronization will be added with generated speech timing. Gemini-generated scene voiceovers are attached as WAV audio tracks and included in the MP4 export. Audio embedded in background video is not mixed; soundtrack mixing remains a future extension.
 
+## Shared AI provider and quota failover
+
+Storyboard generation and voice synthesis use one provider registry and one Gemini credential pool. There are no separate LLM and TTS keys. Optional additional keys can be supplied as a comma-separated `GEMINI_API_KEYS` list, but automatic quota failover is enabled only when each key is mapped to a distinct Google Cloud project ID in `GEMINI_API_PROJECT_IDS`, using the same order. Keys created inside one Google project share that project's quota; adding more keys to that same project does not create more free quota. The adapter tries the next distinct project after an authorization or quota response (401/403/429). Only use Google projects you own and are allowed to use under the provider's terms. The provider interface allows another provider adapter to be added later without adding task-specific keys, but Gemini is the only active adapter in this build.
+
 ## AI script and storyboard generation
 
-Configure `GEMINI_API_KEY` in `apps/api/.env` to enable the project-level **Script & storyboard** assistant. The provider adapter uses Gemini's Interactions API with JSON-schema output and defaults to `gemini-3.5-flash-lite`; override `GEMINI_MODEL` when needed. The default is the low-latency, cost-effective Flash-Lite model; check your account's current Gemini API tier and data-use terms before production use. The key remains server-side. The generator creates an editable, unsaved draft with a hook, complete narration script and 3–12 scene cards. Scene lengths are normalized to the requested 15–90 second runtime. Review and edit the draft, then append it to the timeline or explicitly replace the existing scenes. Applying the draft saves it through the normal versioned project update path. No AI output is saved automatically.
+Configure `AI_PROVIDER=gemini` and `GEMINI_API_KEY` in `apps/api/.env` to enable the shared AI provider adapter. The same Gemini credential pool serves both storyboard generation and speech generation; there is no separate key for TTS. The adapter uses Gemini's Interactions API with JSON-schema output and defaults to `gemini-3.5-flash-lite`; override `GEMINI_MODEL` when needed. The default is the low-latency, cost-effective Flash-Lite model; check your account's current Gemini API tier and data-use terms before production use. The key remains server-side. The generator creates an editable, unsaved draft with a hook, complete narration script and 3–12 scene cards. Scene lengths are normalized to the requested 15–90 second runtime. Review and edit the draft, then append it to the timeline or explicitly replace the existing scenes. Applying the draft saves it through the normal versioned project update path. No AI output is saved automatically.
 
 ## Hinglish voiceovers and browser playback
 
 The voiceover editor defaults to Google's `Iapetus` prebuilt voice (described by Google as clear and male) and offers other male voice presets. Gemini automatically detects supported languages from the text. For Hinglish, write the Hindi parts in Roman script and keep technical terms in English; the selected voice follows the script, while the delivery style controls pacing and expression. The editor does not translate English text into Hinglish automatically.
 
 Generated audio preview and downloads support HTTP byte ranges (`206 Partial Content`) so browsers can load WAV metadata and seek through the file without downloading the entire asset first.
+
+## Speech synchronization and typography consistency
+
+All visual compositions use one shared primary-headline scale. The storyboard prompt explicitly requires the key point to stay in `headline`, with `body` reserved for secondary support. Parallel numbered points keep the same headline structure and visual type so one point cannot accidentally become a small supporting line.
+
+Gemini TTS returns audio without word-level alignment timestamps. To avoid another paid transcription API call, the render worker supports optional local `whisper.cpp` alignment. It transcribes the generated WAV on the local machine, matches timed words back to the original scene narration, places caption segments at their actual speech times, and adjusts scene boundaries to the spoken content. If the local aligner is not configured or fails, rendering continues with word-count-based estimated scene timing and the existing estimated captions.
+
+To enable offline alignment on Ubuntu, run:
+
+```bash
+bash scripts/setup-whisper-aligner.sh
+```
+
+Then add the printed `WHISPER_CPP_PATH`, `WHISPER_MODEL_PATH` and `WHISPER_THREADS` values to `apps/api/.env`, and restart the render worker. The multilingual Whisper model is downloaded and run locally; no additional API key or paid token usage is needed. The first aligned render takes longer because speech recognition runs on your machine.
 
 ## One-input production workflow
 

@@ -228,3 +228,38 @@ test("does not draw an empty caption box when narration is blank", () => {
   });
   assert.doesNotMatch(createFrameSvg(noCaptionManifest, 0), /id="auto-captions"/);
 });
+
+
+test("uses one large primary headline hierarchy across visual types", () => {
+  for (const visualType of ["KINETIC_TYPOGRAPHY", "ANIMATED_INTERFACE", "DIAGRAM", "OBJECT_ANIMATION", "IMAGE", "VIDEO"] as const) {
+    const svg = renderScene(visualType);
+    assert.match(svg, /font-size="64"/, visualType + " should render a dominant 64px headline.");
+  }
+});
+
+test("uses actual caption timestamps when speech alignment is available", () => {
+  const timedManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{
+      id: "timed-caption-scene",
+      headline: "TIMED CAPTION",
+      narration: "The first line. The second line.",
+      durationFrames: 60,
+      captionSegments: [
+        { text: "The first line.", startSeconds: 0.2, endSeconds: 0.8 },
+        { text: "The second line.", startSeconds: 0.8, endSeconds: 1.6 },
+      ],
+    }],
+  });
+
+  const beforeSpeech = createFrameSvg(timedManifest, 0);
+  const firstCaption = createFrameSvg(timedManifest, 12);
+  const secondCaption = createFrameSvg(timedManifest, 36);
+  assert.doesNotMatch(beforeSpeech, /id="auto-captions"/);
+  assert.match(firstCaption, /The first line/);
+  assert.doesNotMatch(firstCaption, /The second line/);
+  assert.match(secondCaption, /The second line/);
+});

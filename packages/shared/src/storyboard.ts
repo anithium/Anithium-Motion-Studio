@@ -27,7 +27,7 @@ export const generateStoryboardInputSchema = z.object({
 
 export const generatedStoryboardSceneSchema = z.object({
   title: z.string().trim().min(1).max(120),
-  headline: z.string().trim().max(160),
+  headline: z.string().trim().min(2).max(90),
   body: z.string().trim().max(240),
   kicker: z.string().trim().max(100),
   narration: z.string().trim().min(1).max(1200),

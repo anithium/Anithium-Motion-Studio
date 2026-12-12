@@ -3,6 +3,7 @@ import { dirname, resolve, join, relative, isAbsolute } from "node:path";
 import { renderManifestSchema, type RenderManifest } from "@anithium/shared";
 import { matchesFileSignature } from "../modules/assets/file-signature.js";
 import { renderVideo } from "@anithium/renderer";
+import { alignProjectVoiceoverLocally } from "../modules/render-jobs/voiceover-alignment.service.js";
 import { env } from "../config/env.js";
 import { prisma } from "../infrastructure/database/prisma.js";
 
@@ -194,7 +195,18 @@ async function processJob(job: ClaimedRenderJob): Promise<void> {
     const audioAssetBuffers = await loadAudioAssets(manifest);
     await mkdir(dirname(outputPath), { recursive: true });
 
-    await renderVideo(manifest, {
+    const voiceoverBuffer = manifest.voiceoverTrack
+      ? audioAssetBuffers[manifest.voiceoverTrack.storageKey]
+      : undefined;
+    const alignedManifest = voiceoverBuffer
+      ? await alignProjectVoiceoverLocally(manifest, voiceoverBuffer, {
+          command: env.WHISPER_CPP_PATH,
+          modelPath: env.WHISPER_MODEL_PATH,
+          threads: env.WHISPER_THREADS,
+        })
+      : manifest;
+
+    await renderVideo(alignedManifest, {
       outputPath,
       concurrency: env.RENDER_CONCURRENCY,
       assetBuffers,

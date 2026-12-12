@@ -7,9 +7,7 @@ import {
 } from "@anithium/shared";
 import { env } from "../../config/env.js";
 import { AppError } from "../../errors/app-error.js";
-
-const GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
-const GEMINI_API_REVISION = "2026-05-20";
+import { getAiProvider } from "../ai/provider-registry.js";
 
 const storyboardResponseSchema = {
   type: "object",
@@ -95,7 +93,13 @@ export function buildStoryboardPrompt(input: GenerateStoryboardInput, aspectRati
     "- Use accurate, explainable claims. Never invent statistics, research, quotes, incidents or named sources. Qualify uncertain claims.",
     "- The first scene must create a curiosity gap. Each scene must advance one idea. End with a memorable takeaway and the supplied CTA.",
     "- Write concise spoken narration that sounds natural aloud. Do not merely repeat the headline.",
-    "- Headlines must be short enough to read on a phone. Supporting text must remain concise.",
+    "- Every scene must have one unmistakable primary point in the headline field; never bury the main point in supporting body text.",
+    "- Keep headlines short (ideally 2–7 words), concrete and phone-readable. The headline is always the most important on-screen text.",
+    "- The body is optional and strictly secondary: one short explanation, never a second heading or a peer item.",
+    "- For numbered steps or parallel list items, use the same visualType, headline structure, casing and wording pattern in every sibling scene. Put the step number and key phrase in each headline (for example, 01 — LEAST PRIVILEGE; 02 — HUMAN APPROVAL).",
+    "- Use kicker for a small consistent label such as STEP 01 / 03. Do not use body text to carry a heading.",
+    "- Prefer KINETIC_TYPOGRAPHY for short list/point scenes so every peer point receives the same large headline treatment.",
+    "- Keep each scene to one headline and at most one concise supporting line; never alternate primary points between large headline and small body text.",
     "",
     "VIDEO BRIEF:",
     "Input mode: " + input.sourceType,
@@ -136,33 +140,17 @@ function getProviderMessage(payload: unknown): string | undefined {
 }
 
 export async function generateProjectStoryboard(input: GenerateStoryboardInput, aspectRatio: ProjectAspectRatio): Promise<{ storyboard: GeneratedStoryboard; model: string }> {
-  if (!env.GEMINI_API_KEY) {
-    throw new AppError(503, "AI_PROVIDER_NOT_CONFIGURED", "AI storyboard generation is not configured. Add GEMINI_API_KEY to the API environment and restart the API.");
+  const provider = getAiProvider();
+  if (!provider.isConfigured()) {
+    throw new AppError(503, "AI_PROVIDER_NOT_CONFIGURED", "AI storyboard generation is not configured. Add the configured provider key to the API environment and restart the API.");
   }
 
-  let response: Response;
-  try {
-    response = await fetch(GEMINI_INTERACTIONS_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": env.GEMINI_API_KEY,
-        "Api-Revision": GEMINI_API_REVISION,
-      },
-      body: JSON.stringify({
-        model: env.GEMINI_MODEL,
-        input: buildStoryboardPrompt(input, aspectRatio),
-        store: false,
-        response_format: { type: "text", mime_type: "application/json", schema: storyboardResponseSchema },
-      }),
-      signal: AbortSignal.timeout(env.GEMINI_API_TIMEOUT_MS),
-    });
-  } catch (error) {
-    if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
-      throw new AppError(504, "AI_PROVIDER_TIMEOUT", "Storyboard generation timed out. Try again with a shorter brief.");
-    }
-    throw new AppError(502, "AI_PROVIDER_UNAVAILABLE", "Could not connect to the AI provider. Check the API server network and try again.");
-  }
+  const response = await provider.generate({
+    task: "structured-text",
+    model: env.GEMINI_MODEL,
+    prompt: buildStoryboardPrompt(input, aspectRatio),
+    schema: storyboardResponseSchema,
+  }, env.GEMINI_API_TIMEOUT_MS);
 
   const providerPayload: unknown = await response.json().catch(() => ({}));
   if (!response.ok) {

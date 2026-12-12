@@ -18,9 +18,43 @@ function text(x: number, y: number, value: string, options: {
     '" letter-spacing="' + (options.spacing ?? 0) + '">' + value + "</text>";
 }
 
+function primaryHeadline(
+  value: string,
+  x: number,
+  y: number,
+  canvasWidth: number,
+  anchor: "start" | "middle" | "end" = "start",
+): string {
+  // Every composition uses one deterministic headline hierarchy.
+  const size = clamp(Math.round(canvasWidth * 0.059), 42, 66);
+  const maxChars = Math.max(12, Math.floor((canvasWidth * 0.78) / (size * 0.58)));
+  const words = value.trim().split(/\\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = "";
+
+  for (const word of words) {
+    const next = current ? current + " " + word : word;
+    if (current && next.length > maxChars && lines.length < 1) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = next;
+    }
+  }
+  if (current) lines.push(current);
+
+  const tspans = lines.slice(0, 2).map((line, index) =>
+    '<tspan x="' + x + '" dy="' + (index === 0 ? 0 : Math.round(size * 1.1)) + '">' +
+      escapeXml(line) + "</tspan>",
+  ).join("");
+
+  return '<text x="' + x + '" y="' + y + '" fill="#f1f3f5" font-family="Arial,sans-serif" ' +
+    'font-size="' + size + '" font-weight="750" text-anchor="' + anchor + '" letter-spacing="-1.5">' +
+    tspans + "</text>";
+}
+
 function createKineticVisual(scene: RenderScene, width: number, height: number, reveal: number, translateY: number): string {
   const accent = scene.accentColor ?? "#9db9d5";
-  const title = escapeXml(scene.headline);
   const body = scene.body ? escapeXml(scene.body) : "";
   const kicker = escapeXml(scene.kicker ?? "TECHNOLOGY / EXPLAINED");
   const lineY = Math.round(height * 0.66);
@@ -28,7 +62,7 @@ function createKineticVisual(scene: RenderScene, width: number, height: number, 
   return '<g id="visual-kinetic-typography" opacity="' + reveal.toFixed(3) +
     '" transform="translate(0 ' + translateY.toFixed(2) + ')">' +
     text(80, Math.round(height * 0.43), kicker, { fill: accent, size: 20, spacing: 5 }) +
-    text(80, Math.round(height * 0.53), title, { size: 68, weight: 700, spacing: -2 }) +
+    primaryHeadline(scene.headline, 80, Math.round(height * 0.53), width, "start") +
     (body ? text(80, Math.round(height * 0.60), body, { fill: "#aeb6c1", size: 27 }) : "") +
     '<path d="M80 ' + lineY + " H" + (width - 80) + '" stroke="' + accent + '" stroke-opacity=".68" stroke-width="3"/></g>';
 }
@@ -36,11 +70,10 @@ function createKineticVisual(scene: RenderScene, width: number, height: number, 
 function createInterfaceVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
   const accent = scene.accentColor ?? "#9db9d5";
   const x = Math.round(width * 0.09);
-  const y = Math.round(height * 0.29);
+  const y = Math.round(height * 0.35);
   const w = Math.round(width * 0.82);
-  const h = Math.round(height * 0.43);
+  const h = Math.round(height * 0.39);
   const activeRow = Math.floor(localFrame / Math.max(1, Math.round(fps * 0.45))) % 4;
-  const title = escapeXml(scene.headline);
   const body = scene.body ? scene.body.toUpperCase() : "SYSTEM OVERVIEW";
   const rows = [0, 1, 2, 3].map((row) => {
     const rowY = y + Math.round(h * 0.31) + row * Math.round(h * 0.135);
@@ -57,15 +90,16 @@ function createInterfaceVisual(scene: RenderScene, width: number, height: number
   }).join("");
 
   return '<g id="visual-animated-interface" data-active-row="' + activeRow + '">' +
-    '<text x="' + x + '" y="' + (y - 34) + '" fill="' + accent +
-    '" font-family="Arial,sans-serif" font-size="20" letter-spacing="5">LIVE SYSTEM / INTERFACE</text>' +
+    primaryHeadline(scene.headline, width / 2, Math.round(height * 0.25), width, "middle") +
+    '<text x="' + x + '" y="' + (y - 26) + '" fill="' + accent +
+    '" font-family="Arial,sans-serif" font-size="17" letter-spacing="4">LIVE SYSTEM / INTERFACE</text>' +
     '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h +
     '" rx="18" fill="#0d1117" stroke="#5b6877" stroke-opacity=".7" stroke-width="2"/>' +
     '<path d="M' + x + " " + (y + 54) + " H" + (x + w) + '" stroke="#303a46"/>' +
     '<circle cx="' + (x + 30) + '" cy="' + (y + 28) + '" r="6" fill="#b9c4cf"/>' +
     '<circle cx="' + (x + 52) + '" cy="' + (y + 28) + '" r="6" fill="#65717e"/>' +
     '<circle cx="' + (x + 74) + '" cy="' + (y + 28) + '" r="6" fill="#65717e"/>' +
-    text(x + 104, y + 36, title, { size: 19, weight: 700 }) +
+    text(x + 104, y + 36, "SYSTEM STATUS", { size: 17, weight: 700, spacing: 1.5 }) +
     text(x + 32, y + 104, escapeXml(body), { fill: "#8f9ba8", size: 15, spacing: 2 }) +
     rows +
     '<rect x="' + (x + 32) + '" y="' + (y + h - 32) + '" width="' + Math.round((w - 64) * ((activeRow + 1) / 4)) +
@@ -102,12 +136,11 @@ function createDiagramVisual(scene: RenderScene, width: number, height: number, 
       '<path d="M' + (x2 - 9) + " " + (centerY - 7) + " L" + (x2) + " " + centerY + " L" +
       (x2 - 9) + " " + (centerY + 7) + '" fill="none" stroke="' + (active ? accent : "#485461") + '" stroke-width="2"/>';
   }).join("");
-  const title = escapeXml(scene.headline);
   const body = scene.body ? escapeXml(scene.body) : "A step-by-step system flow";
 
   return '<g id="visual-diagram" data-active-node="' + activeNode + '">' +
     text(width / 2, Math.round(height * 0.30), "SYSTEM FLOW / " + String(activeNode + 1).padStart(2, "0") + " OF 04", { fill: accent, size: 19, anchor: "middle", spacing: 4 }) +
-    text(width / 2, Math.round(height * 0.37), title, { size: 44, weight: 700, anchor: "middle" }) +
+    primaryHeadline(scene.headline, width / 2, Math.round(height * 0.37), width, "middle") +
     text(width / 2, Math.round(height * 0.41), body, { fill: "#9ba6b2", size: 20, anchor: "middle" }) +
     connectors + nodes +
     text(width / 2, Math.round(height * 0.64), "CONNECTED / VERIFIED / CONTROLLED", { fill: "#768391", size: 15, anchor: "middle", spacing: 3 }) +
@@ -121,7 +154,6 @@ function createObjectVisual(scene: RenderScene, width: number, height: number, l
   const radius = Math.round(Math.min(width, height) * 0.14);
   const angle = ((localFrame / Math.max(1, fps * 5)) * 360).toFixed(2);
   const drift = Math.sin((localFrame / Math.max(1, fps)) * 1.7) * 18;
-  const title = escapeXml(scene.headline);
   const body = scene.body ? escapeXml(scene.body) : "OBJECT / MOTION STUDY";
 
   const hexagonPoints: Array<[number, number]> = [
@@ -152,7 +184,7 @@ function createObjectVisual(scene: RenderScene, width: number, height: number, l
     '" fill="none" stroke="' + accent + '" stroke-opacity=".75" stroke-width="2"/>' +
     '<circle cx="' + cx + '" cy="' + cy + '" r="' + Math.round(radius * 0.19) + '" fill="' + accent + '"/>' +
     "</g></g>" +
-    text(cx, Math.round(height * 0.75), title, { size: 40, weight: 700, anchor: "middle" }) +
+    primaryHeadline(scene.headline, cx, Math.round(height * 0.75), width, "middle") +
     text(cx, Math.round(height * 0.79), body, { fill: "#9ba6b2", size: 18, anchor: "middle", spacing: 1 }) +
     "</g>";
 }
@@ -161,7 +193,7 @@ function createImageVisual(scene: RenderScene, width: number, height: number): s
   const accent = scene.accentColor ?? "#9db9d5";
   return '<g id="visual-image-frame">' +
     text(80, Math.round(height * 0.22), "VISUAL / ASSET FRAME", { fill: accent, size: 18, spacing: 5 }) +
-    text(80, Math.round(height * 0.77), escapeXml(scene.headline), { size: 52, weight: 700 }) +
+    primaryHeadline(scene.headline, 80, Math.round(height * 0.77), width, "start") +
     (scene.body ? text(80, Math.round(height * 0.82), escapeXml(scene.body), { fill: "#d0d6dd", size: 22 }) : "") +
     '<path d="M80 ' + Math.round(height * 0.85) + " H" + (width - 80) + '" stroke="' + accent + '" stroke-opacity=".7" stroke-width="3"/></g>';
 }
@@ -173,7 +205,7 @@ function createVideoVisual(scene: RenderScene, width: number, height: number): s
     '<rect x="56" y="' + Math.round(height * 0.64) + '" width="' + (width - 112) +
     '" height="' + Math.round(height * 0.22) + '" rx="20" fill="#070a0e" fill-opacity=".62"/>' +
     text(88, Math.round(height * 0.70), "ANITHIUM / VIDEO FOOTAGE", { fill: accent, size: 17, spacing: 4 }) +
-    text(88, titleY, escapeXml(scene.headline), { size: 48, weight: 700 }) +
+    primaryHeadline(scene.headline, 88, titleY, width, "start") +
     (scene.body ? text(88, Math.round(height * 0.81), escapeXml(scene.body), { fill: "#d0d6dd", size: 20 }) : "") +
     "</g>";
 }
@@ -227,30 +259,40 @@ function wrapCaptionLine(value: string, maxChars: number): string[] {
   return lines.slice(0, 2);
 }
 
-function createCaptionVisual(scene: RenderScene, width: number, height: number, localFrame: number): string {
+function createCaptionVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
   const narration = scene.narration?.trim();
   if (!narration) return "";
 
   const fontSize = clamp(Math.round(width * 0.026), 22, 38);
   const maxCharsPerLine = clamp(Math.floor((width * 0.76) / (fontSize * 0.56)), 18, 58);
-  const segments = splitCaptionSegments(narration, maxCharsPerLine);
-  if (segments.length === 0) return "";
+  let caption = "";
+  let captionIndex = 0;
+  if (scene.captionSegments && scene.captionSegments.length > 0) {
+    const currentTime = localFrame / fps;
+    captionIndex = scene.captionSegments.findIndex((segment) =>
+      currentTime >= segment.startSeconds && currentTime < segment.endSeconds,
+    );
+    caption = scene.captionSegments[captionIndex]?.text ?? "";
+    if (!caption) return "";
+  } else {
+    const segments = splitCaptionSegments(narration, maxCharsPerLine);
+    if (segments.length === 0) return "";
 
-  const totalWords = segments.reduce((sum, segment) => sum + segment.split(/\\s+/).length, 0);
-  const progress = clamp((localFrame + 0.5) / scene.durationFrames, 0, 0.999999) * totalWords;
-  let accumulatedWords = 0;
-  let captionIndex = segments.length - 1;
+    const totalWords = segments.reduce((sum, segment) => sum + segment.split(/\\s+/).length, 0);
+    const progress = clamp((localFrame + 0.5) / scene.durationFrames, 0, 0.999999) * totalWords;
+    let accumulatedWords = 0;
+    captionIndex = segments.length - 1;
 
-  for (let index = 0; index < segments.length; index += 1) {
-    const segmentWords = segments[index]?.split(/\\s+/).length ?? 0;
-    accumulatedWords += segmentWords;
-    if (progress < accumulatedWords) {
-      captionIndex = index;
-      break;
+    for (let index = 0; index < segments.length; index += 1) {
+      const segmentWords = segments[index]?.split(/\\s+/).length ?? 0;
+      accumulatedWords += segmentWords;
+      if (progress < accumulatedWords) {
+        captionIndex = index;
+        break;
+      }
     }
+    caption = segments[captionIndex] ?? "";
   }
-
-  const caption = segments[captionIndex] ?? "";
   const lines = wrapCaptionLine(caption, maxCharsPerLine);
   const lineHeight = Math.round(fontSize * 1.28);
   const paddingY = Math.round(fontSize * 0.55);
@@ -335,7 +377,7 @@ export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackg
         ? createVideoVisual(scene, width, height)
         : '<g id="visual-video-placeholder">' +
           text(80, Math.round(height * 0.43), "VIDEO SOURCE REQUIRED", { fill: accent, size: 20, spacing: 5 }) +
-          text(80, Math.round(height * 0.53), escapeXml(scene.headline), { size: 58, weight: 700 }) +
+          primaryHeadline(scene.headline, 80, Math.round(height * 0.53), width, "start") +
           text(80, Math.round(height * 0.60), "Select a video clip from the project media library.", { fill: "#aeb6c1", size: 22 }) +
           "</g>";
       break;
@@ -356,7 +398,7 @@ export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackg
     '<path d="M80 ' + Math.round(height * 0.22) + " H" + (width - 80) + '" stroke="#c5ccd4" stroke-opacity=".18"/>' +
     text(80, Math.round(height * 0.18), "ANITHIUM / MOTION SYSTEM", { fill: "#aeb8c4", size: 22, spacing: 7 }) +
     visual +
-    createCaptionVisual(scene, width, height, localFrame) +
+    createCaptionVisual(scene, width, height, localFrame, fps) +
     text(80, height - 105, "DESIGNED FOR CONTROL", { fill: "#7f8995", size: 18, spacing: 4 }) +
     text(width - 80, height - 105, sceneNumber + " / " + totalScenes, { fill: "#7f8995", size: 18, anchor: "end", spacing: 4 }) +
     '<rect x="80" y="' + (height - 72) + '" width="' + (width - 160) + '" height="3" fill="#27303a"/>' +

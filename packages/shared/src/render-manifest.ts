@@ -8,7 +8,20 @@ export const renderSceneSchema = z.object({
   headline: z.string().min(1).max(160),
   body: z.string().max(240).optional(),
   narration: z.string().max(6000).optional(),
-  durationFrames: z.number().int().positive().max(3600),
+  captionSegments: z.array(z.object({
+    text: z.string().trim().min(1).max(240),
+    startSeconds: z.number().min(0),
+    endSeconds: z.number().positive(),
+  }).superRefine((segment, context) => {
+    if (segment.endSeconds <= segment.startSeconds) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["endSeconds"],
+        message: "Caption end time must be greater than its start time.",
+      });
+    }
+  })).max(240).optional(),
+  durationFrames: z.number().int().positive().max(10800),
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   imageAsset: z.object({
     storageKey: z.string().min(1).max(500).refine((key) => !key.startsWith("/") && !key.includes("..") && !key.includes("\\"), {
@@ -40,6 +53,7 @@ export const renderManifestSchema = z.object({
       message: "Voiceover storage keys must be relative and may not contain traversal segments.",
     }),
     mimeType: z.enum(["audio/wav", "audio/x-wav"]),
+    durationSeconds: z.number().positive().max(180).optional(),
   }).optional(),
   scenes: z.array(renderSceneSchema).min(1).max(120),
 }).superRefine((manifest, context) => {

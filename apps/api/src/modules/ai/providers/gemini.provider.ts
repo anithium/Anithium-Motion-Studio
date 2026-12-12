@@ -1,0 +1,147 @@
+import { env } from "../../../config/env.js";
+import { AppError } from "../../../errors/app-error.js";
+import type { AiGenerationRequest, AiProviderAdapter } from "../ai-provider.js";
+
+export type GeminiCredential = {
+  apiKey: string;
+  projectId: string;
+};
+
+export function parseGeminiCredentialPool(
+  primaryKey: string,
+  additionalKeys: string,
+  projectIds: string,
+): GeminiCredential[] {
+  const keys = [primaryKey, ...additionalKeys.split(",")]
+    .map((key) => key.trim())
+    .filter(Boolean);
+  if (keys.length === 0) return [];
+
+  const ids = projectIds.split(",").map((id) => id.trim());
+  if (keys.length === 1) {
+    return [{ apiKey: keys[0]!, projectId: ids[0] || "primary" }];
+  }
+
+  // Quotas are project-scoped, not key-scoped. Additional keys are only
+  // failover candidates when each key is explicitly mapped to its own project.
+  if (ids.length !== keys.length || ids.some((id) => !id)) {
+    console.warn(
+      "Gemini key pool disabled: provide one distinct GEMINI_API_PROJECT_IDS entry for each configured API key.",
+    );
+    return [{ apiKey: keys[0]!, projectId: ids[0] || "primary" }];
+  }
+
+  const seenProjects = new Set<string>();
+  const credentials: GeminiCredential[] = [];
+  for (const [index, apiKey] of keys.entries()) {
+    const projectId = ids[index]!;
+    if (seenProjects.has(projectId)) continue;
+    seenProjects.add(projectId);
+    credentials.push({ apiKey, projectId });
+  }
+  return credentials;
+}
+
+export function buildGeminiInteractionBody(request: AiGenerationRequest): Record<string, unknown> {
+  if (request.task === "structured-text") {
+    return {
+      model: request.model,
+      input: request.prompt,
+      store: false,
+      response_format: {
+        type: "text",
+        mime_type: "application/json",
+        schema: request.schema,
+      },
+    };
+  }
+
+  return {
+    model: request.model,
+    input: [{
+      type: "user_input",
+      content: [{
+        type: "text",
+        text: request.text,
+        annotations: [{ type: "speech_metadata", style: request.style }],
+      }],
+    }],
+    response_format: { type: "audio" },
+    generation_config: { speech_config: [{ voice: request.voice }] },
+  };
+}
+
+export class GeminiProvider implements AiProviderAdapter {
+  readonly id = "gemini";
+
+  private credentials(): GeminiCredential[] {
+    return parseGeminiCredentialPool(
+      env.GEMINI_API_KEY,
+      env.GEMINI_API_KEYS,
+      env.GEMINI_API_PROJECT_IDS,
+    );
+  }
+
+  isConfigured(): boolean {
+    return this.credentials().length > 0;
+  }
+
+  async generate(request: AiGenerationRequest, timeoutMs: number): Promise<Response> {
+    const credentials = this.credentials();
+    if (credentials.length === 0) {
+      throw new AppError(
+        503,
+        "AI_PROVIDER_NOT_CONFIGURED",
+        "Add GEMINI_API_KEY to the API environment to enable AI generation.",
+      );
+    }
+
+    const body = JSON.stringify(buildGeminiInteractionBody(request));
+    let lastResponse: Response | undefined;
+
+    for (const [index, credential] of credentials.entries()) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+      let response: Response;
+      try {
+        response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": credential.apiKey,
+            "Api-Revision": "2026-05-20",
+          },
+          body,
+          signal: controller.signal,
+        });
+      } catch (error) {
+        if (controller.signal.aborted) {
+          throw new AppError(504, "AI_PROVIDER_TIMEOUT", "The AI provider request timed out. Please retry.");
+        }
+        throw new AppError(502, "AI_PROVIDER_UNAVAILABLE", "Unable to connect to the configured AI provider.");
+      } finally {
+        clearTimeout(timeout);
+      }
+
+      lastResponse = response;
+      const canFailOver = response.status === 401 || response.status === 403 || response.status === 429;
+      if (response.ok || !canFailOver || index === credentials.length - 1) {
+        return response;
+      }
+
+      console.warn(
+        "Gemini project credential " + (index + 1) + " returned HTTP " + response.status +
+        "; trying the next configured Google project.",
+      );
+      await response.body?.cancel().catch(() => undefined);
+    }
+
+    if (!lastResponse) {
+      throw new AppError(503, "AI_PROVIDER_NOT_CONFIGURED", "No usable Gemini API credentials are configured.");
+    }
+    return lastResponse;
+  }
+}
+
+export const geminiProvider = new GeminiProvider();

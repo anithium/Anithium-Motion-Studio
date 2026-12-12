@@ -95,11 +95,17 @@ export async function createProjectRenderJob(projectId: string) {
   let sceneFrames = originalFrames;
 
   if (projectVoiceover?.durationSeconds) {
+    // Before local word alignment runs, distribute the master track by spoken
+    // word count rather than arbitrary editor durations.
+    const narrationWeights = project.scenes.map((scene, index) => {
+      const wordCount = scene.narration.trim().split(/\s+/).filter(Boolean).length;
+      return wordCount > 0 ? wordCount : (originalFrames[index] ?? 1);
+    });
     const requestedFrames = Math.round(projectVoiceover.durationSeconds * project.fps);
     if (requestedFrames > project.fps * 180) {
       throw new AppError(422, "VOICEOVER_TOO_LONG", "The project voiceover exceeds the three-minute render limit. Shorten the script before rendering.");
     }
-    sceneFrames = fitSceneFrameDurations(originalFrames, requestedFrames);
+    sceneFrames = fitSceneFrameDurations(narrationWeights, requestedFrames);
   }
 
   const scenes = project.scenes.map((scene, sceneIndex) => {
@@ -147,6 +153,7 @@ export async function createProjectRenderJob(projectId: string) {
       voiceoverTrack: {
         storageKey: projectVoiceover.storageKey,
         mimeType: projectVoiceover.mimeType as "audio/wav" | "audio/x-wav",
+        ...(projectVoiceover.durationSeconds ? { durationSeconds: projectVoiceover.durationSeconds } : {}),
       },
     } : {}),
     scenes,

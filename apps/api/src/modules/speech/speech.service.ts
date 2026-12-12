@@ -2,6 +2,7 @@ import { AppError } from "../../errors/app-error.js";
 import { env } from "../../config/env.js";
 import { prisma } from "../../infrastructure/database/prisma.js";
 import { createProjectVoiceoverAsset, createSceneAudioAsset, inspectPcmWav } from "../assets/asset-storage.service.js";
+import { getAiProvider } from "../ai/provider-registry.js";
 
 export const ttsVoiceNames = [
   "Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda", "Orus", "Aoede",
@@ -108,38 +109,31 @@ async function requestGeminiVoiceoverAudio(
   narration: string,
   input: GenerateSceneVoiceInput,
 ): Promise<Buffer> {
-  if (!env.GEMINI_API_KEY) {
-    throw new AppError(503, "GEMINI_API_KEY_MISSING", "Add GEMINI_API_KEY to the API environment to enable AI voice generation.");
+  const provider = getAiProvider();
+  if (!provider.isConfigured()) {
+    throw new AppError(503, "AI_PROVIDER_NOT_CONFIGURED", "Add the configured AI provider key to the API environment to enable voice generation.");
   }
   if (!narration.trim()) throw new AppError(422, "NARRATION_REQUIRED", "Add narration before generating a voiceover.");
   if (narration.length > 6000) throw new AppError(422, "NARRATION_TOO_LONG", "The complete narration must be 6,000 characters or fewer.");
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), env.GEMINI_API_TIMEOUT_MS);
-  let response: Response;
-  try {
-    response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-      body: JSON.stringify(buildTtsInteractionRequest({ ...input, narration })),
-      signal: controller.signal,
-    });
-  } catch {
-    if (controller.signal.aborted) throw new AppError(504, "GEMINI_TTS_TIMEOUT", "Gemini voice generation timed out. Please retry.");
-    throw new AppError(502, "GEMINI_TTS_UNAVAILABLE", "Unable to connect to Gemini voice generation.");
-  } finally {
-    clearTimeout(timeout);
-  }
+  const response = await provider.generate({
+    task: "speech",
+    model: env.GEMINI_TTS_MODEL,
+    text: narration,
+    voice: input.voice,
+    style: input.style,
+  }, env.GEMINI_API_TIMEOUT_MS);
 
   if (!response.ok) {
     const failure = providerFailureMessage(response.status);
     throw new AppError(failure.statusCode, failure.code, failure.message, { providerStatus: response.status });
   }
+
   let responseBody: unknown;
   try {
     responseBody = await response.json();
   } catch {
-    throw new AppError(502, "GEMINI_TTS_RESPONSE_INVALID", "Gemini returned an unreadable voiceover response.");
+    throw new AppError(502, "GEMINI_TTS_RESPONSE_INVALID", "The AI provider returned an unreadable voiceover response.");
   }
   return extractGeneratedWav(responseBody);
 }
