@@ -13,7 +13,7 @@ const envSchema = z.object({
   RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(4),
   RENDER_POLL_INTERVAL_MS: z.coerce.number().int().min(250).max(30000).default(1500),
   GEMINI_API_KEY: z.string().default(""),
-  GEMINI_MODEL: z.string().trim().min(1).default("gemini-4-neon"),
+  GEMINI_MODEL: z.string().trim().min(1).default("gemini-3.5-flash-lite"),
   GEMINI_API_TIMEOUT_MS: z.coerce.number().int().min(10000).max(180000).default(90000),
 });
 

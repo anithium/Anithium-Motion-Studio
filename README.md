@@ -51,7 +51,7 @@ The renderer now selects a composition strategy per scene: kinetic typography, a
 
 ## AI script and storyboard generation
 
-Configure `GEMINI_API_KEY` in `apps/api/.env` to enable the project-level **Script & storyboard** assistant. The provider adapter uses Gemini's Interactions API with JSON-schema output and defaults to `gemini-4-neon`; override `GEMINI_MODEL` when needed. The key remains server-side. The generator creates an editable, unsaved draft with a hook, complete narration script and 3–12 scene cards. Scene lengths are normalized to the requested 15–90 second runtime. Review and edit the draft, then append it to the timeline or explicitly replace the existing scenes. Applying the draft saves it through the normal versioned project update path. No AI output is saved automatically.
+Configure `GEMINI_API_KEY` in `apps/api/.env` to enable the project-level **Script & storyboard** assistant. The provider adapter uses Gemini's Interactions API with JSON-schema output and defaults to `gemini-3.5-flash-lite`; override `GEMINI_MODEL` when needed. The default is the low-latency, cost-effective Flash-Lite model; check your account's current Gemini API tier and data-use terms before production use. The key remains server-side. The generator creates an editable, unsaved draft with a hook, complete narration script and 3–12 scene cards. Scene lengths are normalized to the requested 15–90 second runtime. Review and edit the draft, then append it to the timeline or explicitly replace the existing scenes. Applying the draft saves it through the normal versioned project update path. No AI output is saved automatically.
 
 ## Media asset library
 
