@@ -66,7 +66,7 @@ function toSceneInput(scene: ProjectScene): ProjectSceneInput {
     visualType: scene.visualType,
     durationSeconds: scene.durationSeconds,
     assetIds: scene.assets
-      .filter((assignment) => assignment.asset.type === "IMAGE" || assignment.asset.type === "VIDEO")
+      .filter((assignment) => assignment.asset.type === "IMAGE" || assignment.asset.type === "VIDEO" || assignment.asset.type === "AUDIO")
       .map((assignment) => assignment.assetId),
     ...(scene.headline ? { headline: scene.headline } : {}),
     ...(scene.body ? { body: scene.body } : {}),
@@ -110,6 +110,7 @@ export default function ProjectDetailsPage() {
   const [sceneAccentColor, setSceneAccentColor] = useState("#9db9d5");
   const [selectedImageAssetId, setSelectedImageAssetId] = useState("");
   const [selectedVideoAssetId, setSelectedVideoAssetId] = useState("");
+  const [selectedAudioAssetId, setSelectedAudioAssetId] = useState("");
 
   const hasActiveRender = renderJobs.some((job) => job.status === "QUEUED" || job.status === "RENDERING");
 
@@ -203,6 +204,7 @@ export default function ProjectDetailsPage() {
     setSceneAccentColor("#9db9d5");
     setSelectedImageAssetId("");
     setSelectedVideoAssetId("");
+    setSelectedAudioAssetId("");
   }
 
   function openNewSceneForm() {
@@ -226,6 +228,9 @@ export default function ProjectDetailsPage() {
     );
     setSelectedVideoAssetId(
       scene.assets.find((assignment) => assignment.asset.type === "VIDEO")?.assetId ?? "",
+    );
+    setSelectedAudioAssetId(
+      scene.assets.find((assignment) => assignment.asset.type === "AUDIO")?.assetId ?? "",
     );
     setSceneFormOpen(true);
   }
@@ -300,11 +305,14 @@ export default function ProjectDetailsPage() {
       visualType: sceneVisualType,
       durationSeconds: sceneDuration,
       accentColor: sceneAccentColor,
-      assetIds: selectedVideoAssetId
-        ? [selectedVideoAssetId]
-        : selectedImageAssetId
-          ? [selectedImageAssetId]
-          : [],
+      assetIds: [
+        ...(selectedVideoAssetId
+          ? [selectedVideoAssetId]
+          : selectedImageAssetId
+            ? [selectedImageAssetId]
+            : []),
+        ...(selectedAudioAssetId ? [selectedAudioAssetId] : []),
+      ],
     };
 
     const currentScenes = project.scenes.map(toSceneInput);
@@ -687,6 +695,20 @@ export default function ProjectDetailsPage() {
                     ))}
                   </select>
                   <span className="field-help">The clip fills the scene duration and loops when needed. Original clip audio is not included in the render yet.</span>
+                </label>
+                <label className="field-label full-field">
+                  Scene audio / voiceover <span className="optional-label">OPTIONAL</span>
+                  <select
+                    value={selectedAudioAssetId}
+                    onChange={(event) => setSelectedAudioAssetId(event.target.value)}
+                    disabled={assetsLoading}
+                  >
+                    <option value="">No scene audio</option>
+                    {assets.filter((asset) => asset.type === "AUDIO").map((asset) => (
+                      <option value={asset.id} key={asset.id}>{asset.originalName}</option>
+                    ))}
+                  </select>
+                  <span className="field-help">Audio starts with this scene, is trimmed to its duration, and receives silence if the clip ends early.</span>
                 </label>
                 <label className="field-label">
                   Duration (seconds)

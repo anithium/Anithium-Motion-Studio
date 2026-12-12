@@ -115,6 +115,85 @@ test("composites a video background into scene frames before MP4 export", async 
   }
 });
 
+test("adds scene audio to the exported MP4 and pads it to the scene duration", async () => {
+  const temporaryDirectory = await mkdtemp(join(tmpdir(), "anithium-render-audio-test-"));
+  const sourcePath = join(temporaryDirectory, "voiceover.wav");
+  const outputPath = join(temporaryDirectory, "audio-scene.mp4");
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn("ffmpeg", [
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi",
+        "-i", "sine=frequency=660:duration=0.15",
+        "-ac", "1",
+        "-ar", "24000",
+        "-c:a", "pcm_s16le",
+        sourcePath,
+      ], { stdio: ["ignore", "ignore", "pipe"] });
+      let errorOutput = "";
+      child.stderr?.setEncoding("utf8");
+      child.stderr?.on("data", (chunk: string) => { errorOutput = (errorOutput + chunk).slice(-4000); });
+      child.on("error", reject);
+      child.on("close", (code) => {
+        if (code === 0) resolve();
+        else reject(new Error(`Unable to create test audio. FFmpeg exited with code ${code}: ${errorOutput}`));
+      });
+    });
+
+    const audioBuffer = await readFile(sourcePath);
+    const manifest = renderManifestSchema.parse({
+      version: 1,
+      width: 360,
+      height: 640,
+      fps: 12,
+      scenes: [
+        { id: "silent-intro", headline: "INTRO", durationFrames: 3 },
+        {
+          id: "voiceover-scene",
+          headline: "VOICEOVER",
+          durationFrames: 6,
+          audioAsset: { storageKey: "audios/voiceover.wav", mimeType: "audio/wav" },
+        },
+      ],
+    });
+
+    const result = await renderVideo(manifest, {
+      outputPath,
+      concurrency: 1,
+      audioAssetBuffers: { "audios/voiceover.wav": audioBuffer },
+    });
+
+    assert.equal(result.totalFrames, 9);
+    assert.ok((await stat(result.outputPath)).size > 0);
+
+    const audioStream = await new Promise<string>((resolve, reject) => {
+      const child = spawn("ffprobe", [
+        "-v", "error",
+        "-select_streams", "a:0",
+        "-show_entries", "stream=codec_type",
+        "-of", "default=noprint_wrappers=1:nokey=1",
+        outputPath,
+      ], { stdio: ["ignore", "pipe", "pipe"] });
+      let stdout = "";
+      let stderr = "";
+      child.stdout?.setEncoding("utf8");
+      child.stderr?.setEncoding("utf8");
+      child.stdout?.on("data", (chunk: string) => { stdout += chunk; });
+      child.stderr?.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-4000); });
+      child.on("error", reject);
+      child.on("close", (code) => {
+        if (code === 0) resolve(stdout.trim());
+        else reject(new Error(`FFprobe failed with code ${code}: ${stderr}`));
+      });
+    });
+
+    assert.equal(audioStream, "audio");
+  } finally {
+    await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
 test("fails clearly when a render manifest references an image without a buffer", async () => {
   const temporaryDirectory = await mkdtemp(join(tmpdir(), "anithium-render-missing-image-test-"));
   const outputPath = join(temporaryDirectory, "missing-image.mp4");

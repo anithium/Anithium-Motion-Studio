@@ -193,14 +193,6 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
     }
 
     if (input.scenes !== undefined) {
-      if (input.scenes.some((scene) => scene.assetIds.length > 1)) {
-        throw new AppError(
-          400,
-          "SCENE_ASSET_LIMIT",
-          "Each scene can have one background image or one background video.",
-        );
-      }
-
       const requestedAssetIds = [...new Set(input.scenes.flatMap((scene) => scene.assetIds))];
 
       if (requestedAssetIds.length > 0) {
@@ -209,16 +201,32 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
             id: { in: requestedAssetIds },
             projectId,
             deletedAt: null,
-            type: { in: ["IMAGE", "VIDEO"] },
+            type: { in: ["IMAGE", "VIDEO", "AUDIO"] },
           },
-          select: { id: true },
+          select: { id: true, type: true },
         });
 
         if (ownedAssets.length !== requestedAssetIds.length) {
           throw new AppError(
             400,
             "SCENE_ASSET_INVALID",
-            "Every scene background must be an active image or video asset belonging to this project.",
+            "Every scene asset must be an active image, video or audio asset belonging to this project.",
+          );
+        }
+
+        const assetTypesById = new Map(ownedAssets.map((asset) => [asset.id, asset.type]));
+        const hasInvalidSceneAssets = input.scenes.some((scene) => {
+          const types = scene.assetIds.map((assetId) => assetTypesById.get(assetId));
+          const backgroundCount = types.filter((type) => type === "IMAGE" || type === "VIDEO").length;
+          const audioCount = types.filter((type) => type === "AUDIO").length;
+          return backgroundCount > 1 || audioCount > 1 || types.some((type) => type === undefined);
+        });
+
+        if (hasInvalidSceneAssets) {
+          throw new AppError(
+            400,
+            "SCENE_ASSET_LIMIT",
+            "A scene can use one background image or video and one audio track.",
           );
         }
       }

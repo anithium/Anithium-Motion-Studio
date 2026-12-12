@@ -21,6 +21,12 @@ export const renderSceneSchema = z.object({
     }),
     mimeType: z.enum(["video/mp4", "video/webm"]),
   }).optional(),
+  audioAsset: z.object({
+    storageKey: z.string().min(1).max(500).refine((key) => !key.startsWith("/") && !key.includes("..") && !key.includes("\\"), {
+      message: "Audio storage keys must be relative and may not contain traversal segments.",
+    }),
+    mimeType: z.enum(["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/mp4"]),
+  }).optional(),
 });
 
 export const renderManifestSchema = z.object({
@@ -52,6 +58,16 @@ export const renderManifestSchema = z.object({
     context.addIssue({
       code: z.ZodIssueCode.custom,
       message: "A render can use no more than five distinct video clips.",
+    });
+  }
+
+  const audioAssetKeys = new Set(
+    manifest.scenes.flatMap((scene) => scene.audioAsset ? [scene.audioAsset.storageKey] : []),
+  );
+  if (audioAssetKeys.size > 20) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "A render can use no more than twenty distinct scene audio clips.",
     });
   }
 

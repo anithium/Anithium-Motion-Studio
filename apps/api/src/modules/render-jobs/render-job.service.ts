@@ -26,7 +26,7 @@ export async function createProjectRenderJob(projectId: string) {
         orderBy: { position: "asc" },
         include: {
           assets: {
-            where: { asset: { deletedAt: null, type: { in: ["IMAGE", "VIDEO"] } } },
+            where: { asset: { deletedAt: null, type: { in: ["IMAGE", "VIDEO", "AUDIO"] } } },
             orderBy: { position: "asc" },
             include: {
               asset: { select: { storageKey: true, mimeType: true, type: true } },
@@ -45,7 +45,11 @@ export async function createProjectRenderJob(projectId: string) {
     throw new AppError(422, "PROJECT_HAS_NO_SCENES", "Add at least one scene before rendering this project.");
   }
 
-  const scenes = project.scenes.map((scene) => ({
+  const scenes = project.scenes.map((scene) => {
+    const backgroundAsset = scene.assets.find(({ asset }) => asset.type === "IMAGE" || asset.type === "VIDEO");
+    const audioAsset = scene.assets.find(({ asset }) => asset.type === "AUDIO");
+
+    return {
     id: scene.id,
     visualType: scene.visualType,
     kicker: scene.kicker ?? "ANITHIUM / MOTION STUDIO",
@@ -55,19 +59,26 @@ export async function createProjectRenderJob(projectId: string) {
       : {}),
     durationFrames: Math.max(1, Math.round(scene.durationSeconds * project.fps)),
     ...(scene.accentColor ? { accentColor: scene.accentColor } : {}),
-    ...(scene.assets[0]?.asset.type === "IMAGE" ? {
+    ...(backgroundAsset?.asset.type === "IMAGE" ? {
       imageAsset: {
-        storageKey: scene.assets[0].asset.storageKey,
-        mimeType: scene.assets[0].asset.mimeType as "image/jpeg" | "image/png" | "image/webp" | "image/gif",
+        storageKey: backgroundAsset.asset.storageKey,
+        mimeType: backgroundAsset.asset.mimeType as "image/jpeg" | "image/png" | "image/webp" | "image/gif",
       },
     } : {}),
-    ...(scene.assets[0]?.asset.type === "VIDEO" ? {
+    ...(backgroundAsset?.asset.type === "VIDEO" ? {
       videoAsset: {
-        storageKey: scene.assets[0].asset.storageKey,
-        mimeType: scene.assets[0].asset.mimeType as "video/mp4" | "video/webm",
+        storageKey: backgroundAsset.asset.storageKey,
+        mimeType: backgroundAsset.asset.mimeType as "video/mp4" | "video/webm",
       },
     } : {}),
-  }));
+    ...(audioAsset ? {
+      audioAsset: {
+        storageKey: audioAsset.asset.storageKey,
+        mimeType: audioAsset.asset.mimeType as "audio/mpeg" | "audio/wav" | "audio/x-wav" | "audio/aac" | "audio/mp4",
+      },
+    } : {}),
+  };
+  });
 
   const parsedManifest = renderManifestSchema.safeParse({
     version: 1,

@@ -12,6 +12,7 @@ type RenderOptions = {
   onProgress?: (completed: number, total: number) => void | Promise<void>;
   assetBuffers?: Readonly<Record<string, Buffer>>;
   videoAssetBuffers?: Readonly<Record<string, Buffer>>;
+  audioAssetBuffers?: Readonly<Record<string, Buffer>>;
 };
 
 function runFfmpeg(args: string[]): Promise<void> {
@@ -31,6 +32,86 @@ function runFfmpeg(args: string[]): Promise<void> {
       else reject(new Error(`FFmpeg exited with code ${code}. ${errorOutput}`));
     });
   });
+}
+
+function audioFileExtension(mimeType: string): string {
+  switch (mimeType) {
+    case "audio/mpeg": return ".mp3";
+    case "audio/wav":
+    case "audio/x-wav": return ".wav";
+    case "audio/aac": return ".aac";
+    case "audio/mp4": return ".m4a";
+    default: throw new Error("Unsupported scene audio format: " + mimeType);
+  }
+}
+
+async function createSceneAudioTrack(
+  manifest: RenderManifest,
+  audioAssetBuffers: Readonly<Record<string, Buffer>> | undefined,
+  frameDirectory: string,
+): Promise<string | undefined> {
+  if (!manifest.scenes.some((scene) => scene.audioAsset)) return undefined;
+
+  const segmentPaths: string[] = [];
+  const sourcePaths = new Map<string, string>();
+
+  for (const [sceneIndex, scene] of manifest.scenes.entries()) {
+    const durationSeconds = (scene.durationFrames / manifest.fps).toFixed(6);
+    const segmentPath = join(frameDirectory, `audio-scene-${sceneIndex}.wav`);
+
+    if (scene.audioAsset) {
+      const { storageKey, mimeType } = scene.audioAsset;
+      const buffer = audioAssetBuffers?.[storageKey];
+      if (!buffer) {
+        throw new Error(`Missing audio asset buffer for render key: ${storageKey}`);
+      }
+
+      let sourcePath = sourcePaths.get(storageKey);
+      if (!sourcePath) {
+        sourcePath = join(frameDirectory, `audio-source-${sourcePaths.size}${audioFileExtension(mimeType)}`);
+        await writeFile(sourcePath, buffer, { flag: "wx" });
+        sourcePaths.set(storageKey, sourcePath);
+      }
+
+      await runFfmpeg([
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-i", sourcePath,
+        "-vn",
+        "-af", `aresample=48000,apad,atrim=duration=${durationSeconds}`,
+        "-ac", "2",
+        "-ar", "48000",
+        "-c:a", "pcm_s16le",
+        segmentPath,
+      ]);
+    } else {
+      await runFfmpeg([
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi",
+        "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
+        "-t", durationSeconds,
+        "-c:a", "pcm_s16le",
+        segmentPath,
+      ]);
+    }
+
+    segmentPaths.push(segmentPath);
+  }
+
+  const concatListPath = join(frameDirectory, "audio-concat.txt");
+  const concatList = segmentPaths.map((path) => `file '${path}'`).join("\n") + "\n";
+  await writeFile(concatListPath, concatList, "utf8");
+
+  const audioTrackPath = join(frameDirectory, "scene-audio-track.wav");
+  await runFfmpeg([
+    "-hide_banner", "-loglevel", "error", "-y",
+    "-f", "concat",
+    "-safe", "0",
+    "-i", concatListPath,
+    "-c:a", "pcm_s16le",
+    audioTrackPath,
+  ]);
+
+  return audioTrackPath;
 }
 
 export async function renderVideo(
@@ -121,17 +202,30 @@ export async function renderVideo(
       await options.onProgress?.(batchEnd, totalFrames);
     }
 
-    await runFfmpeg([
+    const audioTrackPath = await createSceneAudioTrack(manifest, options.audioAssetBuffers, frameDirectory);
+    const ffmpegArgs = [
       "-hide_banner", "-loglevel", "error", "-y",
       "-framerate", String(manifest.fps),
       "-i", join(frameDirectory, "frame-%06d.png"),
+    ];
+
+    if (audioTrackPath) {
+      ffmpegArgs.push("-i", audioTrackPath, "-map", "0:v:0", "-map", "1:a:0");
+    }
+
+    ffmpegArgs.push(
       "-c:v", "libx264",
       "-preset", "medium",
       "-crf", "20",
       "-pix_fmt", "yuv420p",
-      "-movflags", "+faststart",
-      outputPath,
-    ]);
+    );
+
+    if (audioTrackPath) {
+      ffmpegArgs.push("-c:a", "aac", "-b:a", "192k", "-t", (totalFrames / manifest.fps).toFixed(6));
+    }
+
+    ffmpegArgs.push("-movflags", "+faststart", outputPath);
+    await runFfmpeg(ffmpegArgs);
 
     return { outputPath, totalFrames };
   } catch (error) {

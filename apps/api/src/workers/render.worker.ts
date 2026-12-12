@@ -102,6 +102,50 @@ async function loadVideoAssets(manifest: RenderManifest): Promise<Record<string,
   return buffers;
 }
 
+async function loadAudioAssets(manifest: RenderManifest): Promise<Record<string, Buffer>> {
+  const audioAssets = new Map<string, "audio/mpeg" | "audio/wav" | "audio/x-wav" | "audio/aac" | "audio/mp4">();
+
+  for (const scene of manifest.scenes) {
+    if (scene.audioAsset) {
+      audioAssets.set(scene.audioAsset.storageKey, scene.audioAsset.mimeType);
+    }
+  }
+
+  if (audioAssets.size > 20) {
+    throw new Error("A render may use no more than twenty distinct scene audio clips.");
+  }
+
+  const buffers: Record<string, Buffer> = Object.create(null) as Record<string, Buffer>;
+  let totalBytes = 0;
+
+  for (const [storageKey, mimeType] of audioAssets) {
+    const filePath = resolve(mediaDirectory, storageKey);
+    const pathFromRoot = relative(mediaDirectory, filePath);
+
+    if (pathFromRoot.startsWith("..") || isAbsolute(pathFromRoot)) {
+      throw new Error("A render audio asset resolved outside the media storage directory.");
+    }
+
+    const buffer = await readFile(filePath);
+    if (buffer.byteLength === 0 || buffer.byteLength > 50 * 1024 * 1024) {
+      throw new Error("A render audio asset is empty or exceeds the 50 MB audio limit.");
+    }
+
+    totalBytes += buffer.byteLength;
+    if (totalBytes > 150 * 1024 * 1024) {
+      throw new Error("The selected scene audio clips exceed the 150 MB total render asset limit.");
+    }
+
+    if (!matchesFileSignature(mimeType, buffer.subarray(0, 16))) {
+      throw new Error("A render audio asset no longer matches its stored media type.");
+    }
+
+    buffers[storageKey] = buffer;
+  }
+
+  return buffers;
+}
+
 const sleep = (milliseconds: number) =>
   new Promise<void>((resolvePromise) => setTimeout(resolvePromise, milliseconds));
 
@@ -144,6 +188,7 @@ async function processJob(job: ClaimedRenderJob): Promise<void> {
     const manifest = renderManifestSchema.parse(job.manifest);
     const assetBuffers = await loadImageAssets(manifest);
     const videoAssetBuffers = await loadVideoAssets(manifest);
+    const audioAssetBuffers = await loadAudioAssets(manifest);
     await mkdir(dirname(outputPath), { recursive: true });
 
     await renderVideo(manifest, {
@@ -151,6 +196,7 @@ async function processJob(job: ClaimedRenderJob): Promise<void> {
       concurrency: env.RENDER_CONCURRENCY,
       assetBuffers,
       videoAssetBuffers,
+      audioAssetBuffers,
       onProgress: async (completed, total) => {
         const progress = Math.min(99, Math.floor((completed / total) * 100));
         if (progress >= lastReportedProgress + 2) {

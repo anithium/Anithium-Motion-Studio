@@ -24,6 +24,7 @@ test("project lifecycle persists scenes, image assignments, render manifests and
   const titlePrefix = `integration-${randomUUID()}`;
   let projectId: string | undefined;
   let mediaAssetId: string | undefined;
+  let audioAssetId: string | undefined;
 
   try {
     const created = await createProject(createProjectInputSchema.parse({
@@ -71,6 +72,19 @@ test("project lifecycle persists scenes, image assignments, render manifests and
     });
     mediaAssetId = imageAsset.id;
 
+    const audioAsset = await prisma.mediaAsset.create({
+      data: {
+        projectId: created.id,
+        type: "AUDIO",
+        originalName: "scene-voiceover.wav",
+        storageKey: `audios/${randomUUID()}.wav`,
+        mimeType: "audio/wav",
+        sizeBytes: BigInt(128),
+        checksumSha256: "b".repeat(64),
+      },
+    });
+    audioAssetId = audioAsset.id;
+
     await updateProject(created.id, updateProjectInputSchema.parse({
       expectedVersion: 1,
       scenes: [
@@ -80,7 +94,7 @@ test("project lifecycle persists scenes, image assignments, render manifests and
           narration: "An agent reads untrusted external content.",
           visualType: "KINETIC_TYPOGRAPHY",
           durationSeconds: 6,
-          assetIds: [imageAsset.id],
+          assetIds: [imageAsset.id, audioAsset.id],
         },
         {
           title: "Protection",
@@ -95,7 +109,8 @@ test("project lifecycle persists scenes, image assignments, render manifests and
 
     const linkedProject = await getProject(created.id);
     assert.equal(linkedProject.scenes[0]?.assets[0]?.assetId, imageAsset.id);
-    assert.equal(linkedProject.scenes[0]?.assets[0]?.asset.originalName, "scene-background.png");
+    assert.equal(linkedProject.scenes[0]?.assets.find((item) => item.assetId === imageAsset.id)?.asset.originalName, "scene-background.png");
+    assert.equal(linkedProject.scenes[0]?.assets.find((item) => item.assetId === audioAsset.id)?.asset.originalName, "scene-voiceover.wav");
     assert.equal(linkedProject.versions[0]?.version, 2);
     await assert.rejects(
       () => deleteAsset(imageAsset.id),
@@ -118,6 +133,7 @@ test("project lifecycle persists scenes, image assignments, render manifests and
         headline: string;
         durationFrames: number;
         imageAsset?: { storageKey: string; mimeType: string };
+        audioAsset?: { storageKey: string; mimeType: string };
       }>;
     };
     assert.equal(manifest.width, 1920);
@@ -127,7 +143,10 @@ test("project lifecycle persists scenes, image assignments, render manifests and
     assert.equal(manifest.scenes[0]?.durationFrames, 180);
     assert.equal(manifest.scenes[0]?.imageAsset?.storageKey, imageAsset.storageKey);
     assert.equal(manifest.scenes[0]?.imageAsset?.mimeType, "image/png");
+    assert.equal(manifest.scenes[0]?.audioAsset?.storageKey, audioAsset.storageKey);
+    assert.equal(manifest.scenes[0]?.audioAsset?.mimeType, "audio/wav");
     assert.equal(manifest.scenes[1]?.imageAsset, undefined);
+    assert.equal(manifest.scenes[1]?.audioAsset, undefined);
 
     await updateProject(created.id, updateProjectInputSchema.parse({
       expectedVersion: 2,
@@ -181,6 +200,9 @@ test("project lifecycle persists scenes, image assignments, render manifests and
   } finally {
     if (mediaAssetId) {
       await prisma.mediaAsset.delete({ where: { id: mediaAssetId } }).catch(() => undefined);
+    }
+    if (audioAssetId) {
+      await prisma.mediaAsset.delete({ where: { id: audioAssetId } }).catch(() => undefined);
     }
     if (projectId) {
       await prisma.project.delete({ where: { id: projectId } }).catch(() => undefined);
