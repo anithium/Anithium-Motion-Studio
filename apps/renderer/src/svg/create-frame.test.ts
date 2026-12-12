@@ -87,7 +87,7 @@ test("rejects absolute and traversal-based image storage keys", () => {
       ...base,
       scenes: [{
         ...base.scenes[0],
-        imageAsset: { storageKey: "images\\\\outside.png", mimeType: "image/png" },
+        imageAsset: { storageKey: "images\\outside.png", mimeType: "image/png" },
       }],
     }).success,
     false,
