@@ -60,7 +60,11 @@ test("project lifecycle persists ordered scenes and immutable versions", async (
     assert.equal(renderJob.status, "QUEUED");
     assert.equal(renderJob.progress, 0);
 
-    const manifest = renderJob.manifest as {
+    const storedRenderJob = await prisma.renderJob.findUniqueOrThrow({
+      where: { id: renderJob.id },
+      select: { manifest: true },
+    });
+    const manifest = storedRenderJob.manifest as {
       width: number;
       height: number;
       fps: number;
