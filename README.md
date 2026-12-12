@@ -51,7 +51,7 @@ pnpm worker:render
 
 The worker claims queued render jobs from PostgreSQL, renders them outside the API request lifecycle, updates job progress and stores MP4 files under `storage/renders`. Each attempt has a separate lease ID and output path. A 30-second heartbeat keeps the lease alive; an abandoned render is reclaimed after five minutes, with at most three attempts. Once the retry limit is exhausted, the job is marked failed with `WORKER_LEASE_EXPIRED` instead of remaining stuck forever. The lease token prevents a previous worker process from marking a newer attempt complete or failed, and attempt-specific output paths prevent concurrent attempts from overwriting each other. Keep this process running while you use the Render video action in a project.
 
-The renderer now selects a composition strategy per scene: kinetic typography, animated interface panels, four-stage process diagrams, rotating geometric objects and image-first frames. Interface rows, diagram progress and object rotation are driven by the frame index, so the output is a deterministic animation. Video clips from the media library can be selected as scene backgrounds. The renderer loops or trims each clip to the scene duration, scales and crops it to the project canvas, and layers the scene motion graphics above it. An optional audio asset can also be assigned to each scene; the renderer trims it to that scene's duration, pads shorter clips with silence, and combines the scene audio in sequence. Scene narration is carried into the render manifest and displayed as frame-timed captions in both the live preview and MP4. Caption timing is estimated from word count and scene duration; exact word-level synchronization will be added with generated speech timing. Gemini-generated scene voiceovers are attached as WAV audio tracks and included in the MP4 export. Audio embedded in background video is not mixed; soundtrack mixing remains a future extension.
+The renderer now selects a composition strategy per scene: kinetic typography, animated interface panels, four-stage process diagrams, rotating geometric objects and image-first frames. Interface rows, diagram progress and object rotation are driven by the frame index, so the output is a deterministic animation. Video clips from the media library can be selected as scene backgrounds. The renderer loops or trims each clip to the scene duration, scales and crops it to the project canvas, and layers the scene motion graphics above it. An optional audio asset can also be assigned to each scene; the renderer trims it to that scene's duration, pads shorter clips with silence, and combines the scene audio in sequence. Scene narration is carried into the render manifest and displayed as frame-timed captions in both the live preview and MP4. When local Whisper alignment is configured, word-level audio timestamps drive caption timing and scene boundaries; otherwise the renderer safely falls back to estimates based on narration length and scene duration. Gemini-generated scene voiceovers are attached as WAV audio tracks and included in the MP4 export. Audio embedded in background video is not mixed; soundtrack mixing remains a future extension.
 
 ## Workspace authentication
 
@@ -185,13 +185,15 @@ pnpm --filter @anithium/renderer render:sample
 - Immutable project snapshots and optimistic version checks for edits.
 - Project-level media upload/library with file-signature checks, SHA-256 checksums, local storage, download and deletion.
 - Scene-to-image/video/audio assignments with database-backed relationships and version snapshots.
-- Automatic on-screen captions generated from scene narration, with estimated per-scene frame timing and SVG/MP4 parity.
+- Automatic on-screen captions generated from scene narration, with optional local Whisper word-level timing, estimated fallback and SVG/MP4 parity.
 - Gemini TTS scene voiceover generation with voice and delivery presets, validated WAV storage, scene attachment and versioned narration updates.
 - Image-, video- and audio-backed scene rendering with worker-side path/signature validation, per-render memory limits and deterministic clip timing.
 - PostgreSQL render queue and separate worker with progress, completion/failure state and local MP4 downloads.
 - Scene timeline with per-scene live frame preview, play/pause and frame scrubbing using the same SVG frame renderer as MP4 export.
 - Inline completed-MP4 playback with browser seeking plus a separate download action.
 - Deterministic SVG-to-MP4 renderer with kinetic typography, animated interface, diagram, object-animation and image-first scene strategies.
+- Single-password workspace sign-in with database-backed HttpOnly sessions and protected API routes.
+- Shared process-local limit of eight AI storyboard/voice requests per ten minutes to guard against accidental repeat submissions.
 - GitHub Actions CI for Prisma generation/schema validation, PostgreSQL integration tests, type-checking, builds and sample MP4 export.
 
 ## Security note
