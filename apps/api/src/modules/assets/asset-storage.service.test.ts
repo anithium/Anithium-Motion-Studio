@@ -88,7 +88,8 @@ test("generated WAV assets attach to a scene and create a versioned project snap
   let projectId: string | undefined;
   let assetId: string | undefined;
 
-  const wavBytes = Buffer.alloc(48);
+  const pcmBytes = 12000;
+  const wavBytes = Buffer.alloc(44 + pcmBytes);
   wavBytes.write("RIFF", 0, "ascii");
   wavBytes.writeUInt32LE(wavBytes.length - 8, 4);
   wavBytes.write("WAVE", 8, "ascii");
@@ -101,7 +102,7 @@ test("generated WAV assets attach to a scene and create a versioned project snap
   wavBytes.writeUInt16LE(2, 32);
   wavBytes.writeUInt16LE(16, 34);
   wavBytes.write("data", 36, "ascii");
-  wavBytes.writeUInt32LE(4, 40);
+  wavBytes.writeUInt32LE(pcmBytes, 40);
 
   try {
     const project = await createProject(createProjectInputSchema.parse({
@@ -133,6 +134,7 @@ test("generated WAV assets attach to a scene and create a versioned project snap
     assert.equal(asset.mimeType, "audio/wav");
     assert.equal(asset.sizeBytes, wavBytes.length);
     assert.equal(asset.checksumSha256?.length, 64);
+    assert.equal(asset.durationSeconds, 0.25);
 
     const scene = await prisma.scene.findUniqueOrThrow({
       where: { id: sceneId },

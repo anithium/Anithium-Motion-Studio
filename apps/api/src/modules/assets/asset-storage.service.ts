@@ -69,6 +69,96 @@ function toAssetResponse(asset: {
   };
 }
 
+export type WavAudioInfo = {
+  sampleRate: number;
+  channels: number;
+  bitsPerSample: number;
+  dataBytes: number;
+  durationSeconds: number;
+};
+
+/**
+ * Validate the complete PCM WAV returned by Gemini's unary TTS API.
+ * A RIFF/WAVE marker alone does not prove the file contains usable samples.
+ */
+export function inspectPcmWav(audioBuffer: Buffer): WavAudioInfo {
+  const invalid = () => new AppError(
+    502,
+    "GENERATED_AUDIO_INVALID",
+    "Gemini returned an invalid or incomplete PCM WAV file. Please regenerate the voiceover.",
+  );
+
+  if (
+    audioBuffer.length < 44 ||
+    audioBuffer.subarray(0, 4).toString("ascii") !== "RIFF" ||
+    audioBuffer.subarray(8, 12).toString("ascii") !== "WAVE"
+  ) {
+    throw invalid();
+  }
+
+  const declaredFileSize = audioBuffer.readUInt32LE(4) + 8;
+  if (declaredFileSize > audioBuffer.length || declaredFileSize < 44) {
+    throw invalid();
+  }
+
+  let formatCode: number | undefined;
+  let channels: number | undefined;
+  let sampleRate: number | undefined;
+  let byteRate: number | undefined;
+  let blockAlign: number | undefined;
+  let bitsPerSample: number | undefined;
+  let dataBytes: number | undefined;
+
+  let offset = 12;
+  while (offset + 8 <= declaredFileSize) {
+    const chunkId = audioBuffer.subarray(offset, offset + 4).toString("ascii");
+    const chunkSize = audioBuffer.readUInt32LE(offset + 4);
+    const chunkStart = offset + 8;
+    const chunkEnd = chunkStart + chunkSize;
+
+    if (chunkEnd > declaredFileSize) throw invalid();
+
+    if (chunkId === "fmt ") {
+      if (chunkSize < 16) throw invalid();
+      formatCode = audioBuffer.readUInt16LE(chunkStart);
+      channels = audioBuffer.readUInt16LE(chunkStart + 2);
+      sampleRate = audioBuffer.readUInt32LE(chunkStart + 4);
+      byteRate = audioBuffer.readUInt32LE(chunkStart + 8);
+      blockAlign = audioBuffer.readUInt16LE(chunkStart + 12);
+      bitsPerSample = audioBuffer.readUInt16LE(chunkStart + 14);
+    } else if (chunkId === "data") {
+      dataBytes = chunkSize;
+    }
+
+    offset = chunkEnd + (chunkSize % 2);
+  }
+
+  if (
+    formatCode !== 1 ||
+    channels !== 1 ||
+    sampleRate !== 24000 ||
+    bitsPerSample !== 16 ||
+    byteRate !== 48000 ||
+    blockAlign !== 2 ||
+    dataBytes === undefined ||
+    dataBytes <= 0 ||
+    dataBytes % blockAlign !== 0
+  ) {
+    throw invalid();
+  }
+
+  const durationSeconds = dataBytes / byteRate;
+  if (!Number.isFinite(durationSeconds) || durationSeconds < 0.15) {
+    throw new AppError(
+      502,
+      "GENERATED_AUDIO_EMPTY",
+      "Gemini returned a WAV file without a usable speech track. Please retry the voiceover.",
+    );
+  }
+
+  return { sampleRate, channels, bitsPerSample, dataBytes, durationSeconds };
+}
+
 export async function createProjectAsset(projectId: string, file: Express.Multer.File) {
   const specification = supportedAssetTypes[file.mimetype];
 
@@ -142,6 +232,7 @@ export async function createSceneAudioAsset(
   if (!matchesFileSignature("audio/wav", audioBuffer.subarray(0, 16))) {
     throw new AppError(502, "GENERATED_AUDIO_INVALID", "Gemini returned an audio file that is not a valid WAV container.");
   }
+  const audioInfo = inspectPcmWav(audioBuffer);
 
   const storageKey = "audios/" + randomUUID() + ".wav";
   const destination = safeStoragePath(storageKey);
@@ -183,6 +274,7 @@ export async function createSceneAudioAsset(
           mimeType: "audio/wav",
           sizeBytes: BigInt(audioBuffer.length),
           checksumSha256,
+          durationSeconds: audioInfo.durationSeconds,
           metadata: {
             provider: "google-gemini",
             model: metadata.model,

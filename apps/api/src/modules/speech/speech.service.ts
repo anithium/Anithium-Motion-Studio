@@ -1,7 +1,7 @@
 import { AppError } from "../../errors/app-error.js";
 import { env } from "../../config/env.js";
 import { prisma } from "../../infrastructure/database/prisma.js";
-import { createSceneAudioAsset } from "../assets/asset-storage.service.js";
+import { createSceneAudioAsset, inspectPcmWav } from "../assets/asset-storage.service.js";
 
 export const ttsVoiceNames = [
   "Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda", "Orus", "Aoede",
@@ -78,6 +78,7 @@ export function extractGeneratedWav(payload: unknown): Buffer {
     throw new AppError(502, "GEMINI_TTS_AUDIO_INVALID", "Gemini returned audio in an unsupported format. A WAV file was expected.");
   }
 
+  inspectPcmWav(audioBuffer);
   return audioBuffer;
 }
 

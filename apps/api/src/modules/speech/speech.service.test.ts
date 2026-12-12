@@ -6,8 +6,8 @@ import {
   extractGeneratedWav,
 } from "./speech.service.js";
 
-function createWavFixture(): Buffer {
-  const wav = Buffer.alloc(48);
+function createWavFixture(pcmBytes = 12000): Buffer {
+  const wav = Buffer.alloc(44 + pcmBytes);
   wav.write("RIFF", 0, "ascii");
   wav.writeUInt32LE(wav.length - 8, 4);
   wav.write("WAVE", 8, "ascii");
@@ -20,11 +20,11 @@ function createWavFixture(): Buffer {
   wav.writeUInt16LE(2, 32);
   wav.writeUInt16LE(16, 34);
   wav.write("data", 36, "ascii");
-  wav.writeUInt32LE(4, 40);
+  wav.writeUInt32LE(pcmBytes, 40);
   return wav;
 }
 
-test("Gemini TTS request uses the Interactions API schema and selected voice", () => {
+test("Gemini TTS request uses the documented Interactions API schema and selected voice", () => {
   const request = buildTtsInteractionRequest({
     narration: "A clear narration.",
     voice: "Kore",
@@ -39,7 +39,7 @@ test("Gemini TTS request uses the Interactions API schema and selected voice", (
   assert.deepEqual(request.generation_config, { speech_config: [{ voice: "Kore" }] });
 });
 
-test("Gemini TTS response extracts a WAV file from the last model output step", () => {
+test("Gemini TTS response extracts a playable PCM WAV file from the model output step", () => {
   const wav = createWavFixture();
   const payload = {
     steps: [
@@ -50,13 +50,28 @@ test("Gemini TTS response extracts a WAV file from the last model output step", 
   assert.deepEqual(extractGeneratedWav(payload), wav);
 });
 
-test("Gemini TTS rejects a response without valid WAV audio", () => {
+test("Gemini TTS rejects responses without audio, PCM samples or complete WAV chunks", () => {
   assert.throws(
     () => extractGeneratedWav({ steps: [{ type: "model_output", content: [{ type: "text", text: "no audio" }] }] }),
     (error: unknown) => error instanceof AppError && error.code === "GEMINI_TTS_AUDIO_MISSING",
   );
+
+  const invalidWav = Buffer.from("not a wav").toString("base64");
   assert.throws(
-    () => extractGeneratedWav({ output_audio: { data: Buffer.from("not a wav").toString("base64") } }),
-    (error: unknown) => error instanceof AppError && error.code === "GEMINI_TTS_AUDIO_INVALID",
+    () => extractGeneratedWav({ output_audio: { data: invalidWav } }),
+    (error: unknown) => error instanceof AppError && error.code === "GENERATED_AUDIO_INVALID",
+  );
+
+  const emptyWav = createWavFixture(0);
+  assert.throws(
+    () => extractGeneratedWav({ output_audio: { data: emptyWav.toString("base64") } }),
+    (error: unknown) => error instanceof AppError && error.code === "GENERATED_AUDIO_INVALID",
+  );
+
+  const truncated = createWavFixture();
+  truncated.writeUInt32LE(100000, 40);
+  assert.throws(
+    () => extractGeneratedWav({ output_audio: { data: truncated.toString("base64") } }),
+    (error: unknown) => error instanceof AppError && error.code === "GENERATED_AUDIO_INVALID",
   );
 });
