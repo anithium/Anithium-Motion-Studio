@@ -1,2 +1,2 @@
-export * from "./project";
-export * from "./render-manifest";
+export * from "./project.js";
+export * from "./render-manifest.js";
