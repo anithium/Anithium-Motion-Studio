@@ -258,3 +258,41 @@ a{color:inherit}
 
 /* Full-sequence preview state */
 .timeline-clip.is-sequence-playing{border-color:#dce7f1;box-shadow:inset 0 0 0 2px rgba(220,231,241,.3),0 0 18px rgba(157,185,213,.12)}
+
+/* AI script and storyboard generation */
+.storyboard-panel{margin:0 0 30px;padding:22px;border:1px solid #303b48;background:linear-gradient(135deg,#131a22,#0c1015)}
+.storyboard-heading{align-items:flex-start;margin-bottom:20px}
+.storyboard-heading h2{margin:7px 0 5px;font-size:20px;font-weight:500}
+.storyboard-heading h2 span{font-size:8px;letter-spacing:1.3px;color:#9db9d5;border:1px solid #38495b;padding:4px 6px;vertical-align:middle;margin-left:6px}
+.storyboard-intro{margin:0;color:#8b98a6;font-size:10px;line-height:1.6}
+.storyboard-index{font-size:8px;letter-spacing:1.4px;color:#8292a3;border:1px solid #303b48;padding:7px 9px;white-space:nowrap}
+.storyboard-form{display:grid;gap:15px}
+.storyboard-topic-field textarea{min-height:84px}
+.storyboard-fields-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.storyboard-wide-field{grid-column:1/-1}
+.storyboard-form-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:14px;border-top:1px solid #27313c}
+.storyboard-form-footer>span{font-size:9px;line-height:1.5;color:#7f8b99}
+.storyboard-error,.storyboard-notice{margin:0;padding:10px 12px;font-size:10px;line-height:1.5}
+.storyboard-error{border:1px solid #70474b;background:#1b1215;color:#e1a5aa}
+.storyboard-notice{border:1px solid #3e6655;background:#101a16;color:#9ac8ae}
+.storyboard-result{margin-top:22px;padding-top:20px;border-top:1px solid #303b48}
+.storyboard-result-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.storyboard-result-header h3{font-size:18px;font-weight:500;margin:6px 0}
+.storyboard-result-header p:not(.overline){font-size:10px;line-height:1.6;color:#929eaa;margin:0;max-width:700px}
+.storyboard-duration{font-size:14px;color:#dbe5ef;border:1px solid #3b4b5b;padding:8px 10px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.storyboard-hook{display:grid;gap:7px;margin-top:16px;padding:13px 15px;border-left:2px solid #9db9d5;background:#0c1219}
+.storyboard-hook span,.storyboard-scene-top{font-size:8px;letter-spacing:1.3px;color:#8fa4b8}
+.storyboard-hook strong{font-size:13px;font-weight:500;color:#e8edf2;line-height:1.5}
+.storyboard-script{margin:12px 0;padding:12px 14px;border:1px solid #2b3541;background:#0d1116}
+.storyboard-script summary{font-size:10px;color:#aab8c6;cursor:pointer}
+.storyboard-script p{font-size:11px;line-height:1.8;color:#d0d8e0;white-space:pre-wrap;margin:12px 0 2px}
+.storyboard-scene-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.storyboard-scene-card{display:grid;align-content:start;gap:11px;padding:14px;border:1px solid #2c3743;background:#0d1218;min-width:0}
+.storyboard-scene-top{display:flex;justify-content:space-between;padding-bottom:9px;border-bottom:1px solid #27313c}
+.storyboard-scene-controls{display:grid;grid-template-columns:1.3fr .7fr;gap:10px}
+.storyboard-scene-card .field-label{font-size:9px}
+.storyboard-scene-card .field-label input,.storyboard-scene-card .field-label textarea,.storyboard-scene-card .field-label select{font-size:10px}
+.storyboard-apply-row{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid #2b3541}
+.storyboard-replace-toggle{display:flex;align-items:center;gap:7px;margin-right:auto;font-size:9px;color:#aab5c0}
+.storyboard-replace-toggle input{accent-color:#9db9d5}
+@media(max-width:760px){.storyboard-panel{padding:15px}.storyboard-fields-grid,.storyboard-scene-list{grid-template-columns:1fr}.storyboard-wide-field{grid-column:auto}.storyboard-form-footer{align-items:stretch;flex-direction:column}.storyboard-form-footer .primary-button{width:100%}.storyboard-apply-row{align-items:stretch;flex-direction:column}.storyboard-replace-toggle{margin:0 0 5px}.storyboard-apply-row button{width:100%}}

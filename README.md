@@ -49,6 +49,10 @@ The worker claims queued render jobs from PostgreSQL, renders them outside the A
 
 The renderer now selects a composition strategy per scene: kinetic typography, animated interface panels, four-stage process diagrams, rotating geometric objects and image-first frames. Interface rows, diagram progress and object rotation are driven by the frame index, so the output is a deterministic animation. Video clips from the media library can be selected as scene backgrounds. The renderer loops or trims each clip to the scene duration, scales and crops it to the project canvas, and layers the scene motion graphics above it. An optional audio asset can also be assigned to each scene; the renderer trims it to that scene's duration, pads shorter clips with silence, and combines the scene audio in sequence. Audio embedded in background video is not mixed; AI voice generation and soundtrack mixing remain future extensions.
 
+## AI script and storyboard generation
+
+Configure `GEMINI_API_KEY` in `apps/api/.env` to enable the project-level **Script & storyboard** assistant. The provider adapter uses Gemini's Interactions API with JSON-schema output and defaults to `gemini-4-neon`; override `GEMINI_MODEL` when needed. The key remains server-side. The generator creates an editable, unsaved draft with a hook, complete narration script and 3–12 scene cards. Scene lengths are normalized to the requested 15–90 second runtime. Review and edit the draft, then append it to the timeline or explicitly replace the existing scenes. Applying the draft saves it through the normal versioned project update path. No AI output is saved automatically.
+
 ## Media asset library
 
 Each project has a media library. Use **Upload asset** in a project to add:

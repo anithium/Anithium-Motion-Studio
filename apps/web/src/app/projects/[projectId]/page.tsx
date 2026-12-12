@@ -28,6 +28,7 @@ import {
   type ProjectAsset,
 } from "../../../lib/api/assets";
 import { SceneTimeline } from "./scene-timeline";
+import { StoryboardGenerator } from "./storyboard-generator";
 
 const visualTypes: Array<{ value: ProjectSceneInput["visualType"]; label: string }> = [
   { value: "KINETIC_TYPOGRAPHY", label: "Kinetic typography" },
@@ -506,6 +507,13 @@ export default function ProjectDetailsPage() {
         <div className="overview-stat"><span>CANVAS</span><strong>{project.width} × {project.height}</strong></div>
         <div className="overview-stat"><span>PROJECT VERSION</span><strong>v{latestVersion}</strong></div>
       </section>
+
+      <StoryboardGenerator
+        projectId={projectId}
+        existingScenes={project.scenes}
+        onApply={saveScenes}
+        disabled={saving || project.status === "ARCHIVED"}
+      />
 
       <SceneTimeline
         scenes={project.scenes}
