@@ -254,3 +254,7 @@ a{color:inherit}
 .timeline-clip.is-dragging{opacity:.38;border-style:dashed}
 .timeline-clip.is-drop-target{border-color:#c5d7e8;box-shadow:inset 0 0 0 2px rgba(157,185,213,.32);background:linear-gradient(145deg,#223448,#121c27)}
 .timeline-column-heading>span{max-width:160px;text-align:right}
+
+
+/* Full-sequence preview state */
+.timeline-clip.is-sequence-playing{border-color:#dce7f1;box-shadow:inset 0 0 0 2px rgba(220,231,241,.3),0 0 18px rgba(157,185,213,.12)}

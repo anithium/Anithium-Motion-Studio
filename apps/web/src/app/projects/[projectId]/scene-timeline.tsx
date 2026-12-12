@@ -31,6 +31,9 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
   const [selectedSceneId, setSelectedSceneId] = useState(scenes[0]?.id ?? "");
   const [frameIndex, setFrameIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [sequenceMode, setSequenceMode] = useState(false);
+  const [sequencePlaying, setSequencePlaying] = useState(false);
+  const [sequenceFrame, setSequenceFrame] = useState(0);
   const [draggedSceneId, setDraggedSceneId] = useState<string | null>(null);
   const [dropTargetSceneId, setDropTargetSceneId] = useState<string | null>(null);
   const [reordering, setReordering] = useState(false);
@@ -40,6 +43,9 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
       setSelectedSceneId("");
       setFrameIndex(0);
       setPlaying(false);
+      setSequencePlaying(false);
+      setSequenceMode(false);
+      setSequenceFrame(0);
       return;
     }
 
@@ -47,6 +53,8 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
       setSelectedSceneId(scenes[0]?.id ?? "");
       setFrameIndex(0);
       setPlaying(false);
+      setSequencePlaying(false);
+      setSequenceMode(false);
     }
   }, [scenes, selectedSceneId]);
 
@@ -55,9 +63,33 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
   const maxFrame = frameCount - 1;
   const frame = Math.min(frameIndex, maxFrame);
   const selectedIndex = selectedScene ? scenes.findIndex((scene) => scene.id === selectedScene.id) : -1;
-  const backgroundAssignment = selectedScene?.assets.find((assignment) => assignment.asset.type === "IMAGE");
-  const backgroundImageUrl = backgroundAssignment ? getAssetContentUrl(backgroundAssignment.assetId) : null;
   const totalDuration = scenes.reduce((sum, scene) => sum + scene.durationSeconds, 0);
+  const sequenceFrameCount = scenes.reduce((sum, scene) => sum + getSceneDurationFrames(scene, fps), 0);
+  const safeSequenceFrame = Math.min(sequenceFrame, Math.max(0, sequenceFrameCount - 1));
+
+  const sequencePosition = useMemo(() => {
+    let cursor = 0;
+    for (let index = 0; index < scenes.length; index += 1) {
+      const scene = scenes[index];
+      if (!scene) continue;
+      const durationFrames = getSceneDurationFrames(scene, fps);
+      if (safeSequenceFrame < cursor + durationFrames) {
+        return { scene, sceneIndex: index, localFrame: safeSequenceFrame - cursor };
+      }
+      cursor += durationFrames;
+    }
+    const lastScene = scenes[scenes.length - 1];
+    return lastScene
+      ? { scene: lastScene, sceneIndex: scenes.length - 1, localFrame: getSceneDurationFrames(lastScene, fps) - 1 }
+      : null;
+  }, [scenes, fps, safeSequenceFrame]);
+
+  const previewScene = sequenceMode ? sequencePosition?.scene ?? selectedScene : selectedScene;
+  const previewSceneIndex = sequenceMode ? sequencePosition?.sceneIndex ?? selectedIndex : selectedIndex;
+  const previewFrame = sequenceMode ? sequencePosition?.localFrame ?? 0 : frame;
+  const previewFrameCount = previewScene ? getSceneDurationFrames(previewScene, fps) : 1;
+  const backgroundAssignment = previewScene?.assets.find((assignment) => assignment.asset.type === "IMAGE");
+  const backgroundImageUrl = backgroundAssignment ? getAssetContentUrl(backgroundAssignment.assetId) : null;
 
   function clearDragState() {
     setDraggedSceneId(null);
@@ -120,7 +152,23 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
   useEffect(() => {
     setFrameIndex(0);
     setPlaying(false);
+    setSequenceMode(false);
+    setSequencePlaying(false);
   }, [selectedSceneId]);
+
+  useEffect(() => {
+    if (!sequencePlaying) return;
+    const timer = window.setInterval(() => {
+      setSequenceFrame((current) => Math.min(current + 1, Math.max(0, sequenceFrameCount - 1)));
+    }, Math.max(16, Math.round(1000 / fps)));
+    return () => window.clearInterval(timer);
+  }, [sequencePlaying, sequenceFrameCount, fps]);
+
+  useEffect(() => {
+    if (sequenceFrameCount > 0 && sequenceFrame >= sequenceFrameCount - 1) {
+      setSequencePlaying(false);
+    }
+  }, [sequenceFrame, sequenceFrameCount]);
 
   useEffect(() => {
     if (!playing) return;
@@ -131,27 +179,29 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
   }, [playing, maxFrame, fps]);
 
   const previewSource = useMemo(() => {
-    if (!selectedScene) return null;
+    if (!selectedScene || !previewScene) return null;
+
+    const toRenderScene = (scene: ProjectScene) => ({
+      id: scene.id,
+      visualType: scene.visualType,
+      kicker: scene.kicker ?? "ANITHIUM / MOTION STUDIO",
+      headline: scene.headline?.trim() || scene.title,
+      ...(scene.body ? { body: scene.body } : {}),
+      durationFrames: getSceneDurationFrames(scene, fps),
+      ...(scene.accentColor ? { accentColor: scene.accentColor } : {}),
+    });
 
     const manifest: RenderManifest = {
       version: 1,
       width,
       height,
       fps,
-      scenes: [{
-        id: selectedScene.id,
-        visualType: selectedScene.visualType,
-        kicker: selectedScene.kicker ?? "ANITHIUM / MOTION STUDIO",
-        headline: selectedScene.headline?.trim() || selectedScene.title,
-        ...(selectedScene.body ? { body: selectedScene.body } : {}),
-        durationFrames: frameCount,
-        ...(selectedScene.accentColor ? { accentColor: selectedScene.accentColor } : {}),
-      }],
+      scenes: sequenceMode ? scenes.map(toRenderScene) : [toRenderScene(selectedScene)],
     };
 
-    const svg = createFrameSvg(manifest, frame, Boolean(backgroundImageUrl));
+    const svg = createFrameSvg(manifest, sequenceMode ? safeSequenceFrame : frame, Boolean(backgroundImageUrl));
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  }, [selectedScene, width, height, fps, frameCount, frame, backgroundImageUrl]);
+  }, [scenes, selectedScene, previewScene, width, height, fps, sequenceMode, safeSequenceFrame, frame, backgroundImageUrl]);
 
   if (scenes.length === 0 || !selectedScene) {
     return (
@@ -195,33 +245,59 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
               )}
             </div>
             <div className="scene-preview-overlay">
-              <span>SCENE {String(selectedIndex + 1).padStart(2, "0")}</span>
-              <span>{readableVisualType(selectedScene.visualType)}</span>
+              <span>SCENE {String(previewSceneIndex + 1).padStart(2, "0")} / {String(scenes.length).padStart(2, "0")}</span>
+              <span>{readableVisualType(previewScene?.visualType ?? selectedScene.visualType)}</span>
             </div>
           </div>
 
           <div className="scene-preview-controls">
             <div className="scene-preview-meta">
-              <div><strong>{selectedScene.title}</strong><span>{selectedScene.durationSeconds.toFixed(1)} seconds · {fps} FPS</span></div>
-              <span className="preview-timecode">{formatDuration(frame / fps)}</span>
+              <div><strong>{previewScene?.title ?? selectedScene.title}</strong><span>{sequenceMode ? "Full sequence" : `${selectedScene.durationSeconds.toFixed(1)} seconds`} · {fps} FPS</span></div>
+              <span className="preview-timecode">{formatDuration((sequenceMode ? safeSequenceFrame : frame) / fps)}</span>
             </div>
             <div className="preview-control-actions">
-              <button className="secondary-button" type="button" onClick={() => { setFrameIndex(0); setPlaying(false); }}>Restart</button>
-              <button className="primary-button" type="button" onClick={() => setPlaying((current) => !current)}>
-                {playing ? "Pause preview" : "Play preview"}
+              <button className="secondary-button" type="button" onClick={() => {
+                setPlaying(false);
+                if (sequenceMode) setSequenceFrame(0);
+                else setFrameIndex(0);
+              }}>Restart</button>
+              <button className="primary-button" type="button" onClick={() => {
+                if (sequenceMode) {
+                  setSequencePlaying((current) => !current);
+                  return;
+                }
+                setSequenceMode(false);
+                setPlaying((current) => !current);
+              }}>
+                {sequenceMode && sequencePlaying ? "Pause sequence" : "Play scene"}
               </button>
-              <button className="secondary-button" type="button" onClick={() => onEditScene(selectedScene)}>Edit scene</button>
+              <button className="secondary-button" type="button" onClick={() => {
+                setPlaying(false);
+                if (safeSequenceFrame >= sequenceFrameCount - 1) setSequenceFrame(0);
+                setSequenceMode(true);
+                setSequencePlaying(true);
+              }}>Play sequence</button>
+              <button className="secondary-button" type="button" onClick={() => onEditScene(previewScene ?? selectedScene)}>Edit scene</button>
             </div>
             <label className="preview-scrubber-label">
-              <span>FRAME {String(frame + 1).padStart(4, "0")} / {String(frameCount).padStart(4, "0")}</span>
+              <span>{sequenceMode ? "SEQUENCE" : "SCENE"} FRAME {String((sequenceMode ? safeSequenceFrame : frame) + 1).padStart(4, "0")} / {String(sequenceMode ? sequenceFrameCount : frameCount).padStart(4, "0")}</span>
               <input
                 type="range"
                 min={0}
-                max={maxFrame}
+                max={Math.max(0, (sequenceMode ? sequenceFrameCount : frameCount) - 1)}
                 step={1}
-                value={frame}
-                onChange={(event) => { setFrameIndex(Number(event.target.value)); setPlaying(false); }}
-                aria-label="Scrub selected scene preview"
+                value={sequenceMode ? safeSequenceFrame : frame}
+                onChange={(event) => {
+                  const nextFrame = Number(event.target.value);
+                  setPlaying(false);
+                  if (sequenceMode) {
+                    setSequenceFrame(nextFrame);
+                    setSequencePlaying(false);
+                  } else {
+                    setFrameIndex(nextFrame);
+                  }
+                }}
+                aria-label={sequenceMode ? "Scrub full sequence preview" : "Scrub selected scene preview"}
               />
             </label>
           </div>
@@ -239,10 +315,10 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
           </div>
           <div className="timeline-track" role="group" aria-label="Scene timeline">
             {scenes.map((scene, index) => {
-              const active = scene.id === selectedScene.id;
+              const active = scene.id === (sequenceMode ? previewScene?.id : selectedScene.id);
               return (
                 <button
-                  className={`timeline-clip${active ? " is-selected" : ""}${draggedSceneId === scene.id ? " is-dragging" : ""}${dropTargetSceneId === scene.id ? " is-drop-target" : ""}`}
+                  className={`timeline-clip${active ? " is-selected" : ""}${sequenceMode && sequencePlaying && active ? " is-sequence-playing" : ""}${draggedSceneId === scene.id ? " is-dragging" : ""}${dropTargetSceneId === scene.id ? " is-drop-target" : ""}`}
                   key={scene.id}
                   type="button"
                   draggable={!disabled && !reordering}
@@ -266,9 +342,9 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
           </div>
           <div className="timeline-selected-note">
             <span className="timeline-live-dot" />
-            <div><strong>{selectedScene.title}</strong><small>Selected scene · {selectedScene.durationSeconds.toFixed(1)} seconds</small></div>
+            <div><strong>{previewScene?.title ?? selectedScene.title}</strong><small>{sequenceMode ? `Sequence scene ${previewSceneIndex + 1} of ${scenes.length}` : `Selected scene · ${selectedScene.durationSeconds.toFixed(1)} seconds`}</small></div>
           </div>
-          <p className="timeline-help">Drag a clip onto another clip to change playback order. The new order is saved as a project version. For keyboard or touch controls, use the Move Up and Move Down actions in the scene list below.</p>
+          <p className="timeline-help">Play sequence to review every scene continuously, or Play scene to inspect the selected clip. Drag clips to change playback order; keyboard and touch users can use Move Up and Move Down below.</p>
         </div>
       </div>
     </section>
