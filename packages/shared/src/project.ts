@@ -50,6 +50,7 @@ export const updateProjectInputSchema = z.object({
   description: z.string().trim().max(4000).nullable().optional(),
   aspectRatio: projectAspectRatioSchema.optional(),
   status: editableProjectStatusSchema.optional(),
+  expectedVersion: z.number().int().positive().optional(),
   scenes: z.array(projectSceneInputSchema).max(40).optional(),
 }).refine((value) => Object.values(value).some((entry) => entry !== undefined), {
   message: "At least one field must be provided.",
