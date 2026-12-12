@@ -56,7 +56,11 @@ test("media storage validates content, records metadata and removes soft-deleted
     assert.equal(asset.mimeType, "image/png");
     assert.equal(asset.sizeBytes, pngBytes.length);
     assert.equal(asset.checksumSha256?.length, 64);
-    assert.equal(asset.storageKey.includes(".."), false);
+    const storedRecord = await prisma.mediaAsset.findUniqueOrThrow({
+      where: { id: asset.id },
+      select: { storageKey: true },
+    });
+    assert.equal(storedRecord.storageKey.includes(".."), false);
 
     const stored = await getAssetFile(asset.id);
     assert.deepEqual(await readFile(stored.filePath), pngBytes);
