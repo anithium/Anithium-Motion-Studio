@@ -22,7 +22,18 @@ export async function createProjectRenderJob(projectId: string) {
   const project = await prisma.project.findFirst({
     where: { id: projectId, archivedAt: null },
     include: {
-      scenes: { orderBy: { position: "asc" } },
+      scenes: {
+        orderBy: { position: "asc" },
+        include: {
+          assets: {
+            where: { asset: { deletedAt: null, type: "IMAGE" } },
+            orderBy: { position: "asc" },
+            include: {
+              asset: { select: { storageKey: true, mimeType: true } },
+            },
+          },
+        },
+      },
     },
   });
 
@@ -43,6 +54,12 @@ export async function createProjectRenderJob(projectId: string) {
       : {}),
     durationFrames: Math.max(1, Math.round(scene.durationSeconds * project.fps)),
     ...(scene.accentColor ? { accentColor: scene.accentColor } : {}),
+    ...(scene.assets[0] ? {
+      imageAsset: {
+        storageKey: scene.assets[0].asset.storageKey,
+        mimeType: scene.assets[0].asset.mimeType as "image/jpeg" | "image/png" | "image/webp" | "image/gif",
+      },
+    } : {}),
   }));
 
   const parsedManifest = renderManifestSchema.safeParse({
