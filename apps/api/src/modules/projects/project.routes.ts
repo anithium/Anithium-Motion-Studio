@@ -7,7 +7,7 @@ import {
   updateProject,
 } from "./project.controller.js";
 
-export const projectRouter = Router();
+export const projectRouter: Router = Router();
 
 projectRouter.get("/", listProjects);
 projectRouter.post("/", createProject);
