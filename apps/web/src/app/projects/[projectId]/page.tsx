@@ -11,6 +11,12 @@ import {
   type ProjectDetails,
   type ProjectScene,
 } from "../../../lib/api/projects";
+import {
+  createProjectRenderJob,
+  getRenderDownloadUrl,
+  listProjectRenderJobs,
+  type RenderJobSummary,
+} from "../../../lib/api/render-jobs";
 
 const visualTypes: Array<{ value: ProjectSceneInput["visualType"]; label: string }> = [
   { value: "KINETIC_TYPOGRAPHY", label: "Kinetic typography" },
