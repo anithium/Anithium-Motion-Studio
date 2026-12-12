@@ -18,6 +18,24 @@ const projectListInclude = {
 const projectInclude = {
   scenes: {
     orderBy: { position: "asc" as const },
+    include: {
+      assets: {
+        where: { asset: { deletedAt: null } },
+        orderBy: { position: "asc" as const },
+        include: {
+          asset: {
+            select: {
+              id: true,
+              type: true,
+              originalName: true,
+              mimeType: true,
+              width: true,
+              height: true,
+            },
+          },
+        },
+      },
+    },
   },
   _count: {
     select: { scenes: true, assets: true, renderJobs: true },
@@ -46,6 +64,14 @@ function sceneCreateData(scenes: ProjectSceneInput[]) {
     ...(scene.kicker === undefined ? {} : { kicker: scene.kicker }),
     ...(scene.visualBrief === undefined ? {} : { visualBrief: scene.visualBrief }),
     ...(scene.accentColor === undefined ? {} : { accentColor: scene.accentColor }),
+    ...(scene.assetIds.length === 0 ? {} : {
+      assets: {
+        create: scene.assetIds.map((assetId, assetPosition) => ({
+          position: assetPosition,
+          asset: { connect: { id: assetId } },
+        })),
+      },
+    }),
   }));
 }
 
@@ -107,6 +133,10 @@ export async function getProject(projectId: string) {
 }
 
 export async function createProject(input: CreateProjectInput) {
+  if (input.scenes.some((scene) => scene.assetIds.length > 0)) {
+    throw new AppError(422, "SCENE_ASSETS_REQUIRE_EXISTING_PROJECT", "Create the project first, then attach assets from its media library.");
+  }
+
   const canvas = getCanvasSize(input.aspectRatio);
 
   return prisma.$transaction(async (transaction) => {
@@ -160,6 +190,30 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
         "This project changed after you opened it. Refresh the project and apply your changes again.",
         { expectedVersion: input.expectedVersion, currentVersion: latestVersion?.version ?? 0 },
       );
+    }
+
+    if (input.scenes !== undefined) {
+      const requestedAssetIds = [...new Set(input.scenes.flatMap((scene) => scene.assetIds))];
+
+      if (requestedAssetIds.length > 0) {
+        const ownedAssets = await transaction.mediaAsset.findMany({
+          where: {
+            id: { in: requestedAssetIds },
+            projectId,
+            deletedAt: null,
+            type: "IMAGE",
+          },
+          select: { id: true },
+        });
+
+        if (ownedAssets.length !== requestedAssetIds.length) {
+          throw new AppError(
+            400,
+            "SCENE_ASSET_INVALID",
+            "Every scene image must be an active image asset belonging to this project.",
+          );
+        }
+      }
     }
 
     const projectData: Prisma.ProjectUpdateInput = {
