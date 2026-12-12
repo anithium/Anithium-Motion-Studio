@@ -19,7 +19,7 @@ const projectInclude = {
     orderBy: { position: "asc" as const },
   },
   _count: {
-    select: { assets: true, renderJobs: true },
+    select: { scenes: true, assets: true, renderJobs: true },
   },
 };
 
