@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import type { ProjectSceneInput } from "@anithium/shared";
+import type { ProjectSceneInput, ProjectStatusValue } from "@anithium/shared";
 import {
   archiveProject,
   getProject,
   updateProject,
   type ProjectDetails,
+  type ProjectScene,
 } from "../../../lib/api/projects";
 
 const visualTypes: Array<{ value: ProjectSceneInput["visualType"]; label: string }> = [
@@ -18,6 +19,13 @@ const visualTypes: Array<{ value: ProjectSceneInput["visualType"]; label: string
   { value: "OBJECT_ANIMATION", label: "Object animation" },
   { value: "IMAGE", label: "Image" },
   { value: "VIDEO", label: "Video footage" },
+];
+
+const editableStatuses: ProjectStatusValue[] = [
+  "DRAFT",
+  "PLANNING",
+  "READY_FOR_REVIEW",
+  "APPROVED",
 ];
 
 function formatDate(value: string): string {
@@ -34,6 +42,20 @@ function readable(value: string): string {
   return value.toLowerCase().replaceAll("_", " ");
 }
 
+function toSceneInput(scene: ProjectScene): ProjectSceneInput {
+  return {
+    title: scene.title,
+    narration: scene.narration,
+    visualType: scene.visualType,
+    durationSeconds: scene.durationSeconds,
+    ...(scene.headline ? { headline: scene.headline } : {}),
+    ...(scene.body ? { body: scene.body } : {}),
+    ...(scene.kicker ? { kicker: scene.kicker } : {}),
+    ...(scene.visualBrief ? { visualBrief: scene.visualBrief } : {}),
+    ...(scene.accentColor ? { accentColor: scene.accentColor } : {}),
+  };
+}
+
 export default function ProjectDetailsPage() {
   const params = useParams<{ projectId: string }>();
   const router = useRouter();
@@ -43,16 +65,28 @@ export default function ProjectDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [projectFormOpen, setProjectFormOpen] = useState(false);
+  const [projectTitle, setProjectTitle] = useState("");
+  const [projectDescription, setProjectDescription] = useState("");
+
+  const [sceneFormOpen, setSceneFormOpen] = useState(false);
+  const [editingSceneId, setEditingSceneId] = useState<string | null>(null);
   const [sceneTitle, setSceneTitle] = useState("");
   const [sceneHeadline, setSceneHeadline] = useState("");
+  const [sceneBody, setSceneBody] = useState("");
+  const [sceneKicker, setSceneKicker] = useState("");
   const [sceneNarration, setSceneNarration] = useState("");
+  const [sceneVisualBrief, setSceneVisualBrief] = useState("");
   const [sceneVisualType, setSceneVisualType] = useState<ProjectSceneInput["visualType"]>("KINETIC_TYPOGRAPHY");
   const [sceneDuration, setSceneDuration] = useState(5);
-  const [sceneFormOpen, setSceneFormOpen] = useState(false);
+  const [sceneAccentColor, setSceneAccentColor] = useState("#9db9d5");
 
   async function refreshProject(signal?: AbortSignal) {
     const data = await getProject(projectId, signal);
     setProject(data);
+    setProjectTitle(data.title);
+    setProjectDescription(data.description ?? "");
     setError(null);
   }
 
@@ -63,6 +97,8 @@ export default function ProjectDetailsPage() {
     getProject(projectId, controller.signal)
       .then((data) => {
         setProject(data);
+        setProjectTitle(data.title);
+        setProjectDescription(data.description ?? "");
         setError(null);
       })
       .catch((cause: unknown) => {
@@ -76,12 +112,64 @@ export default function ProjectDetailsPage() {
     return () => controller.abort();
   }, [projectId]);
 
-  async function handleStatusChange(nextStatus: "DRAFT" | "PLANNING" | "READY_FOR_REVIEW" | "APPROVED") {
+  function resetSceneForm() {
+    setEditingSceneId(null);
+    setSceneTitle("");
+    setSceneHeadline("");
+    setSceneBody("");
+    setSceneKicker("");
+    setSceneNarration("");
+    setSceneVisualBrief("");
+    setSceneVisualType("KINETIC_TYPOGRAPHY");
+    setSceneDuration(5);
+    setSceneAccentColor("#9db9d5");
+  }
+
+  function openNewSceneForm() {
+    resetSceneForm();
+    setSceneFormOpen(true);
+  }
+
+  function openEditSceneForm(scene: ProjectScene) {
+    setEditingSceneId(scene.id);
+    setSceneTitle(scene.title);
+    setSceneHeadline(scene.headline ?? "");
+    setSceneBody(scene.body ?? "");
+    setSceneKicker(scene.kicker ?? "");
+    setSceneNarration(scene.narration);
+    setSceneVisualBrief(scene.visualBrief ?? "");
+    setSceneVisualType(scene.visualType);
+    setSceneDuration(scene.durationSeconds);
+    setSceneAccentColor(scene.accentColor ?? "#9db9d5");
+    setSceneFormOpen(true);
+  }
+
+  async function handleProjectMetadataSave(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setSaving(true);
     setError(null);
+
     try {
-      const updated = await updateProject(projectId, { status: nextStatus });
-      setProject((current) => current ? { ...current, ...updated } : updated);
+      await updateProject(projectId, {
+        title: projectTitle,
+        description: projectDescription.trim() || null,
+      });
+      await refreshProject();
+      setProjectFormOpen(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to update project details.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleStatusChange(nextStatus: ProjectStatusValue) {
+    setSaving(true);
+    setError(null);
+
+    try {
+      await updateProject(projectId, { status: nextStatus as Exclude<ProjectStatusValue, "ARCHIVED"> });
+      await refreshProject();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to update project status.");
     } finally {
@@ -89,50 +177,83 @@ export default function ProjectDetailsPage() {
     }
   }
 
-  async function handleAddScene(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!project) return;
-
+  async function saveScenes(nextScenes: ProjectSceneInput[]) {
     setSaving(true);
     setError(null);
-
-    const existingScenes: ProjectSceneInput[] = project.scenes.map((scene) => ({
-      title: scene.title,
-      narration: scene.narration,
-      visualType: scene.visualType,
-      durationSeconds: scene.durationSeconds,
-      ...(scene.headline ? { headline: scene.headline } : {}),
-      ...(scene.body ? { body: scene.body } : {}),
-      ...(scene.kicker ? { kicker: scene.kicker } : {}),
-      ...(scene.visualBrief ? { visualBrief: scene.visualBrief } : {}),
-      ...(scene.accentColor ? { accentColor: scene.accentColor } : {}),
-    }));
-
-    const nextScenes: ProjectSceneInput[] = [
-      ...existingScenes,
-      {
-        title: sceneTitle,
-        ...(sceneHeadline.trim() ? { headline: sceneHeadline.trim() } : {}),
-        narration: sceneNarration,
-        visualType: sceneVisualType,
-        durationSeconds: sceneDuration,
-      },
-    ];
 
     try {
       await updateProject(projectId, { scenes: nextScenes });
       await refreshProject();
-      setSceneTitle("");
-      setSceneHeadline("");
-      setSceneNarration("");
-      setSceneVisualType("KINETIC_TYPOGRAPHY");
-      setSceneDuration(5);
-      setSceneFormOpen(false);
+      return true;
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to add this scene.");
+      setError(cause instanceof Error ? cause.message : "Unable to save scene changes.");
+      return false;
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleSceneSave(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!project) return;
+
+    const sceneInput: ProjectSceneInput = {
+      title: sceneTitle.trim(),
+      headline: sceneHeadline.trim(),
+      body: sceneBody.trim(),
+      kicker: sceneKicker.trim(),
+      narration: sceneNarration,
+      visualBrief: sceneVisualBrief.trim(),
+      visualType: sceneVisualType,
+      durationSeconds: sceneDuration,
+      accentColor: sceneAccentColor,
+    };
+
+    const currentScenes = project.scenes.map(toSceneInput);
+    const editingIndex = project.scenes.findIndex((scene) => scene.id === editingSceneId);
+
+    if (editingIndex >= 0) {
+      currentScenes[editingIndex] = sceneInput;
+    } else {
+      currentScenes.push(sceneInput);
+    }
+
+    const saved = await saveScenes(currentScenes);
+    if (saved) {
+      setSceneFormOpen(false);
+      resetSceneForm();
+    }
+  }
+
+  async function handleDeleteScene(sceneId: string) {
+    if (!project) return;
+    const scene = project.scenes.find((item) => item.id === sceneId);
+    if (!scene || !window.confirm(`Delete “${scene.title}”? A new project version will be saved.`)) return;
+
+    const nextScenes = project.scenes
+      .filter((item) => item.id !== sceneId)
+      .map(toSceneInput);
+
+    await saveScenes(nextScenes);
+    if (editingSceneId === sceneId) {
+      setSceneFormOpen(false);
+      resetSceneForm();
+    }
+  }
+
+  async function moveScene(sceneId: string, direction: -1 | 1) {
+    if (!project) return;
+
+    const currentIndex = project.scenes.findIndex((scene) => scene.id === sceneId);
+    const targetIndex = currentIndex + direction;
+    if (currentIndex < 0 || targetIndex < 0 || targetIndex >= project.scenes.length) return;
+
+    const ordered = [...project.scenes];
+    const [moved] = ordered.splice(currentIndex, 1);
+    if (!moved) return;
+    ordered.splice(targetIndex, 0, moved);
+
+    await saveScenes(ordered.map(toSceneInput));
   }
 
   async function handleArchive() {
@@ -164,6 +285,8 @@ export default function ProjectDetailsPage() {
     );
   }
 
+  const latestVersion = project.versions[0]?.version ?? 1;
+
   return (
     <main className="studio-page">
       <header className="page-topbar detail-topbar">
@@ -172,6 +295,9 @@ export default function ProjectDetailsPage() {
           <p className="overline">PROJECT / {project.id.slice(-8).toUpperCase()}</p>
           <h1>{project.title}</h1>
           <p className="page-description">{project.description || "No project description has been added."}</p>
+          <button className="text-action" type="button" onClick={() => setProjectFormOpen((open) => !open)}>
+            {projectFormOpen ? "Close project details" : "Edit project details"}
+          </button>
         </div>
         <div className="detail-actions">
           <label className="status-control">
@@ -179,12 +305,10 @@ export default function ProjectDetailsPage() {
             <select
               value={project.status}
               disabled={saving || project.status === "ARCHIVED"}
-              onChange={(event) => void handleStatusChange(event.target.value as "DRAFT" | "PLANNING" | "READY_FOR_REVIEW" | "APPROVED")}
+              onChange={(event) => void handleStatusChange(event.target.value as ProjectStatusValue)}
             >
-              <option value="DRAFT">Draft</option>
-              <option value="PLANNING">Planning</option>
-              <option value="READY_FOR_REVIEW">Ready for review</option>
-              <option value="APPROVED">Approved</option>
+              {editableStatuses.map((status) => <option value={status} key={status}>{readable(status)}</option>)}
+              {project.status === "ARCHIVED" && <option value="ARCHIVED">Archived</option>}
             </select>
           </label>
           <button className="danger-button" type="button" disabled={saving || project.status === "ARCHIVED"} onClick={() => void handleArchive()}>
@@ -195,25 +319,48 @@ export default function ProjectDetailsPage() {
 
       {error && <div className="error-panel"><strong>Action could not be completed.</strong><span>{error}</span></div>}
 
+      {projectFormOpen && (
+        <form className="create-project-panel metadata-form" onSubmit={handleProjectMetadataSave}>
+          <div className="panel-heading"><div><p className="overline">PROJECT SETTINGS</p><h2>Edit project details</h2></div></div>
+          <div className="form-grid metadata-grid">
+            <label className="field-label">
+              Project title
+              <input required maxLength={160} value={projectTitle} onChange={(event) => setProjectTitle(event.target.value)} />
+            </label>
+            <label className="field-label full-field">
+              Description
+              <textarea rows={3} maxLength={4000} value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} />
+            </label>
+          </div>
+          <div className="form-actions">
+            <button className="secondary-button" type="button" onClick={() => { setProjectTitle(project.title); setProjectDescription(project.description ?? ""); setProjectFormOpen(false); }}>Cancel</button>
+            <button className="primary-button" type="submit" disabled={saving || !projectTitle.trim()}>{saving ? "Saving…" : "Save project details"}</button>
+          </div>
+        </form>
+      )}
+
       <section className="project-overview-grid">
         <div className="overview-stat"><span>ASPECT RATIO</span><strong>{project.aspectRatio}</strong></div>
         <div className="overview-stat"><span>FRAME RATE</span><strong>{project.fps} FPS</strong></div>
         <div className="overview-stat"><span>CANVAS</span><strong>{project.width} × {project.height}</strong></div>
-        <div className="overview-stat"><span>LAST UPDATED</span><strong>{formatDate(project.updatedAt)}</strong></div>
+        <div className="overview-stat"><span>PROJECT VERSION</span><strong>v{latestVersion}</strong></div>
       </section>
 
       <div className="detail-content-grid">
         <section className="scene-section">
           <div className="section-heading-row">
             <div><p className="overline">VIDEO STRUCTURE</p><h2>Scenes <span>{project.scenes.length.toString().padStart(2, "0")}</span></h2></div>
-            <button className="primary-button" type="button" onClick={() => setSceneFormOpen((open) => !open)}>
+            <button className="primary-button" type="button" disabled={saving} onClick={() => sceneFormOpen ? setSceneFormOpen(false) : openNewSceneForm()}>
               {sceneFormOpen ? "Close" : "+ Add scene"}
             </button>
           </div>
 
           {sceneFormOpen && (
-            <form className="create-project-panel scene-form" onSubmit={handleAddScene}>
-              <div className="panel-heading"><div><p className="overline">NEW SCENE</p><h2>Add a scene</h2></div></div>
+            <form className="create-project-panel scene-form" onSubmit={handleSceneSave}>
+              <div className="panel-heading">
+                <div><p className="overline">{editingSceneId ? "EDIT SCENE" : "NEW SCENE"}</p><h2>{editingSceneId ? "Update scene" : "Add a scene"}</h2></div>
+                <span className="panel-index">{editingSceneId ? "SCENE / EDIT" : `SCENE / ${String(project.scenes.length + 1).padStart(2, "0")}`}</span>
+              </div>
               <div className="form-grid">
                 <label className="field-label">
                   Scene name
@@ -229,9 +376,25 @@ export default function ProjectDetailsPage() {
                   On-screen headline <span className="optional-label">OPTIONAL</span>
                   <input maxLength={160} value={sceneHeadline} onChange={(event) => setSceneHeadline(event.target.value)} placeholder="The main words shown on screen" />
                 </label>
+                <label className="field-label">
+                  Kicker / eyebrow <span className="optional-label">OPTIONAL</span>
+                  <input maxLength={100} value={sceneKicker} onChange={(event) => setSceneKicker(event.target.value)} placeholder="Small contextual label" />
+                </label>
+                <label className="field-label">
+                  Accent colour
+                  <input type="color" value={sceneAccentColor} onChange={(event) => setSceneAccentColor(event.target.value)} />
+                </label>
+                <label className="field-label full-field">
+                  Supporting text <span className="optional-label">OPTIONAL</span>
+                  <input maxLength={240} value={sceneBody} onChange={(event) => setSceneBody(event.target.value)} placeholder="Supporting on-screen text" />
+                </label>
                 <label className="field-label full-field">
                   Narration <span className="optional-label">OPTIONAL</span>
                   <textarea rows={3} maxLength={6000} value={sceneNarration} onChange={(event) => setSceneNarration(event.target.value)} placeholder="Voiceover for this scene" />
+                </label>
+                <label className="field-label full-field">
+                  Visual direction <span className="optional-label">OPTIONAL</span>
+                  <textarea rows={2} maxLength={3000} value={sceneVisualBrief} onChange={(event) => setSceneVisualBrief(event.target.value)} placeholder="Describe the motion, layout or visual assets this scene needs" />
                 </label>
                 <label className="field-label">
                   Duration (seconds)
@@ -239,22 +402,29 @@ export default function ProjectDetailsPage() {
                 </label>
               </div>
               <div className="form-actions">
-                <button className="secondary-button" type="button" onClick={() => setSceneFormOpen(false)}>Cancel</button>
-                <button className="primary-button" type="submit" disabled={saving || !sceneTitle.trim()}>{saving ? "Saving…" : "Add scene"}</button>
+                <button className="secondary-button" type="button" onClick={() => { setSceneFormOpen(false); resetSceneForm(); }}>Cancel</button>
+                <button className="primary-button" type="submit" disabled={saving || !sceneTitle.trim()}>{saving ? "Saving…" : editingSceneId ? "Save scene" : "Add scene"}</button>
               </div>
             </form>
           )}
 
           {project.scenes.length ? (
             <div className="scene-list">
-              {project.scenes.map((scene) => (
+              {project.scenes.map((scene, index) => (
                 <article className="scene-card" key={scene.id}>
                   <div className="scene-order">{String(scene.position + 1).padStart(2, "0")}</div>
                   <div className="scene-main">
                     <div className="scene-heading"><h3>{scene.title}</h3><span>{scene.durationSeconds}s</span></div>
                     {scene.headline && <p className="scene-headline">{scene.headline}</p>}
                     {scene.narration && <p className="scene-narration">{scene.narration}</p>}
+                    {scene.visualBrief && <p className="scene-visual-brief">{scene.visualBrief}</p>}
                     <div className="scene-tags"><span>{readable(scene.visualType)}</span><span>{scene.durationSeconds} seconds</span></div>
+                    <div className="scene-actions">
+                      <button className="text-action" type="button" disabled={saving} onClick={() => openEditSceneForm(scene)}>Edit scene</button>
+                      <button className="text-action" type="button" disabled={saving || index === 0} onClick={() => void moveScene(scene.id, -1)}>Move up</button>
+                      <button className="text-action" type="button" disabled={saving || index === project.scenes.length - 1} onClick={() => void moveScene(scene.id, 1)}>Move down</button>
+                      <button className="text-action danger-text-action" type="button" disabled={saving} onClick={() => void handleDeleteScene(scene.id)}>Delete</button>
+                    </div>
                   </div>
                 </article>
               ))}
@@ -264,7 +434,7 @@ export default function ProjectDetailsPage() {
               <div className="empty-glyph">01/</div>
               <h2>No scenes yet</h2>
               <p>Start shaping this project by adding its first scene.</p>
-              <button className="secondary-button" type="button" onClick={() => setSceneFormOpen(true)}>+ Add first scene</button>
+              <button className="secondary-button" type="button" onClick={openNewSceneForm}>+ Add first scene</button>
             </div>
           )}
         </section>
@@ -272,7 +442,7 @@ export default function ProjectDetailsPage() {
         <aside className="version-panel">
           <p className="overline">PROJECT HISTORY</p>
           <h2>Versions</h2>
-          <p className="panel-description">Every saved project change creates a restorable snapshot record.</p>
+          <p className="panel-description">Every saved project change creates an immutable project snapshot.</p>
           <div className="version-list">
             {project.versions.map((version, index) => (
               <div className="version-item" key={version.version}>
@@ -282,7 +452,7 @@ export default function ProjectDetailsPage() {
               </div>
             ))}
           </div>
-          <div className="version-note">Snapshots are retained in the database. Restore and compare controls will be added with the version review module.</div>
+          <div className="version-note">Snapshots are retained in PostgreSQL. Compare and restore controls will be added in the version review module.</div>
         </aside>
       </div>
     </main>
