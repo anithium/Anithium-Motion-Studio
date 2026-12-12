@@ -47,6 +47,7 @@ export async function createProjectRenderJob(projectId: string) {
 
   const scenes = project.scenes.map((scene) => ({
     id: scene.id,
+    visualType: scene.visualType,
     kicker: scene.kicker ?? "ANITHIUM / MOTION STUDIO",
     headline: scene.headline?.trim() || scene.title,
     ...(scene.body || scene.visualBrief

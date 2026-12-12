@@ -93,3 +93,65 @@ test("rejects absolute and traversal-based image storage keys", () => {
     false,
   );
 });
+
+function renderScene(visualType: "KINETIC_TYPOGRAPHY" | "ANIMATED_INTERFACE" | "DIAGRAM" | "OBJECT_ANIMATION" | "IMAGE" | "VIDEO") {
+  const typedManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{
+      id: visualType.toLowerCase(),
+      visualType,
+      headline: "A useful technical concept",
+      body: "A visual explanation of the concept",
+      durationFrames: 150,
+    }],
+  });
+  return createFrameSvg(typedManifest, 32);
+}
+
+test("uses a dedicated animated interface composition", () => {
+  assert.match(renderScene("ANIMATED_INTERFACE"), /id="visual-animated-interface"/);
+});
+
+test("uses a dedicated diagram composition", () => {
+  assert.match(renderScene("DIAGRAM"), /id="visual-diagram"/);
+});
+
+test("uses a dedicated object animation composition", () => {
+  assert.match(renderScene("OBJECT_ANIMATION"), /id="visual-object-animation"/);
+});
+
+test("keeps legacy manifests on the kinetic typography strategy", () => {
+  const legacy = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{ id: "legacy", headline: "Legacy scene", durationFrames: 30 }],
+  });
+  assert.match(createFrameSvg(legacy, 0), /id="visual-kinetic-typography"/);
+});
+
+test("changes interface animation state as frames advance", () => {
+  const typedManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{ id: "interface", visualType: "ANIMATED_INTERFACE", headline: "Interface", durationFrames: 150 }],
+  });
+  assert.notEqual(createFrameSvg(typedManifest, 0), createFrameSvg(typedManifest, 60));
+});
+
+test("changes object rotation as frames advance", () => {
+  const typedManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{ id: "object", visualType: "OBJECT_ANIMATION", headline: "Object", durationFrames: 150 }],
+  });
+  assert.notEqual(createFrameSvg(typedManifest, 0), createFrameSvg(typedManifest, 45));
+});

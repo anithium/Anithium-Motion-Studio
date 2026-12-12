@@ -47,7 +47,7 @@ pnpm worker:render
 
 The worker claims queued render jobs from PostgreSQL, renders them outside the API request lifecycle, updates job progress and stores MP4 files under `storage/renders`. Keep this process running while you use the Render video action in a project.
 
-The current renderer turns saved scene manifests into branded kinetic-typography MP4s. Scene-specific animated interfaces, diagrams, object motion, voiceover/audio mixing and AI asset planning are separate extensions and are not implied to be complete yet.
+The renderer now selects a composition strategy per scene: kinetic typography, animated interface panels, four-stage process diagrams, rotating geometric objects and image-first frames. Interface rows, diagram progress and object rotation are driven by the frame index, so the output is a deterministic animation. Video footage is accepted by the media library but is not composited into MP4 output yet; voiceover/audio mixing and AI asset planning remain separate extensions.
 
 ## Media asset library
 
@@ -134,7 +134,7 @@ pnpm --filter @anithium/renderer render:sample
 - Scene-to-image assignments with database-backed relationships and version snapshots.
 - Image-backed scene rendering with worker-side path/signature validation and per-render memory limits.
 - PostgreSQL render queue and separate worker with progress, completion/failure state and local MP4 downloads.
-- Deterministic SVG-to-MP4 renderer.
+- Deterministic SVG-to-MP4 renderer with kinetic typography, animated interface, diagram, object-animation and image-first scene strategies.
 - GitHub Actions CI for Prisma generation/schema validation, PostgreSQL integration tests, type-checking, builds and sample MP4 export.
 
 ## Security note

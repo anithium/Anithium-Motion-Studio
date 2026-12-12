@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { projectSceneVisualTypeSchema } from "./project.js";
 
 export const renderSceneSchema = z.object({
   id: z.string().min(1).max(80),
+  visualType: projectSceneVisualTypeSchema.default("KINETIC_TYPOGRAPHY"),
   kicker: z.string().max(100).optional(),
   headline: z.string().min(1).max(160),
   body: z.string().max(240).optional(),
