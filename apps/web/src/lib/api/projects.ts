@@ -108,7 +108,7 @@ export async function listProjects(
   if (options.q) params.set("q", options.q);
   if (options.status) params.set("status", options.status);
 
-  return apiRequest<ProjectListResult>(`/projects?${params.toString()}`, { signal });
+  return apiRequest<ProjectListResult>(`/projects?${params.toString()}`, signal ? { signal } : {});
 }
 
 export async function createProject(input: CreateProjectInput): Promise<ProjectDetails> {
@@ -122,7 +122,7 @@ export async function createProject(input: CreateProjectInput): Promise<ProjectD
 export async function getProject(projectId: string, signal?: AbortSignal): Promise<ProjectDetails> {
   const result = await apiRequest<{ data: ProjectDetails }>(
     `/projects/${encodeURIComponent(projectId)}`,
-    { signal },
+    signal ? { signal } : {},
   );
   return result.data;
 }
