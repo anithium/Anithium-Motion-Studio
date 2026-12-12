@@ -12,6 +12,8 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://motion_studio:motion_studio_dev@localhost:5440/anithium_motion_studio?schema=public
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -29,6 +31,15 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
+
+      - name: Generate Prisma Client
+        run: pnpm db:generate
+
+      - name: Validate Prisma schema
+        run: pnpm db:validate
+
+      - name: Run shared contract tests
+        run: pnpm test
 
       - name: Type-check workspaces
         run: pnpm typecheck
