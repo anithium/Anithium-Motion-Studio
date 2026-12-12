@@ -1,3 +1,4 @@
+import type { ProjectAsset } from "./assets";
 import type {
   CreateProjectInput,
   ProjectAspectRatio,
