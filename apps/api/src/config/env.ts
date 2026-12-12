@@ -1,11 +1,17 @@
 import "dotenv/config";
 import { z } from "zod";
 
+const localAuthSecret = "local-development-only-change-this-secret-value";
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   API_HOST: z.string().default("127.0.0.1"),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(Number(process.env.PORT ?? 4000)),
   WEB_ORIGIN: z.string().url().default("http://localhost:3000"),
+  AUTH_SECRET: z.string().min(32).default(localAuthSecret),
+  WORKSPACE_PASSWORD: z.string().default(""),
+  AUTH_SESSION_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+  AUTH_COOKIE_SAME_SITE: z.enum(["strict", "lax", "none"]).default("lax"),
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required."),
   MEDIA_LOCAL_DIRECTORY: z.string().default("../../storage/media"),
   MEDIA_UPLOAD_TEMP_DIRECTORY: z.string().default("../../storage/tmp/uploads"),
@@ -29,6 +35,15 @@ const parsed = envSchema.safeParse(process.env);
 if (!parsed.success) {
   console.error("Invalid API environment configuration:", parsed.error.flatten().fieldErrors);
   throw new Error("API environment configuration is invalid.");
+}
+
+if (parsed.data.NODE_ENV === "production") {
+  if (parsed.data.WORKSPACE_PASSWORD.length < 12) {
+    throw new Error("WORKSPACE_PASSWORD must contain at least 12 characters in production.");
+  }
+  if (parsed.data.AUTH_SECRET === localAuthSecret || parsed.data.AUTH_SECRET.toLowerCase().includes("replace-with")) {
+    throw new Error("Set AUTH_SECRET to a unique random value before production deployment.");
+  }
 }
 
 export const env = parsed.data;

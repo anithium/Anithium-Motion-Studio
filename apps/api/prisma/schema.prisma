@@ -41,6 +41,16 @@ enum RenderJobStatus {
   CANCELLED
 }
 
+model WorkspaceSession {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique @db.VarChar(64)
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  lastSeenAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
+
 model Project {
   id          String        @id @default(cuid())
   title       String        @db.VarChar(160)
@@ -101,23 +111,23 @@ model ProjectVersion {
 }
 
 model MediaAsset {
-  id             String    @id @default(cuid())
-  projectId      String?
-  type           AssetType
-  originalName   String    @db.VarChar(255)
-  storageKey     String    @unique @db.VarChar(500)
-  mimeType       String    @db.VarChar(127)
-  sizeBytes      BigInt
-  checksumSha256 String?   @db.VarChar(64)
-  width          Int?
-  height         Int?
+  id              String    @id @default(cuid())
+  projectId       String?
+  type            AssetType
+  originalName    String    @db.VarChar(255)
+  storageKey      String    @unique @db.VarChar(500)
+  mimeType        String    @db.VarChar(127)
+  sizeBytes       BigInt
+  checksumSha256  String?   @db.VarChar(64)
+  width           Int?
+  height          Int?
   durationSeconds Float?
-  metadata       Json?     @db.JsonB
-  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
-  deletedAt      DateTime? @db.Timestamptz(3)
+  metadata        Json?     @db.JsonB
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  deletedAt       DateTime? @db.Timestamptz(3)
 
-  project           Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  sceneAssignments  SceneAsset[]
+  project          Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  sceneAssignments SceneAsset[]
 
   @@index([projectId, createdAt(sort: Desc)])
   @@index([type, createdAt(sort: Desc)])
@@ -133,7 +143,7 @@ model RenderJob {
   errorCode        String?         @db.VarChar(80)
   errorMessage     String?         @db.Text
   attemptCount     Int             @default(0)
-  workerLeaseId     String?         @db.VarChar(64)
+  workerLeaseId    String?         @db.VarChar(64)
   startedAt        DateTime?       @db.Timestamptz(3)
   finishedAt       DateTime?       @db.Timestamptz(3)
   createdAt        DateTime        @default(now()) @db.Timestamptz(3)
@@ -145,7 +155,6 @@ model RenderJob {
   @@index([status, createdAt])
   @@index([status, updatedAt])
 }
-
 
 model SceneAsset {
   id        String   @id @default(cuid())
