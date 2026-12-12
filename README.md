@@ -57,6 +57,10 @@ The renderer now selects a composition strategy per scene: kinetic typography, a
 
 When `WORKSPACE_PASSWORD` is configured, project, render and asset APIs require a valid workspace session. The API issues a random HttpOnly cookie, stores only an application-keyed session hash in PostgreSQL, expires sessions after `AUTH_SESSION_DAYS`, rate-limits sign-in attempts and checks mutating browser requests against `WEB_ORIGIN`. Production startup refuses to run with a missing workspace password or the development authentication secret. Leave `WORKSPACE_PASSWORD` blank only for loopback development. This is a single shared workspace login, not a multi-user account or project-ownership system.
 
+## AI generation request guard
+
+Storyboard generation, scene voiceover and project voiceover share a process-local limit of eight requests per ten minutes per client. This blocks accidental repeated submissions before they reach Gemini. The limit is a burst safeguard, not a billing quota: it resets on API restart and is not shared across multiple API instances. Provider-side quotas remain the authoritative spend limit.
+
 ## Shared AI provider and quota failover
 
 Storyboard generation and voice synthesis use one provider registry and one Gemini credential pool. There are no separate LLM and TTS keys. Optional additional keys can be supplied as a comma-separated `GEMINI_API_KEYS` list, but automatic quota failover is enabled only when each key is mapped to a distinct Google Cloud project ID in `GEMINI_API_PROJECT_IDS`, using the same order. Keys created inside one Google project share that project's quota; adding more keys to that same project does not create more free quota. The adapter tries the next distinct project after an authorization or quota response (401/403/429). Only use Google projects you own and are allowed to use under the provider's terms. The provider interface allows another provider adapter to be added later without adding task-specific keys, but Gemini is the only active adapter in this build.
