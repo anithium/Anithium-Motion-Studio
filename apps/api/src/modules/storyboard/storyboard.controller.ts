@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { generateStoryboardInputSchema } from "@anithium/shared";
+import { generateStoryboardInputSchema, projectAspectRatioSchema } from "@anithium/shared";
 import { AppError } from "../../errors/app-error.js";
 import { getProject } from "../projects/project.service.js";
 import { generateProjectStoryboard } from "./storyboard.service.js";
@@ -15,6 +15,7 @@ export const generateStoryboard: RequestHandler = async (request, response) => {
   const projectId = parseProjectId(request.params.projectId);
   const input = generateStoryboardInputSchema.parse(request.body);
   const project = await getProject(projectId);
-  const result = await generateProjectStoryboard(input, project.aspectRatio);
+  const aspectRatio = projectAspectRatioSchema.parse(project.aspectRatio);
+  const result = await generateProjectStoryboard(input, aspectRatio);
   response.status(200).json({ data: result });
 };
