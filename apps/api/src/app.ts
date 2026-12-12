@@ -1,8 +1,8 @@
 import cors from "cors";
-import express, { type ErrorRequestHandler } from "express";
+import express, { type ErrorRequestHandler, type Express } from "express";
 import helmet from "helmet";
 
-export function createApp(webOrigin: string) {
+export function createApp(webOrigin: string): Express {
   const app = express();
 
   app.disable("x-powered-by");
