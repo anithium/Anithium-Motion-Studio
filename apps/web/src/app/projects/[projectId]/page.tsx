@@ -618,7 +618,7 @@ export default function ProjectDetailsPage() {
             {assets.map((asset) => (
               <article className="asset-card" key={asset.id}>
                 {asset.type === "IMAGE" ? (
-                  <img className="asset-preview" src={getAssetContentUrl(asset.id)} alt={asset.originalName} loading="lazy" />
+                  <img className="asset-preview" crossOrigin="use-credentials" src={getAssetContentUrl(asset.id)} alt={asset.originalName} loading="lazy" />
                 ) : (
                   <div className="asset-preview asset-placeholder">
                     <span>{asset.type === "VIDEO" ? "▶" : asset.type === "AUDIO" ? "♫" : "Aa"}</span>
@@ -657,6 +657,7 @@ export default function ProjectDetailsPage() {
               <span>MP4 · {formatDate(latestCompletedRender.createdAt)}</span>
             </div>
             <video
+              crossOrigin="use-credentials"
               className="render-video-player"
               controls
               playsInline
@@ -830,7 +831,7 @@ export default function ProjectDetailsPage() {
                     {scene.visualBrief && <p className="scene-visual-brief">{scene.visualBrief}</p>}
                     {scene.assets.filter((assignment) => assignment.asset.type === "IMAGE").map((assignment) => (
                       <div className="scene-image-assignment" key={assignment.id}>
-                        <img src={getAssetContentUrl(assignment.assetId)} alt={assignment.asset.originalName} />
+                        <img crossOrigin="use-credentials" src={getAssetContentUrl(assignment.assetId)} alt={assignment.asset.originalName} />
                         <span>BACKGROUND · {assignment.asset.originalName}</span>
                       </div>
                     ))}

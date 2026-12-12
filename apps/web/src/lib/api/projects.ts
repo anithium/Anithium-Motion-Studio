@@ -1,4 +1,5 @@
 import type { ProjectAsset } from "./assets";
+import { notifyWorkspaceAuthExpired } from "./authorization";
 import type {
   CreateProjectInput,
   ProjectAspectRatio,
@@ -90,6 +91,7 @@ async function apiRequest<T>(
         ...(init.body ? { "Content-Type": "application/json" } : {}),
         ...init.headers,
       },
+      credentials: "include",
       cache: "no-store",
     });
   } catch (error) {
@@ -97,6 +99,7 @@ async function apiRequest<T>(
     throw new Error("Cannot connect to the Motion Studio API. Check that the API server is running.");
   }
 
+  notifyWorkspaceAuthExpired(response);
   const payload = (await response.json().catch(() => ({}))) as ApiErrorPayload & Record<string, unknown>;
 
   if (!response.ok) {

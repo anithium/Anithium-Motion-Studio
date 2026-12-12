@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
+import { WorkspaceAuthGate } from "./workspace-auth-gate";
 
 export const metadata: Metadata = {
   title: "Anithium Motion Studio",
@@ -8,5 +9,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
-  return <html lang="en"><body>{children}</body></html>;
+  return <html lang="en"><body><WorkspaceAuthGate>{children}</WorkspaceAuthGate></body></html>;
 }

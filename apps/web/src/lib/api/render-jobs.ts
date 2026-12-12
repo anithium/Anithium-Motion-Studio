@@ -1,3 +1,4 @@
+import { notifyWorkspaceAuthExpired } from "./authorization";
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
 
@@ -32,6 +33,7 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
         ...(init.body ? { "Content-Type": "application/json" } : {}),
         ...init.headers,
       },
+      credentials: "include",
       cache: "no-store",
     });
   } catch (error) {
@@ -39,6 +41,7 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new Error("Cannot connect to the Motion Studio API.");
   }
 
+  notifyWorkspaceAuthExpired(response);
   const payload = (await response.json().catch(() => ({}))) as ApiErrorPayload & Record<string, unknown>;
   if (!response.ok) {
     throw new Error(payload.error?.message ?? `Request failed with status ${response.status}.`);

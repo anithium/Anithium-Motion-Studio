@@ -1,4 +1,5 @@
 import type { GenerateStoryboardInput, GeneratedStoryboard } from "@anithium/shared";
+import { notifyWorkspaceAuthExpired } from "./authorization";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
 type StoryboardResponse = { data: { storyboard: GeneratedStoryboard; model: string } };
@@ -16,6 +17,7 @@ export async function generateStoryboard(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
+        credentials: "include",
         cache: "no-store",
       },
     );
@@ -23,6 +25,7 @@ export async function generateStoryboard(
     throw new Error("Cannot connect to the Motion Studio API. Check that the API server is running.");
   }
 
+  notifyWorkspaceAuthExpired(response);
   const payload = (await response.json().catch(() => ({}))) as StoryboardResponse & ApiErrorPayload;
   if (!response.ok) throw new Error(payload.error?.message ?? "Unable to generate the storyboard.");
   return payload.data;
