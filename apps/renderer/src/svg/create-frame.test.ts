@@ -155,3 +155,22 @@ test("changes object rotation as frames advance", () => {
   });
   assert.notEqual(createFrameSvg(typedManifest, 0), createFrameSvg(typedManifest, 45));
 });
+
+test("escapes special characters in animated interface copy", () => {
+  const typedManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{
+      id: "interface-escaping",
+      visualType: "ANIMATED_INTERFACE",
+      headline: "API SECURITY",
+      body: "AUTH & ACCESS CONTROL",
+      durationFrames: 90,
+    }],
+  });
+  const svg = createFrameSvg(typedManifest, 0);
+  assert.match(svg, /AUTH &amp; ACCESS CONTROL/);
+  assert.doesNotMatch(svg, /&AMP;/);
+});

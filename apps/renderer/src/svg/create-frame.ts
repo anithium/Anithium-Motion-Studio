@@ -124,14 +124,14 @@ function createObjectVisual(scene: RenderScene, width: number, height: number, l
   const title = escapeXml(scene.headline);
   const body = scene.body ? escapeXml(scene.body) : "OBJECT / MOTION STUDY";
 
-  const hexagon = [
+  const hexagon: Array<[number, number]> = [
     [cx, cy - radius],
     [cx + radius * 0.86, cy - radius * 0.5],
     [cx + radius * 0.86, cy + radius * 0.5],
     [cx, cy + radius],
     [cx - radius * 0.86, cy + radius * 0.5],
     [cx - radius * 0.86, cy - radius * 0.5],
-  ].map((point) => Math.round(point[0]) + "," + Math.round(point[1])).join(" ");
+  ].map(([pointX, pointY]) => Math.round(pointX) + "," + Math.round(pointY)).join(" ");
 
   return '<g id="visual-object-animation" data-rotation="' + angle + '">' +
     '<ellipse cx="' + cx + '" cy="' + (cy + radius * 1.6 + drift) + '" rx="' + (radius * 1.25) +
