@@ -169,3 +169,23 @@ a{color:inherit}
 .render-job-error{margin:10px 0 0;color:#d99b9f;font-size:10px;line-height:1.5}
 .render-empty{padding:18px;border:1px dashed #303844;color:#8b96a2;font-size:10px;line-height:1.6}
 @media(max-width:680px){.render-panel{padding:14px}.render-job-bottom{align-items:flex-start;flex-direction:column}}
+
+.asset-panel{margin:0 0 28px;padding:20px;border:1px solid #2a323d;background:linear-gradient(125deg,#11161c,#0d1014)}
+.asset-intro{font-size:10px;color:#8994a0;line-height:1.6;margin:-5px 0 15px}
+.upload-button{position:relative;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+.upload-button input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.upload-button.is-disabled{opacity:.55;cursor:wait}
+.asset-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.asset-card{overflow:hidden;border:1px solid #2a323c;background:rgba(7,9,12,.55);min-width:0}
+.asset-preview{display:block;width:100%;height:112px;object-fit:cover;background:#080b0f;border-bottom:1px solid #28313b}
+.asset-placeholder{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:7px;color:#9db9d5}
+.asset-placeholder span{font-size:25px}
+.asset-placeholder small{font-size:8px;letter-spacing:1.5px;color:#8794a2}
+.asset-card-body{padding:10px;display:grid;gap:5px;min-width:0}
+.asset-card-body strong{font-size:10px;font-weight:500;color:#e0e6ed;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asset-card-body>span{font-size:8px;color:#84909d;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asset-card-actions{display:flex;gap:13px;margin-top:5px;padding-top:8px;border-top:1px solid #242c35}
+.asset-card-actions a{text-decoration:none}
+.asset-empty{min-height:90px;display:flex;align-items:center;justify-content:center;gap:10px;border:1px dashed #303844;color:#8994a0;font-size:10px;text-align:center;padding:18px}
+@media(max-width:980px){.asset-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){.asset-panel{padding:14px}.asset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import type { ProjectSceneInput, ProjectStatusValue } from "@anithium/shared";
 import {
   archiveProject,
@@ -70,7 +70,7 @@ export default function ProjectDetailsPage() {
   const [project, setProject] = useState<ProjectDetails | null>(null);
   const [renderJobs, setRenderJobs] = useState<RenderJobSummary[]>([]);
   const [renderQueueError, setRenderQueueError] = useState<string | null>(null);
-  const [queueingRender, setQueueingRender] = useState(false);
+  const [queueingRender, setQueueingRender] = useState(false);\n  const [assets, setAssets] = useState<ProjectAsset[]>([]);\n  const [assetsLoading, setAssetsLoading] = useState(true);\n  const [uploadingAsset, setUploadingAsset] = useState(false);\n  const [assetError, setAssetError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +91,7 @@ export default function ProjectDetailsPage() {
   const [sceneDuration, setSceneDuration] = useState(5);
   const [sceneAccentColor, setSceneAccentColor] = useState("#9db9d5");
 
-  const hasActiveRender = renderJobs.some((job) => job.status === "QUEUED" || job.status === "RENDERING");
+  const hasActiveRender = renderJobs.some((job) => job.status === "QUEUED" || job.status === "RENDERING");\n\n  useEffect(() => {\n    let cancelled = false;\n    setAssetsLoading(true);\n\n    listProjectAssets(projectId)\n      .then((items) => {\n        if (!cancelled) {\n          setAssets(items);\n          setAssetError(null);\n        }\n      })\n      .catch((cause: unknown) => {\n        if (!cancelled) setAssetError(cause instanceof Error ? cause.message : "Unable to load media assets.");\n      })\n      .finally(() => {\n        if (!cancelled) setAssetsLoading(false);\n      });\n\n    return () => { cancelled = true; };\n  }, [projectId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -300,7 +300,7 @@ export default function ProjectDetailsPage() {
     await saveScenes(ordered.map(toSceneInput));
   }
 
-  async function handleStartRender() {
+  async function handleAssetUpload(event: ChangeEvent<HTMLInputElement>) {\n    const input = event.currentTarget;\n    const file = input.files?.[0];\n    if (!file) return;\n\n    setUploadingAsset(true);\n    setAssetError(null);\n    try {\n      const asset = await uploadProjectAsset(projectId, file);\n      setAssets((current) => [asset, ...current]);\n      input.value = "";\n    } catch (cause) {\n      setAssetError(cause instanceof Error ? cause.message : "Unable to upload this file.");\n    } finally {\n      setUploadingAsset(false);\n    }\n  }\n\n  async function handleAssetDelete(asset: ProjectAsset) {\n    if (!window.confirm(`Delete \“${asset.originalName}\” from this project?`)) return;\n    setAssetError(null);\n    try {\n      await deleteProjectAsset(asset.id);\n      setAssets((current) => current.filter((item) => item.id !== asset.id));\n    } catch (cause) {\n      setAssetError(cause instanceof Error ? cause.message : "Unable to delete this asset.");\n    }\n  }\n\n  async function handleStartRender() {
     setQueueingRender(true);
     setRenderQueueError(null);
     try {
@@ -403,6 +403,52 @@ export default function ProjectDetailsPage() {
         <div className="overview-stat"><span>PROJECT VERSION</span><strong>v{latestVersion}</strong></div>
       </section>
 
+
+
+      <section className="asset-panel">
+        <div className="section-heading-row">
+          <div><p className="overline">MEDIA LIBRARY</p><h2>Project assets <span>{assets.length.toString().padStart(2, "0")}</span></h2></div>
+          <label className={`primary-button upload-button${uploadingAsset ? " is-disabled" : ""}`}>
+            {uploadingAsset ? "Uploading…" : "+ Upload asset"}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,audio/mpeg,audio/wav,audio/x-wav,audio/aac,audio/mp4,font/woff,font/woff2,font/ttf,font/otf"
+              disabled={uploadingAsset || project.status === "ARCHIVED"}
+              onChange={(event) => void handleAssetUpload(event)}
+            />
+          </label>
+        </div>
+        <p className="asset-intro">Upload approved images, video clips, audio and fonts for this project. Files are stored locally and validated before they are added to the library.</p>
+        {assetError && <div className="inline-error">{assetError}</div>}
+        {assetsLoading ? (
+          <div className="asset-empty"><span className="loading-mark" /> Loading media library…</div>
+        ) : assets.length ? (
+          <div className="asset-grid">
+            {assets.map((asset) => (
+              <article className="asset-card" key={asset.id}>
+                {asset.type === "IMAGE" ? (
+                  <img className="asset-preview" src={getAssetContentUrl(asset.id)} alt={asset.originalName} loading="lazy" />
+                ) : (
+                  <div className="asset-preview asset-placeholder">
+                    <span>{asset.type === "VIDEO" ? "▶" : asset.type === "AUDIO" ? "♫" : "Aa"}</span>
+                    <small>{asset.type}</small>
+                  </div>
+                )}
+                <div className="asset-card-body">
+                  <strong title={asset.originalName}>{asset.originalName}</strong>
+                  <span>{formatAssetSize(asset.sizeBytes)} · {asset.mimeType}</span>
+                  <div className="asset-card-actions">
+                    <a className="text-action" href={getAssetDownloadUrl(asset.id)}>Download</a>
+                    <button className="text-action danger-text-action" type="button" onClick={() => void handleAssetDelete(asset)}>Delete</button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="asset-empty">No media uploaded yet. Add images, clips, audio or fonts to build this project’s media library.</div>
+        )}
+      </section>
 
       <section className="render-panel">
         <div className="section-heading-row">
