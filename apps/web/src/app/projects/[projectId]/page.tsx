@@ -66,7 +66,7 @@ function toSceneInput(scene: ProjectScene): ProjectSceneInput {
     visualType: scene.visualType,
     durationSeconds: scene.durationSeconds,
     assetIds: scene.assets
-      .filter((assignment) => assignment.asset.type === "IMAGE")
+      .filter((assignment) => assignment.asset.type === "IMAGE" || assignment.asset.type === "VIDEO")
       .map((assignment) => assignment.assetId),
     ...(scene.headline ? { headline: scene.headline } : {}),
     ...(scene.body ? { body: scene.body } : {}),
@@ -109,6 +109,7 @@ export default function ProjectDetailsPage() {
   const [sceneDuration, setSceneDuration] = useState(5);
   const [sceneAccentColor, setSceneAccentColor] = useState("#9db9d5");
   const [selectedImageAssetId, setSelectedImageAssetId] = useState("");
+  const [selectedVideoAssetId, setSelectedVideoAssetId] = useState("");
 
   const hasActiveRender = renderJobs.some((job) => job.status === "QUEUED" || job.status === "RENDERING");
 
@@ -201,6 +202,7 @@ export default function ProjectDetailsPage() {
     setSceneDuration(5);
     setSceneAccentColor("#9db9d5");
     setSelectedImageAssetId("");
+    setSelectedVideoAssetId("");
   }
 
   function openNewSceneForm() {
@@ -221,6 +223,9 @@ export default function ProjectDetailsPage() {
     setSceneAccentColor(scene.accentColor ?? "#9db9d5");
     setSelectedImageAssetId(
       scene.assets.find((assignment) => assignment.asset.type === "IMAGE")?.assetId ?? "",
+    );
+    setSelectedVideoAssetId(
+      scene.assets.find((assignment) => assignment.asset.type === "VIDEO")?.assetId ?? "",
     );
     setSceneFormOpen(true);
   }
@@ -295,7 +300,11 @@ export default function ProjectDetailsPage() {
       visualType: sceneVisualType,
       durationSeconds: sceneDuration,
       accentColor: sceneAccentColor,
-      assetIds: selectedImageAssetId ? [selectedImageAssetId] : [],
+      assetIds: selectedVideoAssetId
+        ? [selectedVideoAssetId]
+        : selectedImageAssetId
+          ? [selectedImageAssetId]
+          : [],
     };
 
     const currentScenes = project.scenes.map(toSceneInput);
@@ -649,7 +658,10 @@ export default function ProjectDetailsPage() {
                   Background image <span className="optional-label">OPTIONAL</span>
                   <select
                     value={selectedImageAssetId}
-                    onChange={(event) => setSelectedImageAssetId(event.target.value)}
+                    onChange={(event) => {
+                      setSelectedImageAssetId(event.target.value);
+                      if (event.target.value) setSelectedVideoAssetId("");
+                    }}
                     disabled={assetsLoading}
                   >
                     <option value="">No background image</option>
@@ -658,6 +670,23 @@ export default function ProjectDetailsPage() {
                     ))}
                   </select>
                   <span className="field-help">The selected image is placed behind the scene typography when rendering.</span>
+                </label>
+                <label className="field-label full-field">
+                  Background video <span className="optional-label">OPTIONAL</span>
+                  <select
+                    value={selectedVideoAssetId}
+                    onChange={(event) => {
+                      setSelectedVideoAssetId(event.target.value);
+                      if (event.target.value) setSelectedImageAssetId("");
+                    }}
+                    disabled={assetsLoading}
+                  >
+                    <option value="">No background video</option>
+                    {assets.filter((asset) => asset.type === "VIDEO").map((asset) => (
+                      <option value={asset.id} key={asset.id}>{asset.originalName}</option>
+                    ))}
+                  </select>
+                  <span className="field-help">The clip fills the scene duration and loops when needed. Original clip audio is not included in the render yet.</span>
                 </label>
                 <label className="field-label">
                   Duration (seconds)

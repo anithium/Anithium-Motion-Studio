@@ -26,10 +26,10 @@ export async function createProjectRenderJob(projectId: string) {
         orderBy: { position: "asc" },
         include: {
           assets: {
-            where: { asset: { deletedAt: null, type: "IMAGE" } },
+            where: { asset: { deletedAt: null, type: { in: ["IMAGE", "VIDEO"] } } },
             orderBy: { position: "asc" },
             include: {
-              asset: { select: { storageKey: true, mimeType: true } },
+              asset: { select: { storageKey: true, mimeType: true, type: true } },
             },
           },
         },
@@ -55,10 +55,16 @@ export async function createProjectRenderJob(projectId: string) {
       : {}),
     durationFrames: Math.max(1, Math.round(scene.durationSeconds * project.fps)),
     ...(scene.accentColor ? { accentColor: scene.accentColor } : {}),
-    ...(scene.assets[0] ? {
+    ...(scene.assets[0]?.asset.type === "IMAGE" ? {
       imageAsset: {
         storageKey: scene.assets[0].asset.storageKey,
         mimeType: scene.assets[0].asset.mimeType as "image/jpeg" | "image/png" | "image/webp" | "image/gif",
+      },
+    } : {}),
+    ...(scene.assets[0]?.asset.type === "VIDEO" ? {
+      videoAsset: {
+        storageKey: scene.assets[0].asset.storageKey,
+        mimeType: scene.assets[0].asset.mimeType as "video/mp4" | "video/webm",
       },
     } : {}),
   }));

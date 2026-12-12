@@ -193,6 +193,14 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
     }
 
     if (input.scenes !== undefined) {
+      if (input.scenes.some((scene) => scene.assetIds.length > 1)) {
+        throw new AppError(
+          400,
+          "SCENE_ASSET_LIMIT",
+          "Each scene can have one background image or one background video.",
+        );
+      }
+
       const requestedAssetIds = [...new Set(input.scenes.flatMap((scene) => scene.assetIds))];
 
       if (requestedAssetIds.length > 0) {
@@ -201,7 +209,7 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
             id: { in: requestedAssetIds },
             projectId,
             deletedAt: null,
-            type: "IMAGE",
+            type: { in: ["IMAGE", "VIDEO"] },
           },
           select: { id: true },
         });
@@ -210,7 +218,7 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
           throw new AppError(
             400,
             "SCENE_ASSET_INVALID",
-            "Every scene image must be an active image asset belonging to this project.",
+            "Every scene background must be an active image or video asset belonging to this project.",
           );
         }
       }

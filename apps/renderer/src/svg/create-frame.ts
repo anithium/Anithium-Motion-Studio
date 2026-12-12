@@ -166,6 +166,18 @@ function createImageVisual(scene: RenderScene, width: number, height: number): s
     '<path d="M80 ' + Math.round(height * 0.85) + " H" + (width - 80) + '" stroke="' + accent + '" stroke-opacity=".7" stroke-width="3"/></g>';
 }
 
+function createVideoVisual(scene: RenderScene, width: number, height: number): string {
+  const accent = scene.accentColor ?? "#9db9d5";
+  const titleY = Math.round(height * 0.76);
+  return '<g id="visual-video-overlay">' +
+    '<rect x="56" y="' + Math.round(height * 0.64) + '" width="' + (width - 112) +
+    '" height="' + Math.round(height * 0.22) + '" rx="20" fill="#070a0e" fill-opacity=".62"/>' +
+    text(88, Math.round(height * 0.70), "ANITHIUM / VIDEO FOOTAGE", { fill: accent, size: 17, spacing: 4 }) +
+    text(88, titleY, escapeXml(scene.headline), { size: 48, weight: 700 }) +
+    (scene.body ? text(88, Math.round(height * 0.81), escapeXml(scene.body), { fill: "#d0d6dd", size: 20 }) : "") +
+    "</g>";
+}
+
 export function getActiveScene(manifest: RenderManifest, frame: number) {
   let cursor = 0;
 
@@ -220,11 +232,13 @@ export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackg
       visual = createImageVisual(scene, width, height);
       break;
     case "VIDEO":
-      visual = '<g id="visual-video-placeholder">' +
-        text(80, Math.round(height * 0.43), "VIDEO SOURCE REQUIRED", { fill: accent, size: 20, spacing: 5 }) +
-        text(80, Math.round(height * 0.53), escapeXml(scene.headline), { size: 58, weight: 700 }) +
-        text(80, Math.round(height * 0.60), "Video footage is stored but not composited yet.", { fill: "#aeb6c1", size: 22 }) +
-        "</g>";
+      visual = hasBackgroundImage
+        ? createVideoVisual(scene, width, height)
+        : '<g id="visual-video-placeholder">' +
+          text(80, Math.round(height * 0.43), "VIDEO SOURCE REQUIRED", { fill: accent, size: 20, spacing: 5 }) +
+          text(80, Math.round(height * 0.53), escapeXml(scene.headline), { size: 58, weight: 700 }) +
+          text(80, Math.round(height * 0.60), "Select a video clip from the project media library.", { fill: "#aeb6c1", size: 22 }) +
+          "</g>";
       break;
     default:
       visual = createKineticVisual(scene, width, height, reveal, translateY);

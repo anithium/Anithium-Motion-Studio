@@ -15,6 +15,12 @@ export const renderSceneSchema = z.object({
     }),
     mimeType: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif"]),
   }).optional(),
+  videoAsset: z.object({
+    storageKey: z.string().min(1).max(500).refine((key) => !key.startsWith("/") && !key.includes("..") && !key.includes("\\"), {
+      message: "Video storage keys must be relative and may not contain traversal segments.",
+    }),
+    mimeType: z.enum(["video/mp4", "video/webm"]),
+  }).optional(),
 });
 
 export const renderManifestSchema = z.object({
@@ -37,6 +43,26 @@ export const renderManifestSchema = z.object({
       code: z.ZodIssueCode.custom,
       message: "A render manifest cannot exceed three minutes.",
     });
+  }
+
+  const videoAssetKeys = new Set(
+    manifest.scenes.flatMap((scene) => scene.videoAsset ? [scene.videoAsset.storageKey] : []),
+  );
+  if (videoAssetKeys.size > 5) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "A render can use no more than five distinct video clips.",
+    });
+  }
+
+  for (const [index, scene] of manifest.scenes.entries()) {
+    if (scene.imageAsset && scene.videoAsset) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["scenes", index, "videoAsset"],
+        message: "A scene can use one background image or one background video, not both.",
+      });
+    }
   }
 });
 

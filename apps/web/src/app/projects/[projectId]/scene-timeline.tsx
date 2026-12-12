@@ -87,7 +87,9 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
   const previewScene = sequenceMode ? sequencePosition?.scene ?? selectedScene : selectedScene;
   const previewSceneIndex = sequenceMode ? sequencePosition?.sceneIndex ?? selectedIndex : selectedIndex;
   const backgroundAssignment = previewScene?.assets.find((assignment) => assignment.asset.type === "IMAGE");
+  const backgroundVideoAssignment = previewScene?.assets.find((assignment) => assignment.asset.type === "VIDEO");
   const backgroundImageUrl = backgroundAssignment ? getAssetContentUrl(backgroundAssignment.assetId) : null;
+  const backgroundVideoUrl = backgroundVideoAssignment ? getAssetContentUrl(backgroundVideoAssignment.assetId) : null;
 
   function clearDragState() {
     setDraggedSceneId(null);
@@ -197,9 +199,9 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
       scenes: sequenceMode ? scenes.map(toRenderScene) : [toRenderScene(selectedScene)],
     };
 
-    const svg = createFrameSvg(manifest, sequenceMode ? safeSequenceFrame : frame, Boolean(backgroundImageUrl));
+    const svg = createFrameSvg(manifest, sequenceMode ? safeSequenceFrame : frame, Boolean(backgroundImageUrl || backgroundVideoUrl));
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  }, [scenes, selectedScene, previewScene, width, height, fps, sequenceMode, safeSequenceFrame, frame, backgroundImageUrl]);
+  }, [scenes, selectedScene, previewScene, width, height, fps, sequenceMode, safeSequenceFrame, frame, backgroundImageUrl, backgroundVideoUrl]);
 
   if (scenes.length === 0 || !selectedScene) {
     return (
@@ -230,9 +232,20 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
         <div className="scene-preview-column">
           <div className="scene-preview-stage">
             <div className="scene-preview-canvas" style={{ aspectRatio: `${width} / ${height}` }}>
-              {backgroundImageUrl && (
+              {backgroundVideoUrl ? (
+                <video
+                  key={backgroundVideoUrl}
+                  className="scene-preview-background"
+                  src={backgroundVideoUrl}
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  aria-hidden="true"
+                />
+              ) : backgroundImageUrl ? (
                 <img className="scene-preview-background" src={backgroundImageUrl} alt="" />
-              )}
+              ) : null}
               {previewSource && (
                 <img
                   className="scene-preview-render"

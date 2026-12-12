@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -48,6 +49,66 @@ test("renders a scene with an in-memory image asset into an MP4", async () => {
 
     const outputStats = await stat(result.outputPath);
     assert.equal(result.totalFrames, 1);
+    assert.ok(outputStats.size > 0);
+  } finally {
+    await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
+test("composites a video background into scene frames before MP4 export", async () => {
+  const temporaryDirectory = await mkdtemp(join(tmpdir(), "anithium-render-video-test-"));
+  const sourcePath = join(temporaryDirectory, "source.mp4");
+  const outputPath = join(temporaryDirectory, "video-scene.mp4");
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn("ffmpeg", [
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi",
+        "-i", "color=c=blue:s=64x64:r=12:d=1",
+        "-an",
+        "-c:v", "libx264",
+        "-pix_fmt", "yuv420p",
+        sourcePath,
+      ], { stdio: ["ignore", "ignore", "pipe"] });
+      let errorOutput = "";
+      child.stderr?.setEncoding("utf8");
+      child.stderr?.on("data", (chunk: string) => { errorOutput = (errorOutput + chunk).slice(-4000); });
+      child.on("error", reject);
+      child.on("close", (code) => {
+        if (code === 0) resolve();
+        else reject(new Error(`Unable to create test video. FFmpeg exited with code ${code}: ${errorOutput}`));
+      });
+    });
+
+    const videoBuffer = await readFile(sourcePath);
+    const manifest = renderManifestSchema.parse({
+      version: 1,
+      width: 360,
+      height: 640,
+      fps: 12,
+      scenes: [{
+        id: "video-scene",
+        visualType: "VIDEO",
+        headline: "VIDEO BACKGROUND",
+        durationFrames: 3,
+        videoAsset: {
+          storageKey: "videos/test-background.mp4",
+          mimeType: "video/mp4",
+        },
+      }],
+    });
+
+    const result = await renderVideo(manifest, {
+      outputPath,
+      concurrency: 1,
+      videoAssetBuffers: {
+        "videos/test-background.mp4": videoBuffer,
+      },
+    });
+
+    const outputStats = await stat(result.outputPath);
+    assert.equal(result.totalFrames, 3);
     assert.ok(outputStats.size > 0);
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });

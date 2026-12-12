@@ -57,6 +57,51 @@ async function loadImageAssets(manifest: RenderManifest): Promise<Record<string,
 
   return buffers;
 }
+
+async function loadVideoAssets(manifest: RenderManifest): Promise<Record<string, Buffer>> {
+  const videoAssets = new Map<string, "video/mp4" | "video/webm">();
+
+  for (const scene of manifest.scenes) {
+    if (scene.videoAsset) {
+      videoAssets.set(scene.videoAsset.storageKey, scene.videoAsset.mimeType);
+    }
+  }
+
+  if (videoAssets.size > 5) {
+    throw new Error("A render may use no more than five distinct background video clips.");
+  }
+
+  const buffers: Record<string, Buffer> = Object.create(null) as Record<string, Buffer>;
+  let totalBytes = 0;
+
+  for (const [storageKey, mimeType] of videoAssets) {
+    const filePath = resolve(mediaDirectory, storageKey);
+    const pathFromRoot = relative(mediaDirectory, filePath);
+
+    if (pathFromRoot.startsWith("..") || isAbsolute(pathFromRoot)) {
+      throw new Error("A render video asset resolved outside the media storage directory.");
+    }
+
+    const buffer = await readFile(filePath);
+    if (buffer.byteLength === 0 || buffer.byteLength > 100 * 1024 * 1024) {
+      throw new Error("A render video asset is empty or exceeds the 100 MB video limit.");
+    }
+
+    totalBytes += buffer.byteLength;
+    if (totalBytes > 250 * 1024 * 1024) {
+      throw new Error("The selected scene videos exceed the 250 MB total render asset limit.");
+    }
+
+    if (!matchesFileSignature(mimeType, buffer.subarray(0, 16))) {
+      throw new Error("A render video asset no longer matches its stored media type.");
+    }
+
+    buffers[storageKey] = buffer;
+  }
+
+  return buffers;
+}
+
 const sleep = (milliseconds: number) =>
   new Promise<void>((resolvePromise) => setTimeout(resolvePromise, milliseconds));
 
@@ -98,12 +143,14 @@ async function processJob(job: ClaimedRenderJob): Promise<void> {
   try {
     const manifest = renderManifestSchema.parse(job.manifest);
     const assetBuffers = await loadImageAssets(manifest);
+    const videoAssetBuffers = await loadVideoAssets(manifest);
     await mkdir(dirname(outputPath), { recursive: true });
 
     await renderVideo(manifest, {
       outputPath,
       concurrency: env.RENDER_CONCURRENCY,
       assetBuffers,
+      videoAssetBuffers,
       onProgress: async (completed, total) => {
         const progress = Math.min(99, Math.floor((completed / total) * 100));
         if (progress >= lastReportedProgress + 2) {
