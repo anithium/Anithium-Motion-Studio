@@ -8,6 +8,12 @@ import { AppError } from "../../errors/app-error.js";
 import { prisma } from "../../infrastructure/database/prisma.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 
+const projectListInclude = {
+  _count: {
+    select: { scenes: true, assets: true, renderJobs: true },
+  },
+};
+
 const projectInclude = {
   scenes: {
     orderBy: { position: "asc" as const },
@@ -50,7 +56,7 @@ export async function listProjects(query: ListProjectsQuery) {
   const [items, total] = await prisma.$transaction([
     prisma.project.findMany({
       where,
-      include: projectInclude,
+      include: projectListInclude,
       orderBy: { updatedAt: "desc" },
       skip,
       take: query.pageSize,
