@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { createFrameSvg } from "@anithium/renderer/svg";
 import type { RenderManifest } from "@anithium/shared";
 import { getAssetContentUrl } from "../../../lib/api/assets";
@@ -13,6 +13,8 @@ type SceneTimelineProps = {
   fps: number;
   onEditScene: (scene: ProjectScene) => void;
   onReorderScenes: (sceneIds: string[]) => Promise<boolean>;
+  masterVoiceoverUrl?: string | null;
+  masterVoiceoverDurationSeconds?: number | null;
   disabled?: boolean;
 };
 
@@ -27,7 +29,79 @@ function getSceneDurationFrames(scene: ProjectScene, fps: number): number {
   return Math.max(1, Math.round(scene.durationSeconds * fps));
 }
 
-export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReorderScenes, disabled = false }: SceneTimelineProps) {
+function fitSceneFramesToVoiceover(scenes: ProjectScene[], fps: number, durationSeconds?: number | null): number[] {
+  const sourceFrames = scenes.map((scene) => getSceneDurationFrames(scene, fps));
+  if (!durationSeconds || durationSeconds <= 0 || scenes.length === 0) return sourceFrames;
+  const targetFrames = Math.max(scenes.length, Math.round(durationSeconds * fps));
+  const weights = scenes.map((scene, index) => {
+    const words = scene.narration.trim().split(/\s+/).filter(Boolean).length;
+    return words > 0 ? words : sourceFrames[index] ?? 1;
+  });
+  const totalWeight = weights.reduce((sum, value) => sum + value, 0);
+  const exact = weights.map((weight) => (weight / totalWeight) * targetFrames);
+  const fitted = exact.map((value) => Math.max(1, Math.floor(value)));
+  let difference = targetFrames - fitted.reduce((sum, value) => sum + value, 0);
+  const remainders = exact.map((value, index) => ({ index, remainder: value - Math.floor(value) }))
+    .sort((left, right) => right.remainder - left.remainder);
+  let cursor = 0;
+  while (difference > 0) {
+    const target = remainders[cursor % remainders.length];
+    if (target) fitted[target.index] = (fitted[target.index] ?? 1) + 1;
+    cursor += 1;
+    difference -= 1;
+  }
+  while (difference < 0) {
+    const index = fitted.map((value, itemIndex) => ({ value, index: itemIndex }))
+      .filter((item) => item.value > 1)
+      .sort((left, right) => right.value - left.value)[0]?.index;
+    if (index === undefined) break;
+    fitted[index] = (fitted[index] ?? 1) - 1;
+    difference += 1;
+  }
+  return fitted;
+}
+
+function buildPreviewCaptionSegments(narration: string, durationSeconds: number) {
+  const words = narration.trim().replace(/\s+/g, " ").split(" ").filter(Boolean);
+  if (words.length === 0 || durationSeconds <= 0) return [];
+  const chunks: string[][] = [];
+  let current: string[] = [];
+  for (const word of words) {
+    current.push(word);
+    if (current.length >= 5 || /[.!?]$/.test(word)) {
+      chunks.push(current);
+      current = [];
+    }
+  }
+  if (current.length) chunks.push(current);
+  const weights = chunks.map((chunk) => chunk.reduce((sum, word) => sum + Math.max(1, word.length), 0));
+  const totalWeight = weights.reduce((sum, value) => sum + value, 0);
+  let cursor = 0;
+  return chunks.map((chunk, index) => {
+    const startSeconds = cursor;
+    const endSeconds = index === chunks.length - 1
+      ? durationSeconds
+      : Math.min(durationSeconds, startSeconds + durationSeconds * (weights[index] ?? 1) / totalWeight);
+    cursor = endSeconds;
+    return {
+      text: chunk.join(" "),
+      startSeconds,
+      endSeconds: Math.max(startSeconds + .04, endSeconds),
+    };
+  });
+}
+
+export function SceneTimeline({
+  scenes,
+  width,
+  height,
+  fps,
+  onEditScene,
+  onReorderScenes,
+  masterVoiceoverUrl = null,
+  masterVoiceoverDurationSeconds = null,
+  disabled = false,
+}: SceneTimelineProps) {
   const [selectedSceneId, setSelectedSceneId] = useState(scenes[0]?.id ?? "");
   const [frameIndex, setFrameIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -37,6 +111,10 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
   const [draggedSceneId, setDraggedSceneId] = useState<string | null>(null);
   const [dropTargetSceneId, setDropTargetSceneId] = useState<string | null>(null);
   const [reordering, setReordering] = useState(false);
+  const masterAudioRef = useRef<HTMLAudioElement>(null);
+  const sceneAudioRef = useRef<HTMLAudioElement>(null);
+  const backgroundVideoRef = useRef<HTMLVideoElement>(null);
+  const [previewAudioError, setPreviewAudioError] = useState<string | null>(null);
 
   useEffect(() => {
     if (scenes.length === 0) {
@@ -59,12 +137,17 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
   }, [scenes, selectedSceneId]);
 
   const selectedScene = scenes.find((scene) => scene.id === selectedSceneId) ?? scenes[0];
-  const frameCount = selectedScene ? getSceneDurationFrames(selectedScene, fps) : 1;
+  const selectedIndex = selectedScene ? scenes.findIndex((scene) => scene.id === selectedScene.id) : -1;
+  const sceneFrameDurations = useMemo(
+    () => fitSceneFramesToVoiceover(scenes, fps, masterVoiceoverDurationSeconds),
+    [scenes, fps, masterVoiceoverDurationSeconds],
+  );
+  const frameCount = selectedScene ? sceneFrameDurations[selectedIndex] ?? getSceneDurationFrames(selectedScene, fps) : 1;
   const maxFrame = frameCount - 1;
   const frame = Math.min(frameIndex, maxFrame);
-  const selectedIndex = selectedScene ? scenes.findIndex((scene) => scene.id === selectedScene.id) : -1;
-  const totalDuration = scenes.reduce((sum, scene) => sum + scene.durationSeconds, 0);
-  const sequenceFrameCount = scenes.reduce((sum, scene) => sum + getSceneDurationFrames(scene, fps), 0);
+  const sequenceFrameCount = sceneFrameDurations.reduce((sum, value) => sum + value, 0);
+  const totalDuration = sequenceFrameCount / fps;
+  const selectedStartFrame = sceneFrameDurations.slice(0, Math.max(0, selectedIndex)).reduce((sum, value) => sum + value, 0);
   const safeSequenceFrame = Math.min(sequenceFrame, Math.max(0, sequenceFrameCount - 1));
 
   const sequencePosition = useMemo(() => {
@@ -72,7 +155,7 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
     for (let index = 0; index < scenes.length; index += 1) {
       const scene = scenes[index];
       if (!scene) continue;
-      const durationFrames = getSceneDurationFrames(scene, fps);
+      const durationFrames = sceneFrameDurations[index] ?? getSceneDurationFrames(scene, fps);
       if (safeSequenceFrame < cursor + durationFrames) {
         return { scene, sceneIndex: index, localFrame: safeSequenceFrame - cursor };
       }
@@ -82,7 +165,7 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
     return lastScene
       ? { scene: lastScene, sceneIndex: scenes.length - 1, localFrame: getSceneDurationFrames(lastScene, fps) - 1 }
       : null;
-  }, [scenes, fps, safeSequenceFrame]);
+  }, [scenes, fps, safeSequenceFrame, sceneFrameDurations]);
 
   const previewScene = sequenceMode ? sequencePosition?.scene ?? selectedScene : selectedScene;
   const previewSceneIndex = sequenceMode ? sequencePosition?.sceneIndex ?? selectedIndex : selectedIndex;
@@ -90,6 +173,12 @@ export function SceneTimeline({ scenes, width, height, fps, onEditScene, onReord
   const backgroundVideoAssignment = previewScene?.assets.find((assignment) => assignment.asset.type === "VIDEO");
   const backgroundImageUrl = backgroundAssignment ? getAssetContentUrl(backgroundAssignment.assetId) : null;
   const backgroundVideoUrl = backgroundVideoAssignment ? getAssetContentUrl(backgroundVideoAssignment.assetId) : null;
+  const sceneAudioAssignment = previewScene?.assets.find((assignment) => assignment.asset.type === "AUDIO");
+  const sceneAudioUrl = !masterVoiceoverUrl && sceneAudioAssignment
+    ? getAssetContentUrl(sceneAudioAssignment.assetId)
+    : null;
+  const previewLocalFrame = sequenceMode ? sequencePosition?.localFrame ?? 0 : frame;
+  const previewShouldPlay = sequenceMode ? sequencePlaying : playing;
 
   function clearDragState() {
     setDraggedSceneId(null);
