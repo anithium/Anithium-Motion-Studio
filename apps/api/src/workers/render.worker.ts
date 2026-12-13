@@ -370,25 +370,55 @@ async function processJob(job: ClaimedRenderJob): Promise<void> {
 
 async function runWorker() {
   await prisma.$connect();
-  await mkdir(outputDirectory, { recursive: true });
 
-  console.info("Anithium render worker started.");
-  console.info("Output directory: " + outputDirectory);
+  const updateServiceHeartbeat = async (isRunning: boolean) => {
+    await prisma.serviceHeartbeat.upsert({
+      where: { service: "render-worker" },
+      create: {
+        service: "render-worker",
+        isRunning,
+        lastHeartbeatAt: new Date(),
+      },
+      update: {
+        isRunning,
+        lastHeartbeatAt: new Date(),
+      },
+    });
+  };
 
-  while (!stopping) {
-    const job = await claimNextJob();
+  await updateServiceHeartbeat(true);
+  const heartbeatTimer = setInterval(() => {
+    void updateServiceHeartbeat(true).catch((error: unknown) => {
+      console.error("Render worker service heartbeat failed:", error);
+    });
+  }, RENDER_WORKER_HEARTBEAT_INTERVAL_MS);
+  heartbeatTimer.unref();
 
-    if (!job) {
-      await sleep(env.RENDER_POLL_INTERVAL_MS);
-      continue;
+  try {
+    await mkdir(outputDirectory, { recursive: true });
+
+    console.info("Anithium render worker started.");
+    console.info("Output directory: " + outputDirectory);
+
+    while (!stopping) {
+      const job = await claimNextJob();
+
+      if (!job) {
+        await sleep(env.RENDER_POLL_INTERVAL_MS);
+        continue;
+      }
+
+      console.info("Claimed render job " + job.id + ".");
+      await processJob(job);
     }
-
-    console.info("Claimed render job " + job.id + ".");
-    await processJob(job);
+  } finally {
+    clearInterval(heartbeatTimer);
+    await updateServiceHeartbeat(false).catch((error: unknown) => {
+      console.error("Unable to mark render worker stopped:", error);
+    });
+    await prisma.$disconnect();
+    console.info("Anithium render worker stopped.");
   }
-
-  await prisma.$disconnect();
-  console.info("Anithium render worker stopped.");
 }
 
 process.on("SIGINT", () => { stopping = true; });
