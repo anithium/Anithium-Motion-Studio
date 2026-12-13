@@ -163,9 +163,15 @@ export default function ProjectDetailsPage() {
   const projectVoiceoverAsset = assets.find((asset) =>
     asset.type === "AUDIO" && asset.originalName.startsWith("project-voiceover-"),
   ) ?? null;
-  const backgroundMusicAsset = assets.find((asset) =>
-    asset.id === backgroundMusicAssetId && asset.type === "AUDIO",
-  ) ?? null;
+  const sceneAudioAssetIds = new Set(project.scenes.flatMap((scene) =>
+    scene.assets.filter((assignment) => assignment.asset.type === "AUDIO").map((assignment) => assignment.assetId),
+  ));
+  const backgroundMusicAssets = assets.filter((asset) =>
+    asset.type === "AUDIO" &&
+    !asset.originalName.startsWith("project-voiceover-") &&
+    !sceneAudioAssetIds.has(asset.id),
+  );
+  const backgroundMusicAsset = backgroundMusicAssets.find((asset) => asset.id === backgroundMusicAssetId) ?? null;
   const filteredAssets = useMemo(() => {
     const query = assetSearch.trim().toLowerCase();
     return assets.filter((asset) => {
@@ -811,7 +817,7 @@ export default function ProjectDetailsPage() {
               Music track
               <select value={backgroundMusicAssetId} onChange={(event) => setBackgroundMusicAssetId(event.target.value)} disabled={assetsLoading || savingAudioSettings}>
                 <option value="">No background music</option>
-                {assets.filter((asset) => asset.type === "AUDIO" && !asset.originalName.startsWith("project-voiceover-")).map((asset) => (
+                {backgroundMusicAssets.map((asset) => (
                   <option value={asset.id} key={asset.id}>{asset.originalName}</option>
                 ))}
               </select>
