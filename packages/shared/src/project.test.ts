@@ -60,3 +60,51 @@ test("validates project background music volume and fade settings", () => {
     backgroundMusicFadeOutSeconds: -1,
   }).success, false);
 });
+
+
+test("validates up to twelve independent sound-effect and ambience layers", () => {
+  const layers = [
+    {
+      id: "impact-intro",
+      assetId: "audio-impact",
+      kind: "SFX" as const,
+      startSeconds: 1.2,
+      durationSeconds: 1.5,
+      volume: 0.72,
+      fadeInSeconds: 0.05,
+      fadeOutSeconds: 0.25,
+    },
+    {
+      id: "room-tone",
+      assetId: "audio-ambience",
+      kind: "AMBIENCE" as const,
+      startSeconds: 0,
+      durationSeconds: 24,
+      volume: 0.18,
+      fadeInSeconds: 2,
+      fadeOutSeconds: 2,
+    },
+  ];
+  const parsed = updateProjectInputSchema.parse({
+    expectedVersion: 1,
+    audioLayers: layers,
+  });
+  assert.deepEqual(parsed.audioLayers, layers);
+
+  assert.equal(updateProjectInputSchema.safeParse({
+    expectedVersion: 1,
+    audioLayers: [{ ...layers[0], fadeInSeconds: 1, fadeOutSeconds: 1 }],
+  }).success, false);
+  assert.equal(updateProjectInputSchema.safeParse({
+    expectedVersion: 1,
+    audioLayers: [{ ...layers[0], startSeconds: 179, durationSeconds: 2 }],
+  }).success, false);
+  assert.equal(updateProjectInputSchema.safeParse({
+    expectedVersion: 1,
+    audioLayers: [{ ...layers[0], id: "duplicate" }, { ...layers[1], id: "duplicate" }],
+  }).success, false);
+  assert.equal(updateProjectInputSchema.safeParse({
+    expectedVersion: 1,
+    audioLayers: Array.from({ length: 13 }, (_, index) => ({ ...layers[0], id: "layer-" + index })),
+  }).success, false);
+});
