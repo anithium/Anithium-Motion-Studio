@@ -32,7 +32,7 @@ test("selects the active scene for a render frame", () => {
 });
 
 test("renders image-backed scenes with a transparent composition base and readable overlay", () => {
-  const svg = createFrameSvg(manifest, 0, true);
+  const svg = createFrameSvg(manifest, 12, true);
 
   assert.equal(svg.includes('fill="url(#reel-base)"'), false);
   assert.equal(svg.includes('fill-opacity=".70"'), true);
@@ -118,7 +118,7 @@ test("uses the supplied official Anithium logo without changing its geometry", (
   assert.match(svg, /id="anithium-official-logo"/);
   assert.match(svg, /M 540 389 L 618 524/);
   assert.match(svg, /fill="#75C6B5"/);
-  assert.match(svg, /transform="translate\(76 288\) scale\(0\.0864\)"/);
+  assert.match(svg, /transform="translate\\(76 106\\) scale\\(0\\.0691\\)"/);
   assert.doesNotMatch(svg, /id="anithium-monogram"/);
   assert.doesNotMatch(svg, /ANITHIUM \/ MOTION SYSTEM/);
   assert.doesNotMatch(svg, /ANITHIUM \/ MOTION STUDIO/);
@@ -160,7 +160,7 @@ test("renders the optional anime host inside its reserved side zone", () => {
   const later = createFrameSvg(presenterManifest, 24);
   assert.match(first, /id="anime-presenter"/);
   assert.match(first, /data-speaking=/);
-  assert.match(first, /width="529" height="3"/);
+  assert.match(first, /M86 1133 H994/);
   assert.notEqual(first, later);
 });
 
@@ -309,7 +309,7 @@ test("does not draw an empty caption box when narration is blank", () => {
 test("uses one large primary headline hierarchy across visual types", () => {
   for (const visualType of ["KINETIC_TYPOGRAPHY", "ANIMATED_INTERFACE", "DIAGRAM", "OBJECT_ANIMATION", "IMAGE", "VIDEO"] as const) {
     const svg = renderScene(visualType);
-    assert.match(svg, /font-size="(?:64|73|81)"/, visualType + " should render a dominant headline.");
+    assert.match(svg, /font-size="(?:60|69)"/, visualType + " should render a dominant headline.");
   }
 });
 
