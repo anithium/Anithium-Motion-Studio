@@ -4,6 +4,8 @@ export const storyboardPlatformSchema = z.enum(["INSTAGRAM_REELS", "YOUTUBE_SHOR
 export const storyboardToneSchema = z.enum(["PROFESSIONAL", "EDUCATIONAL", "BOLD", "STORYTELLING", "PLAYFUL"]);
 export const storyboardLanguageSchema = z.enum(["ENGLISH", "HINDI", "HINGLISH"]);
 export const storyboardSourceTypeSchema = z.enum(["TOPIC", "SCRIPT"]);
+export const storyboardMotionStyleSchema = z.enum(["KINETIC_EDITORIAL", "TECH_EXPLAINER", "DATA_STORY", "ABSTRACT_TECH"]);
+export const storyboardMotionIntensitySchema = z.enum(["CALM", "DYNAMIC", "HIGH_ENERGY"]);
 
 export const generateStoryboardInputSchema = z.object({
   sourceType: storyboardSourceTypeSchema.default("TOPIC"),
@@ -15,6 +17,8 @@ export const generateStoryboardInputSchema = z.object({
   targetDurationSeconds: z.number().int().min(15).max(90).default(30),
   language: storyboardLanguageSchema.default("ENGLISH"),
   tone: storyboardToneSchema.default("PROFESSIONAL"),
+  motionStyle: storyboardMotionStyleSchema.default("KINETIC_EDITORIAL"),
+  motionIntensity: storyboardMotionIntensitySchema.default("DYNAMIC"),
   callToAction: z.string().trim().max(180).optional().default("Follow ANITHIUM for practical technology insights."),
 }).superRefine((input, context) => {
   if (input.sourceType === "TOPIC" && input.topic.length < 8) {
@@ -48,6 +52,8 @@ export type StoryboardPlatformValue = z.infer<typeof storyboardPlatformSchema>;
 export type StoryboardToneValue = z.infer<typeof storyboardToneSchema>;
 export type StoryboardLanguageValue = z.infer<typeof storyboardLanguageSchema>;
 export type StoryboardSourceTypeValue = z.infer<typeof storyboardSourceTypeSchema>;
+export type StoryboardMotionStyleValue = z.infer<typeof storyboardMotionStyleSchema>;
+export type StoryboardMotionIntensityValue = z.infer<typeof storyboardMotionIntensitySchema>;
 export type GenerateStoryboardInput = z.infer<typeof generateStoryboardInputSchema>;
 export type GeneratedStoryboardScene = z.infer<typeof generatedStoryboardSceneSchema>;
 export type GeneratedStoryboard = z.infer<typeof generatedStoryboardSchema>;
