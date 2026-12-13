@@ -92,6 +92,7 @@ model Scene {
   visualBrief     String?         @db.Text
   durationSeconds Float           @default(5)
   accentColor     String?         @db.VarChar(7)
+  visualLayers    Json            @default("[]") @db.JsonB
   createdAt       DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
 
