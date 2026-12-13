@@ -849,7 +849,7 @@ export function createParticleField(
   localFrame: number,
   fps: number,
 ): string {
-  const mode = /PARTICLE_MODE:\\s*(DUST|DIGITAL|SPARKS)/i.exec(scene.visualDirection ?? "")?.[1]?.toUpperCase() ?? "NONE";
+  const mode = /PARTICLE_MODE:\s*(DUST|DIGITAL|SPARKS)/i.exec(scene.visualDirection ?? "")?.[1]?.toUpperCase() ?? "NONE";
   if (mode === "NONE") return "";
 
   const seed = hashSceneSeed(scene.id + "|particles|" + mode);
