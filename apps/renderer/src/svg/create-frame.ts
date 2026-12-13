@@ -251,7 +251,7 @@ function applySceneMaskReveal(
   localFrame: number,
   fps: number,
 ): string {
-  const mode = /MASK_REVEAL:\\s*(CIRCLE|DIAGONAL|SPLIT|STRIPES)/i.exec(scene.visualDirection ?? "")?.[1]?.toUpperCase() ?? "NONE";
+  const mode = /MASK_REVEAL:\s*(CIRCLE|DIAGONAL|SPLIT|STRIPES)/i.exec(scene.visualDirection ?? "")?.[1]?.toUpperCase() ?? "NONE";
   if (mode === "NONE") return visualMarkup;
 
   const durationFrames = Math.max(1, Math.round(fps * .62));
