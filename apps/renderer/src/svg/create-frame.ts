@@ -26,31 +26,46 @@ function primaryHeadline(
   canvasWidth: number,
   anchor: "start" | "middle" | "end" = "start",
 ): string {
-  // Every composition uses one deterministic headline hierarchy.
-  const size = clamp(Math.round(canvasWidth * 0.059), 42, 66);
-  const maxChars = Math.max(12, Math.floor((canvasWidth * 0.78) / (size * 0.58)));
-  const words = value.trim().split(/\\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let current = "";
-
-  for (const word of words) {
-    const next = current ? current + " " + word : word;
-    if (current && next.length > maxChars && lines.length < 1) {
-      lines.push(current);
-      current = word;
-    } else {
-      current = next;
+  const maxWidth = Math.round(canvasWidth * .78);
+  let size = clamp(Math.round(canvasWidth * .056), 36, 64);
+  const words = value.trim().replace(/\s+/g, " ").split(" ").filter(Boolean);
+  const measure = (line: string) => Array.from(line).reduce((sum, character) => {
+    const widths: Record<string, number> = {
+      A:.667,B:.667,C:.722,D:.722,E:.611,F:.556,G:.778,H:.722,I:.278,J:.5,K:.667,L:.556,M:.833,
+      N:.722,O:.778,P:.611,Q:.778,R:.667,S:.611,T:.611,U:.722,V:.667,W:.944,X:.667,Y:.667,Z:.611,
+      a:.556,b:.611,c:.5,d:.611,e:.556,f:.333,g:.611,h:.611,i:.278,j:.278,k:.556,l:.278,m:.889,
+      n:.611,o:.611,p:.611,q:.611,r:.389,s:.5,t:.333,u:.611,v:.556,w:.778,x:.556,y:.556,z:.5,
+    };
+    return sum + (widths[character] ?? .58) * size;
+  }, 0);
+  const buildLines = () => {
+    const lines: string[] = [];
+    let current = "";
+    for (const word of words) {
+      const candidate = current ? current + " " + word : word;
+      if (current && measure(candidate) > maxWidth) {
+        lines.push(current);
+        current = word;
+      } else current = candidate;
     }
+    if (current) lines.push(current);
+    return lines;
+  };
+  let lines = buildLines();
+  while (lines.length > 2 && size > 24) {
+    size -= 2;
+    lines = buildLines();
   }
-  if (current) lines.push(current);
 
+  const lineHeight = Math.round(size * 1.12);
   const tspans = lines.slice(0, 2).map((line, index) =>
-    '<tspan x="' + x + '" dy="' + (index === 0 ? 0 : Math.round(size * 1.1)) + '">' +
-      escapeXml(line) + "</tspan>",
+    '<tspan x="' + x + '" dy="' + (index === 0 ? 0 : lineHeight) + '" textLength="' +
+    Math.min(maxWidth, Math.max(1, measure(line))).toFixed(1) + '" lengthAdjust="spacingAndGlyphs">' +
+    escapeXml(line) + "</tspan>",
   ).join("");
 
-  return '<text x="' + x + '" y="' + y + '" fill="#f1f3f5" font-family="Arial,sans-serif" ' +
-    'font-size="' + size + '" font-weight="750" text-anchor="' + anchor + '" letter-spacing="-1.5">' +
+  return '<text x="' + x + '" y="' + y + '" fill="#F4F6F7" font-family="Arial,sans-serif" ' +
+    'font-size="' + size + '" font-weight="750" text-anchor="' + anchor + '" letter-spacing="-.8">' +
     tspans + "</text>";
 }
 
@@ -61,9 +76,9 @@ function createKineticVisual(scene: RenderScene, width: number, height: number, 
 function createInterfaceVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
   const accent = scene.accentColor ?? "#75C6B5";
   const x = Math.round(width * 0.09);
-  const y = Math.round(height * 0.26);
+  const y = Math.round(height * 0.40);
   const w = Math.round(width * 0.82);
-  const h = Math.round(height * 0.24);
+  const h = Math.round(height * 0.20);
   const activeRow = Math.floor(localFrame / Math.max(1, Math.round(fps * 0.45))) % 4;
   const body = scene.body ? scene.body.toUpperCase() : "SYSTEM OVERVIEW";
   const rows = [0, 1, 2, 3].map((row) => {
@@ -81,7 +96,7 @@ function createInterfaceVisual(scene: RenderScene, width: number, height: number
   }).join("");
 
   return '<g id="visual-animated-interface" data-active-row="' + activeRow + '">' +
-    primaryHeadline(scene.headline, width / 2, Math.round(height * 0.20), width, "middle") +
+    primaryHeadline(scene.headline, width / 2, Math.round(height * 0.31), width, "middle") +
     '<text x="' + x + '" y="' + (y - 26) + '" fill="' + accent +
     '" font-family="Arial,sans-serif" font-size="17" letter-spacing="4">LIVE SYSTEM / INTERFACE</text>' +
     '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h +
@@ -141,7 +156,7 @@ function createDiagramVisual(scene: RenderScene, width: number, height: number, 
 function createObjectVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
   const accent = scene.accentColor ?? "#75C6B5";
   const cx = Math.round(width * 0.5);
-  const cy = Math.round(height * 0.40);
+  const cy = Math.round(height * 0.405);
   const radius = Math.round(Math.min(width, height) * 0.14);
   const angle = ((localFrame / Math.max(1, fps * 5)) * 360).toFixed(2);
   const drift = Math.sin((localFrame / Math.max(1, fps)) * 1.7) * 18;
@@ -166,7 +181,7 @@ function createObjectVisual(scene: RenderScene, width: number, height: number, l
     Math.round(radius * 0.58) + '" fill="none" stroke="' + accent + '" stroke-opacity=".48" stroke-width="2" transform="rotate(-22 ' + cx + " " + cy + ')"/>' +
     '<g transform="translate(0 ' + drift.toFixed(2) + ')">' +
     '<g transform="rotate(' + angle + " " + cx + " " + cy + ')">' +
-    '<polygon points="' + hexagon + '" fill="#17212b" stroke="' + accent + '" stroke-width="4"/>' +
+    '<polygon points="' + hexagon + '" fill="#182838" stroke="' + accent + '" stroke-width="4"/>' +
     '<path d="M' + cx + " " + (cy - radius) + " V" + (cy + radius) +
     " M" + (cx - radius * 0.86) + " " + (cy - radius * 0.5) + " L" +
     (cx + radius * 0.86) + " " + (cy + radius * 0.5) +
@@ -194,7 +209,7 @@ function createVideoVisual(scene: RenderScene, width: number, height: number): s
   const titleY = Math.round(height * 0.42);
   return '<g id="visual-video-overlay">' +
     '<rect x="56" y="' + Math.round(height * 0.28) + '" width="' + (width - 112) +
-    '" height="' + Math.round(height * 0.24) + '" rx="20" fill="#070a0e" fill-opacity=".62"/>' +
+    '" height="' + Math.round(height * 0.24) + '" rx="20" fill="#101B27" fill-opacity=".62"/>' +
     text(88, Math.round(height * 0.34), "SOURCE FOOTAGE", { fill: accent, size: 17, spacing: 4 }) +
     primaryHeadline(scene.headline, 88, titleY, width, "start") +
     (scene.body ? text(88, Math.round(height * 0.48), escapeXml(scene.body), { fill: "#d0d6dd", size: 20 }) : "") +
@@ -267,19 +282,16 @@ export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackg
     ? '<rect width="100%" height="100%" fill="#101B27" fill-opacity=".70"/>'
     : '<rect width="100%" height="100%" fill="url(#reel-base)"/>') +
     '<rect width="100%" height="100%" fill="url(#reel-cyan-glow)"/>' +
-    '<rect width="100%" height="100%" fill="url(#reel-coral-glow)"/>' +
-    '<path d="M' + Math.round(width * 0.68) + " " + Math.round(height * 0.24) +
-    " L" + Math.round(width * 0.96) + " " + Math.round(height * 0.12) +
-    " M" + Math.round(width * 0.71) + " " + Math.round(height * 0.29) +
-    " L" + Math.round(width * 0.99) + " " + Math.round(height * 0.17) +
-    '" fill="none" stroke="#75C6B5" stroke-opacity=".13" stroke-width="2"/>';
+    '<rect width="100%" height="100%" fill="url(#reel-coral-glow)"/>';
 
   const presenter = themedScene.visualType === "KINETIC_TYPOGRAPHY" &&
     /PRESENTER_MODE:\s*ANIME_HOST/i.test(themedScene.visualDirection ?? "") &&
     themedScene.narration?.trim()
     ? createPresenterCharacter(width, height, localFrame, fps)
     : "";
-  const motionBed = createMotionGraphicsBed(themedScene, width, height, localFrame, fps);
+  const motionBed = themedScene.visualType === "KINETIC_TYPOGRAPHY"
+    ? createMotionGraphicsBed(themedScene, width, height, localFrame, fps)
+    : "";
 
   return '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height +
     '" viewBox="0 0 ' + width + " " + height + '">' +
