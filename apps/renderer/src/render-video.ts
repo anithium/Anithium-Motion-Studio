@@ -329,6 +329,8 @@ export async function renderVideo(
 
     const videoFrameDirectories = new Map<string, string>();
     const videoSourcePaths = new Map<string, string>();
+    const visualLayerOverlayCache = new Map<string, Buffer>();
+    const maxVisualLayerOverlayCacheEntries = 96;
 
     for (const [sceneIndex, scene] of manifest.scenes.entries()) {
       if (!scene.videoAsset) continue;
@@ -405,7 +407,22 @@ export async function renderVideo(
             manifest.fps,
           );
           if (!layerState || layerState.opacity <= 0) continue;
-          const overlayBuffer = await createVisualLayerOverlay(layerBuffer, layerState, layerState.opacity);
+          const cacheKey = [
+            layer.storageKey,
+            layerState.width,
+            layerState.height,
+            layerState.rotation.toFixed(2),
+            layerState.opacity.toFixed(3),
+          ].join("|");
+          let overlayBuffer = visualLayerOverlayCache.get(cacheKey);
+          if (!overlayBuffer) {
+            overlayBuffer = await createVisualLayerOverlay(layerBuffer, layerState, layerState.opacity);
+            if (visualLayerOverlayCache.size >= maxVisualLayerOverlayCacheEntries) {
+              const oldestKey = visualLayerOverlayCache.keys().next().value;
+              if (oldestKey) visualLayerOverlayCache.delete(oldestKey);
+            }
+            visualLayerOverlayCache.set(cacheKey, overlayBuffer);
+          }
           overlayComposites.push({
             input: overlayBuffer,
             left: layerState.left,
