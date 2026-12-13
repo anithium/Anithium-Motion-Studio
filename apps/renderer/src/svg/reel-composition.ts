@@ -146,7 +146,8 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
   const words = scene.headline.trim().replace(/\s+/g, " ").split(" ").filter(Boolean);
   const seed = hashSceneSeed(scene.id + "|" + scene.headline + "|" + direction);
   const hostMode = /PRESENTER_MODE:\s*ANIME_HOST/i.test(direction);
-  const visualOnRight = hostMode ? false : seed % 2 === 0;
+  // With a host enabled, reserve the left column for copy and the right column for the character.
+  const visualOnRight = hostMode ? true : seed % 2 === 0;
   const titleX = Math.round(width * (visualOnRight ? .075 : .535));
   const titleMaxWidth = Math.round(width * .39);
   const availableWidth = hostMode ? Math.round(width * .40) : titleMaxWidth;
