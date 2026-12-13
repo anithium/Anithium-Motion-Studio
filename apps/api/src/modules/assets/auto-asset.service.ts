@@ -106,7 +106,7 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     }));
 
   if (scenesNeedingVisuals.length === 0) {
-    return { added: [], skipped, provider: "Openverse", message: "All scenes already have a visual asset." };
+    return { added: [], skipped, provider: "Auto Asset Engine", generatedCount: 0, discoveredCount: 0, message: "All scenes already have a visual asset." };
   }
 
   const eligibleScenes = scenesNeedingVisuals.slice(0, 12);
@@ -250,7 +250,7 @@ export async function autoDiscoverProjectAssets(projectId: string) {
   }
 
   if (acquired.length === 0) {
-    return { added: [], skipped, provider: "Gemini + Openverse", message: "No new visuals were added." };
+    return { added: [], skipped, provider: "Auto Asset Engine", generatedCount: 0, discoveredCount: 0, message: "No new visuals were added." };
   }
 
   let attachedIds: string[];
@@ -332,6 +332,14 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     sceneTitle: item.sceneTitle,
     asset: item.asset,
   }));
+  const generatedCountAdded = added.filter((item) => {
+    const metadata = item.asset.metadata;
+    if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return false;
+    const source = (metadata as Record<string, unknown>).source;
+    return typeof source === "object" && source !== null &&
+      !Array.isArray(source) && (source as Record<string, unknown>).license === "AI_GENERATED";
+  }).length;
+  const discoveredCountAdded = added.length - generatedCountAdded;
   for (const item of acquired) {
     if (!attachedSet.has(item.assetId)) {
       skipped.push({
@@ -346,8 +354,8 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     added,
     skipped,
     provider: [...providersUsed].join(" + ") || "Auto Asset Engine",
-    generatedCount,
-    discoveredCount: added.length - generatedCount,
+    generatedCount: generatedCountAdded,
+    discoveredCount: discoveredCountAdded,
     message: added.length + " scene visual" + (added.length === 1 ? " was" : "s were") +
       " added (" + generatedCount + " AI-generated, " + (added.length - generatedCount) + " licensed).",
   };
