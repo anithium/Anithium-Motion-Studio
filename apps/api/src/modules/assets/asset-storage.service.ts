@@ -175,9 +175,10 @@ export function inspectPcmWav(audioBuffer: Buffer): WavAudioInfo {
 }
 
 export type AssetSourceMetadata = {
-  license: "UNVERIFIED" | "ORIGINAL" | "CC0" | "CC_BY" | "CC_BY_SA" | "PEXELS" | "PIXABAY" | "MIXKIT" | "OTHER_PERMISSION";
+  license: "UNVERIFIED" | "ORIGINAL" | "PDM" | "CC0" | "CC_BY" | "CC_BY_SA" | "OPENVERSE" | "PEXELS" | "PIXABAY" | "MIXKIT" | "OTHER_PERMISSION";
   sourceUrl?: string;
   attribution?: string;
+  licenseUrl?: string;
 };
 
 export async function createProjectAsset(
@@ -232,11 +233,75 @@ export async function createProjectAsset(
             license: sourceMetadata.license,
             ...(sourceMetadata.sourceUrl ? { sourceUrl: sourceMetadata.sourceUrl } : {}),
             ...(sourceMetadata.attribution ? { attribution: sourceMetadata.attribution } : {}),
+            ...(sourceMetadata.licenseUrl ? { licenseUrl: sourceMetadata.licenseUrl } : {}),
           },
         },
       },
     });
 
+    return toAssetResponse(asset);
+  } catch (error) {
+    await rm(destination, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
+/**
+ * Persist an image/video/audio buffer acquired from a trusted provider.
+ * The same media signature and size checks as manual uploads are applied.
+ */
+export async function createProjectAssetFromBuffer(
+  projectId: string,
+  originalName: string,
+  mimeType: string,
+  buffer: Buffer,
+  sourceMetadata: AssetSourceMetadata,
+) {
+  const specification = supportedAssetTypes[mimeType];
+  if (!specification) {
+    throw new AppError(415, "UNSUPPORTED_MEDIA_TYPE", "The acquired media type is not supported.");
+  }
+  if (buffer.length <= 0 || buffer.length > specification.maxBytes) {
+    throw new AppError(413, "ASSET_SIZE_INVALID", "The acquired media file is empty or exceeds its supported size limit.");
+  }
+  if (!matchesFileSignature(mimeType, buffer.subarray(0, 16))) {
+    throw new AppError(415, "FILE_SIGNATURE_INVALID", "The acquired file contents do not match the declared media type.");
+  }
+
+  const project = await prisma.project.findFirst({
+    where: { id: projectId, archivedAt: null },
+    select: { id: true },
+  });
+  if (!project) {
+    throw new AppError(404, "PROJECT_NOT_FOUND", "The requested project was not found.");
+  }
+
+  const checksumSha256 = createHash("sha256").update(buffer).digest("hex");
+  const storageKey = specification.assetType.toLowerCase() + "s/" + randomUUID() + specification.extension;
+  const destination = safeStoragePath(storageKey);
+  await mkdir(dirname(destination), { recursive: true });
+  await writeFile(destination, buffer, { flag: "wx" });
+
+  try {
+    const asset = await prisma.mediaAsset.create({
+      data: {
+        projectId,
+        type: specification.assetType,
+        originalName: sanitizeOriginalFilename(originalName),
+        storageKey,
+        mimeType,
+        sizeBytes: BigInt(buffer.length),
+        checksumSha256,
+        metadata: {
+          source: {
+            license: sourceMetadata.license,
+            ...(sourceMetadata.sourceUrl ? { sourceUrl: sourceMetadata.sourceUrl } : {}),
+            ...(sourceMetadata.attribution ? { attribution: sourceMetadata.attribution } : {}),
+            ...(sourceMetadata.licenseUrl ? { licenseUrl: sourceMetadata.licenseUrl } : {}),
+          },
+        },
+      },
+    });
     return toAssetResponse(asset);
   } catch (error) {
     await rm(destination, { force: true }).catch(() => undefined);
