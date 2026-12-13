@@ -42,6 +42,44 @@ const presets: MotionAssetPreset[] = [
 ];
 
 const categories = ["All", "Systems", "Data", "Geometry", "Editorial"] as const;
+const assetSources = [
+  {
+    name: "Pexels",
+    type: "Video + photo",
+    href: "https://www.pexels.com/videos/",
+    licenseHref: "https://www.pexels.com/license/",
+    note: "Commercial use is allowed without attribution. Check identifiable people, logos and endorsement restrictions.",
+  },
+  {
+    name: "Mixkit",
+    type: "Video + music + SFX",
+    href: "https://mixkit.co/",
+    licenseHref: "https://mixkit.co/license/",
+    note: "Use items marked Free License only for commercial reels. Restricted License items are not suitable for commercial projects.",
+  },
+  {
+    name: "Pixabay",
+    type: "Video + music + vectors",
+    href: "https://pixabay.com/",
+    licenseHref: "https://pixabay.com/service/license-summary/",
+    note: "Commercial use is generally allowed in a larger creative work. Do not redistribute content standalone; check trademarks and releases.",
+  },
+  {
+    name: "SVG Repo",
+    type: "SVG icons + vectors",
+    href: "https://www.svgrepo.com/",
+    licenseHref: "https://www.svgrepo.com/page/licensing/",
+    note: "Check the individual asset licence. Avoid CC BY-NC for commercial work and retain attribution where required.",
+  },
+  {
+    name: "LottieFiles",
+    type: "Vector animations",
+    href: "https://lottiefiles.com/free-animations",
+    licenseHref: "https://lottiefiles.com/page/license",
+    note: "Free files use the Lottie Simple License. Direct Lottie JSON import is not supported yet; export a video/GIF before uploading.",
+  },
+] as const;
+
 
 function AssetGlyph({ id }: { id: MotionAssetPresetId }) {
   const common = { fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
@@ -128,6 +166,21 @@ export function MotionAssetLibrary({
           Remove selected motion asset
         </button>
       )}
+      <details className="asset-source-directory">
+        <summary>Find more assets from external libraries <span>Licence check required</span></summary>
+        <div className="asset-source-grid">
+          {assetSources.map((source) => (
+            <article className="asset-source-card" key={source.name}>
+              <div><strong>{source.name}</strong><span>{source.type}</span></div>
+              <p>{source.note}</p>
+              <div>
+                <a href={source.href} target="_blank" rel="noreferrer">Browse assets ↗</a>
+                <a href={source.licenseHref} target="_blank" rel="noreferrer">Licence ↗</a>
+              </div>
+            </article>
+          ))}
+        </div>
+      </details>
     </section>
   );
 }
