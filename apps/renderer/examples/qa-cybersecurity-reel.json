@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "width": 720,
+  "height": 1280,
+  "fps": 24,
+  "scenes": [
+    {
+      "id": "qa-ai-agent-hook",
+      "visualType": "KINETIC_TYPOGRAPHY",
+      "kicker": "AI SECURITY / EXPLAINED",
+      "headline": "YOUR AI AGENT CAN BE MANIPULATED",
+      "body": "A short visual explainer about indirect prompt injection.",
+      "narration": "Your AI agent does not need to be hacked to become dangerous.",
+      "visualDirection": "MOTION_STYLE: TECH_EXPLAINER. MOTION_INTENSITY: HIGH_ENERGY. TITLE_MOTION: POP_BURST. SCENE_TRANSITION: LIGHT_SWEEP. MASK_REVEAL: CIRCLE. PARTICLE_MODE: DIGITAL. PRESENTER_MODE: ANIME_HOST.",
+      "captionSegments": [
+        {
+          "text": "Your AI agent does not need",
+          "startSeconds": 0,
+          "endSeconds": 2.3
+        },
+        {
+          "text": "to be hacked to become dangerous.",
+          "startSeconds": 2.3,
+          "endSeconds": 5
+        }
+      ],
+      "durationFrames": 120,
+      "accentColor": "#75C6B5"
+    },
+    {
+      "id": "qa-indirect-injection",
+      "visualType": "KINETIC_TYPOGRAPHY",
+      "kicker": "THE HIDDEN INSTRUCTION",
+      "headline": "THE ATTACK HIDES IN PLAIN SIGHT",
+      "narration": "Indirect prompt injection can manipulate an agent through content it trusts.",
+      "visualDirection": "MOTION_STYLE: TECH_EXPLAINER. MOTION_INTENSITY: DYNAMIC. ASSET_PRESET: network-pulse. TITLE_MOTION: TYPE_ON. SCENE_TRANSITION: WIPE. MASK_REVEAL: DIAGONAL. PARTICLE_MODE: DUST.",
+      "captionSegments": [
+        {
+          "text": "Indirect prompt injection can manipulate",
+          "startSeconds": 0,
+          "endSeconds": 2.3
+        },
+        {
+          "text": "an agent through content it trusts.",
+          "startSeconds": 2.3,
+          "endSeconds": 5
+        }
+      ],
+      "durationFrames": 120,
+      "accentColor": "#75C6B5"
+    },
+    {
+      "id": "qa-untrusted-content",
+      "visualType": "KINETIC_TYPOGRAPHY",
+      "kicker": "UNTRUSTED INPUT",
+      "headline": "EMAILS / DOCUMENTS / WEBPAGES",
+      "narration": "That content can be hidden inside emails, documents and webpages.",
+      "visualDirection": "MOTION_STYLE: TECH_EXPLAINER. MOTION_INTENSITY: DYNAMIC. ASSET_PRESET: terminal-window. TITLE_MOTION: ROTATE_IN. SCENE_TRANSITION: ZOOM. MASK_REVEAL: SPLIT. PARTICLE_MODE: DIGITAL.",
+      "captionSegments": [
+        {
+          "text": "That content can be hidden inside",
+          "startSeconds": 0,
+          "endSeconds": 2.4
+        },
+        {
+          "text": "emails, documents and webpages.",
+          "startSeconds": 2.4,
+          "endSeconds": 5
+        }
+      ],
+      "durationFrames": 120,
+      "accentColor": "#F0B86D"
+    },
+    {
+      "id": "qa-least-privilege",
+      "visualType": "KINETIC_TYPOGRAPHY",
+      "kicker": "SAFEGUARD 01",
+      "headline": "LEAST PRIVILEGE",
+      "narration": "Give every tool only the minimum permissions it needs.",
+      "visualDirection": "MOTION_STYLE: TECH_EXPLAINER. MOTION_INTENSITY: DYNAMIC. ASSET_PRESET: shield-scan. TITLE_MOTION: FLIP_UP. SCENE_TRANSITION: GLITCH. MASK_REVEAL: STRIPES. PARTICLE_MODE: SPARKS.",
+      "captionSegments": [
+        {
+          "text": "Give every tool only the minimum",
+          "startSeconds": 0,
+          "endSeconds": 2.5
+        },
+        {
+          "text": "permissions it needs.",
+          "startSeconds": 2.5,
+          "endSeconds": 5
+        }
+      ],
+      "durationFrames": 120,
+      "accentColor": "#75C6B5"
+    },
+    {
+      "id": "qa-human-approval",
+      "visualType": "KINETIC_TYPOGRAPHY",
+      "kicker": "SAFEGUARD 02",
+      "headline": "HUMAN APPROVAL",
+      "narration": "Ask a human to approve sensitive actions before they happen.",
+      "visualDirection": "MOTION_STYLE: TECH_EXPLAINER. MOTION_INTENSITY: DYNAMIC. ASSET_PRESET: flow-arrows. TITLE_MOTION: SLIDE_UP. SCENE_TRANSITION: WIPE. MASK_REVEAL: SPLIT. PARTICLE_MODE: DUST.",
+      "captionSegments": [
+        {
+          "text": "Ask a human to approve sensitive",
+          "startSeconds": 0,
+          "endSeconds": 2.5
+        },
+        {
+          "text": "actions before they happen.",
+          "startSeconds": 2.5,
+          "endSeconds": 5
+        }
+      ],
+      "durationFrames": 120,
+      "accentColor": "#F0B86D"
+    },
+    {
+      "id": "qa-restrict-tools",
+      "visualType": "KINETIC_TYPOGRAPHY",
+      "kicker": "SAFEGUARD 03 / TAKEAWAY",
+      "headline": "RESTRICT TOOLS. VERIFY OUTPUTS.",
+      "narration": "Restrict tools, verify outputs and secure every action.",
+      "visualDirection": "MOTION_STYLE: TECH_EXPLAINER. MOTION_INTENSITY: CALM. ASSET_PRESET: metric-ring. SCENE_TRANSITION: LIGHT_SWEEP.",
+      "captionSegments": [
+        {
+          "text": "Restrict tools, verify outputs",
+          "startSeconds": 0,
+          "endSeconds": 2.4
+        },
+        {
+          "text": "and secure every action.",
+          "startSeconds": 2.4,
+          "endSeconds": 5
+        }
+      ],
+      "durationFrames": 120,
+      "accentColor": "#75C6B5"
+    }
+  ]
+}
