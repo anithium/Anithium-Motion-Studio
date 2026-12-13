@@ -175,3 +175,10 @@ model SceneAsset {
   @@unique([sceneId, position])
   @@index([assetId])
 }
+\n
+model ServiceHeartbeat {
+  service         String   @id @db.VarChar(64)
+  isRunning       Boolean  @default(false)
+  lastHeartbeatAt DateTime @db.Timestamptz(3)
+}
+
