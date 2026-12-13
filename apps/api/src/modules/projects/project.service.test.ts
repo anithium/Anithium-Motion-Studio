@@ -333,7 +333,6 @@ test("permanently deletes project records, media files and completed/active rend
     });
 
     const completedJob = await createProjectRenderJob(projectId);
-    const activeJob = await createProjectRenderJob(projectId);
     await prisma.renderJob.update({
       where: { id: completedJob.id },
       data: {
@@ -343,6 +342,8 @@ test("permanently deletes project records, media files and completed/active rend
         finishedAt: new Date(),
       },
     });
+    // A second job can be queued after the first one reaches a terminal state.
+    const activeJob = await createProjectRenderJob(projectId);
     await prisma.renderJob.update({
       where: { id: activeJob.id },
       data: {
