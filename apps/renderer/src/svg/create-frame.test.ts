@@ -113,9 +113,12 @@ function renderScene(visualType: "KINETIC_TYPOGRAPHY" | "ANIMATED_INTERFACE" | "
 }
 
 
-test("uses only the Anithium monogram and never places brand text in the reel header", () => {
+test("uses the supplied official Anithium logo without changing its geometry", () => {
   const svg = createFrameSvg(manifest, 60);
-  assert.match(svg, /id="anithium-monogram"/);
+  assert.match(svg, /id="anithium-official-logo"/);
+  assert.match(svg, /M 540 389 L 618 524/);
+  assert.match(svg, /fill="#3DE0EE"/);
+  assert.doesNotMatch(svg, /id="anithium-monogram"/);
   assert.doesNotMatch(svg, /ANITHIUM \/ MOTION SYSTEM/);
   assert.doesNotMatch(svg, /ANITHIUM \/ MOTION STUDIO/);
 });
