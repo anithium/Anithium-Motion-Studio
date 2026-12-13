@@ -300,7 +300,10 @@ export default function ProjectDetailsPage() {
     setSceneBody(scene.body ?? "");
     setSceneKicker(scene.kicker ?? "");
     setSceneNarration(scene.narration);
-    setSceneVisualBrief(scene.visualBrief ?? "");
+    setSceneVisualBrief((scene.visualBrief ?? "")
+      .replace(/ASSET_PRESET:\s*[a-z-]+/ig, "")
+      .replace(/SCENE_TRANSITION:\s*(CUT|WIPE|ZOOM|GLITCH|LIGHT_SWEEP)/ig, "")
+      .trim());
     setSceneVisualType(scene.visualType);
     setSceneDuration(scene.durationSeconds);
     setSceneAccentColor(scene.accentColor ?? "#75C6B5");
