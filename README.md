@@ -75,9 +75,21 @@ The API and render worker must share the same PostgreSQL database. Because media
 
 When `WORKSPACE_PASSWORD` is configured, project, render and asset APIs require a valid workspace session. The API issues a random HttpOnly cookie, stores only an application-keyed session hash in PostgreSQL, expires sessions after `AUTH_SESSION_DAYS`, rate-limits sign-in attempts and checks mutating browser requests against `WEB_ORIGIN`. Production startup refuses to run with a missing workspace password or the development authentication secret. Leave `WORKSPACE_PASSWORD` blank only for loopback development. This is a single shared workspace login, not a multi-user account or project-ownership system.
 
+## Automatic scene visuals
+
+The project media library includes **Auto-create visuals**. The visual planner chooses one of three strategies per scene:
+
+- **Generate** a custom scene illustration with the configured Gemini image model.
+- **Discover** an existing image through Openverse with commercial-use compatible licenses (PDM, CC0, CC BY or CC BY-SA).
+- **None** when native kinetic typography, diagrams and renderer-generated vector motion are the stronger choice.
+
+Generated and discovered files are downloaded into project media storage and attached only when the scene has no existing image or video. Manual media is never silently replaced. Each acquired asset records its source, license or generation provider/model. Image generation is capped at four images per discovery run; up to twelve scenes are processed per run. When Gemini image generation fails, the flow falls back to licensed discovery.
+
+Gemini image generation uses the existing `GEMINI_API_KEY` credential pool through the Interactions API. Configure `GEMINI_IMAGE_MODEL` (default `gemini-nano-banana-3`) and `GEMINI_IMAGE_TIMEOUT_MS` (default 180 seconds) to tune it. If no Gemini key is configured, scene-derived search terms still allow licensed image discovery. Automatic stock video, audio, independent sticker/icon layers and transparent cutouts remain planned follow-on work; the current renderer still has one background visual per scene.
+
 ## AI generation request guard
 
-Storyboard generation, scene voiceover and project voiceover share a process-local limit of eight requests per ten minutes per client. This blocks accidental repeated submissions before they reach Gemini. The limit is a burst safeguard, not a billing quota: it resets on API restart and is not shared across multiple API instances. Provider-side quotas remain the authoritative spend limit.
+Storyboard generation, scene voiceover, project voiceover and automatic scene-visual creation share a process-local limit of eight requests per ten minutes per client. This blocks accidental repeated submissions before they reach Gemini. The limit is a burst safeguard, not a billing quota: it resets on API restart and is not shared across multiple API instances. Provider-side quotas remain the authoritative spend limit.
 
 ## Shared AI provider and quota failover
 
