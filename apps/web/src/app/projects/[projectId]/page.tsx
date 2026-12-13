@@ -35,6 +35,8 @@ import { ProjectVoiceoverGenerator } from "./project-voiceover-generator";
 import { MotionAssetLibrary, type MotionAssetPresetId } from "./motion-asset-library";
 import { generateProjectVoiceover } from "../../../lib/api/speech";
 
+type SceneTransition = "CUT" | "WIPE" | "ZOOM" | "GLITCH" | "LIGHT_SWEEP";
+
 const visualTypes: Array<{ value: ProjectSceneInput["visualType"]; label: string }> = [
   { value: "KINETIC_TYPOGRAPHY", label: "Kinetic typography" },
   { value: "ANIMATED_INTERFACE", label: "Animated interface" },
@@ -146,6 +148,7 @@ export default function ProjectDetailsPage() {
   const [sceneVisualType, setSceneVisualType] = useState<ProjectSceneInput["visualType"]>("KINETIC_TYPOGRAPHY");
   const [sceneDuration, setSceneDuration] = useState(5);
   const [sceneAccentColor, setSceneAccentColor] = useState("#75C6B5");
+  const [sceneTransition, setSceneTransition] = useState<SceneTransition>("CUT");
   const [selectedMotionAssetId, setSelectedMotionAssetId] = useState<MotionAssetPresetId | "">("");
   const [assetSearch, setAssetSearch] = useState("");
   const [assetTypeFilter, setAssetTypeFilter] = useState<"ALL" | ProjectAsset["type"]>("ALL");
@@ -278,6 +281,7 @@ export default function ProjectDetailsPage() {
     setSceneVisualType("KINETIC_TYPOGRAPHY");
     setSceneDuration(5);
     setSceneAccentColor("#75C6B5");
+    setSceneTransition("CUT");
     setSelectedMotionAssetId("");
     setSelectedImageAssetId("");
     setSelectedVideoAssetId("");
@@ -300,6 +304,8 @@ export default function ProjectDetailsPage() {
     setSceneVisualType(scene.visualType);
     setSceneDuration(scene.durationSeconds);
     setSceneAccentColor(scene.accentColor ?? "#75C6B5");
+    const transitionMatch = /SCENE_TRANSITION:\s*(CUT|WIPE|ZOOM|GLITCH|LIGHT_SWEEP)/i.exec(scene.visualBrief ?? "");
+    setSceneTransition((transitionMatch?.[1]?.toUpperCase() as SceneTransition | undefined) ?? "CUT");
     const motionAssetMatch = /ASSET_PRESET:\s*([a-z-]+)/i.exec(scene.visualBrief ?? "");
     setSelectedMotionAssetId((motionAssetMatch?.[1] as MotionAssetPresetId | undefined) ?? "");
     setSelectedImageAssetId(
@@ -394,8 +400,12 @@ export default function ProjectDetailsPage() {
       kicker: sceneKicker.trim(),
       narration: sceneNarration,
       visualBrief: [
-        sceneVisualBrief.replace(/ASSET_PRESET:\s*[a-z-]+/ig, "").trim(),
+        sceneVisualBrief
+          .replace(/ASSET_PRESET:\s*[a-z-]+/ig, "")
+          .replace(/SCENE_TRANSITION:\s*(CUT|WIPE|ZOOM|GLITCH|LIGHT_SWEEP)/ig, "")
+          .trim(),
         selectedMotionAssetId ? "ASSET_PRESET: " + selectedMotionAssetId : "",
+        sceneTransition !== "CUT" ? "SCENE_TRANSITION: " + sceneTransition : "",
       ].filter(Boolean).join("\n\n").slice(0, 3000),
       visualType: sceneVisualType,
       durationSeconds: sceneDuration,
@@ -970,6 +980,17 @@ export default function ProjectDetailsPage() {
                 <label className="field-label full-field">
                   Visual direction <span className="optional-label">OPTIONAL</span>
                   <textarea rows={2} maxLength={3000} value={sceneVisualBrief} onChange={(event) => setSceneVisualBrief(event.target.value)} placeholder="Describe the motion, layout or visual assets this scene needs" />
+                </label>
+                <label className="field-label">
+                  Scene transition
+                  <select value={sceneTransition} onChange={(event) => setSceneTransition(event.target.value as SceneTransition)} disabled={saving || project.status === "ARCHIVED"}>
+                    <option value="CUT">Clean cut</option>
+                    <option value="WIPE">Motion wipe</option>
+                    <option value="ZOOM">Zoom reveal</option>
+                    <option value="GLITCH">Controlled glitch</option>
+                    <option value="LIGHT_SWEEP">Light sweep</option>
+                  </select>
+                  <span className="field-help">A short 0.45-second transition at the start of this scene.</span>
                 </label>
                 <MotionAssetLibrary
                   selectedPresetId={selectedMotionAssetId}
