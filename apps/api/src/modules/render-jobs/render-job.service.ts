@@ -133,6 +133,7 @@ export async function createProjectRenderJob(projectId: string) {
       ? { body: (scene.body ?? scene.visualBrief ?? "").slice(0, 240) }
       : {}),
     ...(scene.narration.trim() ? { narration: scene.narration } : {}),
+    ...(scene.visualBrief ? { visualDirection: scene.visualBrief } : {}),
     durationFrames: sceneFrames[sceneIndex] ?? Math.max(1, Math.round(scene.durationSeconds * project.fps)),
     ...(scene.accentColor ? { accentColor: scene.accentColor } : {}),
     ...(backgroundAsset?.asset.type === "IMAGE" ? {
