@@ -798,18 +798,6 @@ export default function ProjectDetailsPage() {
         );
       }
 
-      // Generate an original instrumental bed and scene-timed procedural effects.
-      // Existing music and audio layers are preserved by the audio service.
-      try {
-        const audio = await autoGenerateProjectAudio(projectId);
-        automationNotes.push(audio.message);
-      } catch (cause) {
-        automationNotes.push(
-          "Automatic music and sound effects were unavailable; existing audio was preserved. " +
-          (cause instanceof Error ? cause.message : ""),
-        );
-      }
-
       const [latestAssets] = await Promise.all([
         listProjectAssets(projectId),
         refreshProject(),
