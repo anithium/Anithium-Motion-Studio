@@ -107,6 +107,35 @@ export async function createProjectRenderJob(projectId: string) {
   if (project.backgroundMusicAssetId && !backgroundMusic) {
     throw new AppError(422, "BACKGROUND_MUSIC_NOT_FOUND", "The selected background music is no longer available. Choose another audio asset.");
   }
+  const configuredAudioLayers = Array.isArray(project.audioLayers)
+    ? project.audioLayers as Array<{
+        id: string;
+        assetId: string;
+        kind: "SFX" | "AMBIENCE";
+        startSeconds: number;
+        durationSeconds: number;
+        volume: number;
+        fadeInSeconds: number;
+        fadeOutSeconds: number;
+      }>
+    : [];
+  const audioLayers = configuredAudioLayers.map((layer) => {
+    const asset = project.assets.find((candidate) => candidate.id === layer.assetId);
+    if (!asset) {
+      throw new AppError(422, "AUDIO_LAYER_ASSET_NOT_FOUND", "A sound-effect asset is no longer available. Replace or remove that audio layer.");
+    }
+    return {
+      id: layer.id,
+      storageKey: asset.storageKey,
+      mimeType: asset.mimeType as "audio/mpeg" | "audio/wav" | "audio/x-wav" | "audio/aac" | "audio/mp4",
+      kind: layer.kind,
+      startSeconds: layer.startSeconds,
+      durationSeconds: layer.durationSeconds,
+      volume: layer.volume,
+      fadeInSeconds: layer.fadeInSeconds,
+      fadeOutSeconds: layer.fadeOutSeconds,
+    };
+  });
   const originalFrames = project.scenes.map((scene) => Math.max(1, Math.round(scene.durationSeconds * project.fps)));
   let sceneFrames = originalFrames;
 
@@ -182,6 +211,7 @@ export async function createProjectRenderJob(projectId: string) {
         fadeOutSeconds: project.backgroundMusicFadeOutSeconds,
       },
     } : {}),
+    ...(audioLayers.length > 0 ? { audioLayers } : {}),
     scenes,
   });
 
