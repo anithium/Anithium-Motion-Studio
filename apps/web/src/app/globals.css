@@ -944,3 +944,34 @@ html[data-theme="light"] .error-panel,html[data-theme="light"] .inline-error{col
   .audio-layer-controls { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .audio-layer-row { padding: 9px; }
 }
+
+.scene-presenter-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #304454;
+  border-radius: 6px;
+  background: #142331;
+  cursor: pointer;
+}
+.scene-presenter-toggle input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  margin-top: 2px;
+  accent-color: #75C6B5;
+}
+.scene-presenter-toggle > span {
+  display: grid;
+  gap: 4px;
+}
+.scene-presenter-toggle strong {
+  color: #E8EFF2;
+  font-size: 11px;
+}
+.scene-presenter-toggle small {
+  color: #9EAFBB;
+  font-size: 9px;
+  line-height: 1.45;
+}
