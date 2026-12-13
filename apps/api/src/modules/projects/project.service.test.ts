@@ -398,8 +398,10 @@ test("persists background music settings and includes the track in render manife
   await prisma.$connect();
   const title = "background-music-" + randomUUID();
   const storageKey = "audios/background-music-" + randomUUID() + ".wav";
+  const effectStorageKey = "audios/sfx-impact-" + randomUUID() + ".wav";
   let projectId: string | undefined;
   let musicAssetId: string | undefined;
+  let effectAssetId: string | undefined;
 
   try {
     const project = await createProject(createProjectInputSchema.parse({
@@ -432,17 +434,51 @@ test("persists background music settings and includes the track in render manife
     });
     musicAssetId = musicAsset.id;
 
+    const effectAsset = await prisma.mediaAsset.create({
+      data: {
+        projectId,
+        type: "AUDIO",
+        originalName: "impact-whoosh.wav",
+        storageKey: effectStorageKey,
+        mimeType: "audio/wav",
+        sizeBytes: BigInt(512),
+        checksumSha256: "f".repeat(64),
+        durationSeconds: 2,
+      },
+    });
+    effectAssetId = effectAsset.id;
+
     const updated = await updateProject(projectId, updateProjectInputSchema.parse({
       expectedVersion: 1,
       backgroundMusicAssetId: musicAsset.id,
       backgroundMusicVolume: 0.14,
       backgroundMusicFadeInSeconds: 1,
       backgroundMusicFadeOutSeconds: 2,
+      audioLayers: [{
+        id: "impact-whoosh-one",
+        assetId: effectAsset.id,
+        kind: "SFX",
+        startSeconds: 0.8,
+        durationSeconds: 1.2,
+        volume: 0.64,
+        fadeInSeconds: 0.05,
+        fadeOutSeconds: 0.2,
+      }],
     }));
     assert.equal(updated.backgroundMusicAssetId, musicAsset.id);
     assert.equal(updated.backgroundMusicVolume, 0.14);
     assert.equal(updated.backgroundMusicFadeInSeconds, 1);
     assert.equal(updated.backgroundMusicFadeOutSeconds, 2);
+    assert.deepEqual(updated.audioLayers, [{
+      id: "impact-whoosh-one",
+      assetId: effectAsset.id,
+      kind: "SFX",
+      startSeconds: 0.8,
+      durationSeconds: 1.2,
+      volume: 0.64,
+      fadeInSeconds: 0.05,
+      fadeOutSeconds: 0.2,
+    }]);
 
     const job = await createProjectRenderJob(projectId);
     const storedJob = await prisma.renderJob.findUniqueOrThrow({
@@ -457,6 +493,32 @@ test("persists background music settings and includes the track in render manife
       fadeInSeconds: 1,
       fadeOutSeconds: 2,
     });
+    assert.deepEqual(manifest.audioLayers, [{
+      id: "impact-whoosh-one",
+      storageKey: effectStorageKey,
+      mimeType: "audio/wav",
+      kind: "SFX",
+      startSeconds: 0.8,
+      durationSeconds: 1.2,
+      volume: 0.64,
+      fadeInSeconds: 0.05,
+      fadeOutSeconds: 0.2,
+    }]);
+
+    await assert.rejects(
+      () => updateProject(projectId!, updateProjectInputSchema.parse({
+        expectedVersion: 2,
+        scenes: [{
+          title: "Opening",
+          headline: "A CLEAR STORY",
+          narration: "Keep the voice clear above the music.",
+          visualType: "KINETIC_TYPOGRAPHY",
+          durationSeconds: 5,
+          assetIds: [effectAsset.id],
+        }],
+      })),
+      (error: unknown) => error instanceof AppError && error.code === "AUDIO_LAYER_ASSET_IN_USE",
+    );
 
     await assert.rejects(
       () => updateProject(projectId!, updateProjectInputSchema.parse({
@@ -475,6 +537,7 @@ test("persists background music settings and includes the track in render manife
   } finally {
     if (projectId) await prisma.project.delete({ where: { id: projectId } }).catch(() => undefined);
     if (musicAssetId) await prisma.mediaAsset.delete({ where: { id: musicAssetId } }).catch(() => undefined);
+    if (effectAssetId) await prisma.mediaAsset.delete({ where: { id: effectAssetId } }).catch(() => undefined);
     await prisma.$disconnect();
   }
 });
