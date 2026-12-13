@@ -160,7 +160,9 @@ test("renders the optional anime host inside its reserved side zone", () => {
   const later = createFrameSvg(presenterManifest, 24);
   assert.match(first, /id="anime-presenter"/);
   assert.match(first, /data-speaking=/);
+  assert.match(first, /data-layout-side="left"/);
   assert.match(first, /M86 1133 H994/);
+  assert.doesNotMatch(first, /id="motion-graphics-bed"/);
   assert.notEqual(first, later);
 });
 
@@ -338,4 +340,25 @@ test("uses actual caption timestamps when speech alignment is available", () => 
   assert.match(firstCaption, />The</);
   assert.doesNotMatch(firstCaption, /second/);
   assert.match(secondCaption, /second/);
+});
+
+
+test("keeps long hyphenated headline words intact instead of clipping or splitting them", () => {
+  const longWordManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{
+      id: "hyphenated-headline",
+      visualType: "KINETIC_TYPOGRAPHY",
+      headline: "Image-backed payment verification",
+      durationFrames: 120,
+    }],
+  });
+  const svg = createFrameSvg(longWordManifest, 24);
+  assert.match(svg, />Image-backed</);
+  assert.match(svg, />payment</);
+  assert.match(svg, />verification</);
+  assert.doesNotMatch(svg, />Image-backe</);
 });
