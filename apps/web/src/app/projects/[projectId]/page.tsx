@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import type { ProjectSceneInput, ProjectStatusValue } from "@anithium/shared";
 import {
   archiveProject,
@@ -31,6 +31,7 @@ import { SceneTimeline } from "./scene-timeline";
 import { StoryboardGenerator } from "./storyboard-generator";
 import { SceneVoiceoverGenerator } from "./voiceover-generator";
 import { ProjectVoiceoverGenerator } from "./project-voiceover-generator";
+import { MotionAssetLibrary, type MotionAssetPresetId } from "./motion-asset-library";
 import { generateProjectVoiceover } from "../../../lib/api/speech";
 
 const visualTypes: Array<{ value: ProjectSceneInput["visualType"]; label: string }> = [
@@ -112,6 +113,9 @@ export default function ProjectDetailsPage() {
   const [sceneVisualType, setSceneVisualType] = useState<ProjectSceneInput["visualType"]>("KINETIC_TYPOGRAPHY");
   const [sceneDuration, setSceneDuration] = useState(5);
   const [sceneAccentColor, setSceneAccentColor] = useState("#75C6B5");
+  const [selectedMotionAssetId, setSelectedMotionAssetId] = useState<MotionAssetPresetId | "">("");
+  const [assetSearch, setAssetSearch] = useState("");
+  const [assetTypeFilter, setAssetTypeFilter] = useState<"ALL" | ProjectAsset["type"]>("ALL");
   const [selectedImageAssetId, setSelectedImageAssetId] = useState("");
   const [selectedVideoAssetId, setSelectedVideoAssetId] = useState("");
   const [selectedAudioAssetId, setSelectedAudioAssetId] = useState("");
@@ -120,6 +124,14 @@ export default function ProjectDetailsPage() {
   const projectVoiceoverAsset = assets.find((asset) =>
     asset.type === "AUDIO" && asset.originalName.startsWith("project-voiceover-"),
   ) ?? null;
+  const filteredAssets = useMemo(() => {
+    const query = assetSearch.trim().toLowerCase();
+    return assets.filter((asset) => {
+      const matchesType = assetTypeFilter === "ALL" || asset.type === assetTypeFilter;
+      const matchesQuery = !query || [asset.originalName, asset.mimeType, asset.type].join(" ").toLowerCase().includes(query);
+      return matchesType && matchesQuery;
+    });
+  }, [assets, assetSearch, assetTypeFilter]);
 
   useEffect(() => {
     let cancelled = false;
@@ -209,6 +221,7 @@ export default function ProjectDetailsPage() {
     setSceneVisualType("KINETIC_TYPOGRAPHY");
     setSceneDuration(5);
     setSceneAccentColor("#75C6B5");
+    setSelectedMotionAssetId("");
     setSelectedImageAssetId("");
     setSelectedVideoAssetId("");
     setSelectedAudioAssetId("");
@@ -230,6 +243,8 @@ export default function ProjectDetailsPage() {
     setSceneVisualType(scene.visualType);
     setSceneDuration(scene.durationSeconds);
     setSceneAccentColor(scene.accentColor ?? "#75C6B5");
+    const motionAssetMatch = /(?:^|\\n)ASSET_PRESET:\\s*([a-z-]+)/i.exec(scene.visualBrief ?? "");
+    setSelectedMotionAssetId((motionAssetMatch?.[1] as MotionAssetPresetId | undefined) ?? "");
     setSelectedImageAssetId(
       scene.assets.find((assignment) => assignment.asset.type === "IMAGE")?.assetId ?? "",
     );
@@ -321,7 +336,10 @@ export default function ProjectDetailsPage() {
       body: sceneBody.trim(),
       kicker: sceneKicker.trim(),
       narration: sceneNarration,
-      visualBrief: sceneVisualBrief.trim(),
+      visualBrief: [
+        sceneVisualBrief.replace(/(?:^|\\n)ASSET_PRESET:\\s*[a-z-]+/ig, "").trim(),
+        selectedMotionAssetId ? "ASSET_PRESET: " + selectedMotionAssetId : "",
+      ].filter(Boolean).join("\\n\\n").slice(0, 3000),
       visualType: sceneVisualType,
       durationSeconds: sceneDuration,
       accentColor: sceneAccentColor,
@@ -616,12 +634,26 @@ export default function ProjectDetailsPage() {
           </label>
         </div>
         <p className="asset-intro">Upload approved images, video clips, audio and fonts for this project. Files are stored locally and validated before they are added to the library.</p>
+        <div className="asset-library-tools">
+          <label className="asset-search-field">
+            <span aria-hidden="true">⌕</span>
+            <input value={assetSearch} onChange={(event) => setAssetSearch(event.target.value)} placeholder="Search project assets…" aria-label="Search project assets" />
+          </label>
+          <div className="asset-filter-tabs" role="group" aria-label="Filter project assets">
+            {(["ALL", "IMAGE", "VIDEO", "AUDIO", "FONT"] as const).map((type) => (
+              <button key={type} type="button" className={assetTypeFilter === type ? "is-active" : ""} onClick={() => setAssetTypeFilter(type)}>
+                {type === "ALL" ? "All" : type === "IMAGE" ? "Images" : type === "VIDEO" ? "Video" : type === "AUDIO" ? "Audio" : "Fonts"}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="asset-results-count">Showing {filteredAssets.length} of {assets.length} uploaded assets</p>
         {assetError && <div className="inline-error">{assetError}</div>}
         {assetsLoading ? (
           <div className="asset-empty"><span className="loading-mark" /> Loading media library…</div>
-        ) : assets.length ? (
+        ) : filteredAssets.length ? (
           <div className="asset-grid">
-            {assets.map((asset) => (
+            {filteredAssets.map((asset) => (
               <article className="asset-card" key={asset.id}>
                 {asset.type === "IMAGE" ? (
                   <img className="asset-preview" crossOrigin="use-credentials" src={getAssetContentUrl(asset.id)} alt={asset.originalName} loading="lazy" />
@@ -643,7 +675,7 @@ export default function ProjectDetailsPage() {
             ))}
           </div>
         ) : (
-          <div className="asset-empty">No media uploaded yet. Add images, clips, audio or fonts to build this project’s media library.</div>
+          <div className="asset-empty">{assets.length ? "No assets match the selected search or filter." : "No media uploaded yet. Add images, clips, audio or fonts to build this project’s media library."}</div>
         )}
       </section>
 
@@ -765,6 +797,14 @@ export default function ProjectDetailsPage() {
                   Visual direction <span className="optional-label">OPTIONAL</span>
                   <textarea rows={2} maxLength={3000} value={sceneVisualBrief} onChange={(event) => setSceneVisualBrief(event.target.value)} placeholder="Describe the motion, layout or visual assets this scene needs" />
                 </label>
+                <MotionAssetLibrary
+                  selectedPresetId={selectedMotionAssetId}
+                  onSelect={(preset) => {
+                    setSelectedMotionAssetId(preset.id);
+                    setSceneVisualType("KINETIC_TYPOGRAPHY");
+                  }}
+                  disabled={saving || project.status === "ARCHIVED"}
+                />
                 <label className="field-label full-field">
                   Background image <span className="optional-label">OPTIONAL</span>
                   <select
