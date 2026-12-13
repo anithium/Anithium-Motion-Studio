@@ -64,6 +64,7 @@ function toSceneInput(scene: ProjectScene): ProjectSceneInput {
     visualType: scene.visualType,
     visualBrief: scene.visualBrief ?? "",
     durationSeconds: scene.durationSeconds,
+    visualLayers: scene.visualLayers ?? [],
     ...(scene.accentColor ? { accentColor: scene.accentColor } : {}),
     assetIds: scene.assets
       .filter((assignment) =>
@@ -146,6 +147,7 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, onProd
       ].join("\n\n").slice(0, 3000),
       durationSeconds: scene.durationSeconds,
       accentColor: "#75C6B5",
+      visualLayers: [],
       assetIds: [],
     }));
     const nextScenes = [...baseScenes, ...generatedScenes];
