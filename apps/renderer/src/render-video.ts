@@ -91,6 +91,7 @@ async function createSceneAudioTrack(
   const sourcePaths = new Map<string, string>();
 
   for (const [sceneIndex, scene] of manifest.scenes.entries()) {
+    throwIfRenderAborted(signal);
     const durationSeconds = (scene.durationFrames / manifest.fps).toFixed(6);
     const segmentPath = join(frameDirectory, `audio-scene-${sceneIndex}.wav`);
 
@@ -117,7 +118,7 @@ async function createSceneAudioTrack(
         "-ar", "48000",
         "-c:a", "pcm_s16le",
         segmentPath,
-      ]);
+      ], signal);
     } else {
       await runFfmpeg([
         "-hide_banner", "-loglevel", "error", "-y",
@@ -144,7 +145,7 @@ async function createSceneAudioTrack(
     "-i", concatListPath,
     "-c:a", "pcm_s16le",
     audioTrackPath,
-  ]);
+  ], signal);
 
   return audioTrackPath;
 }
@@ -165,6 +166,7 @@ async function createProjectVoiceoverTrack(
 
   const sourcePath = join(frameDirectory, "project-voiceover-source" + audioFileExtension(mimeType));
   const outputPath = join(frameDirectory, "project-voiceover-track.wav");
+  throwIfRenderAborted(signal);
   await writeFile(sourcePath, buffer, { flag: "wx" });
   const durationSeconds = (
     manifest.scenes.reduce((sum, scene) => sum + scene.durationFrames, 0) / manifest.fps
@@ -179,7 +181,7 @@ async function createProjectVoiceoverTrack(
     "-ar", "48000",
     "-c:a", "pcm_s16le",
     outputPath,
-  ]);
+  ], signal);
   return outputPath;
 }
 
