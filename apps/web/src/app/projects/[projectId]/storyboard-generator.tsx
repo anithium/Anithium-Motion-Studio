@@ -19,6 +19,17 @@ type Props = {
 };
 
 const durationOptions = [15, 30, 45, 60, 90];
+const motionStyleOptions: Array<{ value: GenerateStoryboardInput["motionStyle"]; label: string; description: string }> = [
+  { value: "KINETIC_EDITORIAL", label: "Kinetic editorial", description: "Bold typography, masks and refined transitions" },
+  { value: "TECH_EXPLAINER", label: "Tech explainer", description: "Networks, interfaces, diagrams and callouts" },
+  { value: "DATA_STORY", label: "Data story", description: "Counters, charts, bars and visual comparisons" },
+  { value: "ABSTRACT_TECH", label: "Abstract technology", description: "Geometric forms, particles and dimensional movement" },
+];
+const motionIntensityOptions: Array<{ value: GenerateStoryboardInput["motionIntensity"]; label: string }> = [
+  { value: "CALM", label: "Calm · polished" },
+  { value: "DYNAMIC", label: "Dynamic · balanced" },
+  { value: "HIGH_ENERGY", label: "High energy · fast" },
+];
 const platformOptions: Array<{ value: GenerateStoryboardInput["platform"]; label: string }> = [
   { value: "INSTAGRAM_REELS", label: "Instagram Reels" },
   { value: "YOUTUBE_SHORTS", label: "YouTube Shorts" },
@@ -70,6 +81,8 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, onProd
   const [targetDurationSeconds, setTargetDurationSeconds] = useState(30);
   const [language, setLanguage] = useState<GenerateStoryboardInput["language"]>("HINGLISH");
   const [tone, setTone] = useState<GenerateStoryboardInput["tone"]>("PROFESSIONAL");
+  const [motionStyle, setMotionStyle] = useState<GenerateStoryboardInput["motionStyle"]>("KINETIC_EDITORIAL");
+  const [motionIntensity, setMotionIntensity] = useState<GenerateStoryboardInput["motionIntensity"]>("DYNAMIC");
   const [callToAction, setCallToAction] = useState("Follow ANITHIUM for practical technology insights.");
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -91,7 +104,7 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, onProd
         sourceType,
         topic: sourceType === "TOPIC" ? topic : "",
         sourceScript: sourceType === "SCRIPT" ? sourceScript : "",
-        objective, audience, platform, targetDurationSeconds, language, tone, callToAction,
+        objective, audience, platform, targetDurationSeconds, language, tone, motionStyle, motionIntensity, callToAction,
       };
       const result = await generateStoryboard(projectId, input);
       setStoryboard(result.storyboard);
@@ -120,9 +133,14 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, onProd
       kicker: scene.kicker.trim(),
       narration: scene.narration.trim(),
       visualType: scene.visualType,
-      visualBrief: scene.visualBrief.trim(),
+      visualBrief: [
+        scene.visualBrief.trim(),
+        "MOTION_STYLE: " + motionStyle + ". MOTION_INTENSITY: " + motionIntensity + ".",
+        "BRAND_PALETTE: Midnight Navy #101B27, Slate Blue #182838, Soft White #F4F6F7, Calm Teal #75C6B5, Warm Amber #F0B86D, Soft Coral #F17D78. Use teal as the primary visual accent, amber for positive/highlight moments and coral only for warnings.",
+        "LAYOUT_RULES: Official Anithium mark small in the top-left corner. Keep all primary text and visuals inside the 14%-65% vertical safe region and 7%-93% horizontal safe region. One headline hierarchy, no overlapping text, no subtitle cards, and leave the bottom 35% quiet for Instagram controls.",
+      ].join("\n\n"),
       durationSeconds: scene.durationSeconds,
-      accentColor: "#9db9d5",
+      accentColor: "#75C6B5",
       assetIds: [],
     }));
     const nextScenes = [...baseScenes, ...generatedScenes];
@@ -179,8 +197,8 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, onProd
       <div className="section-heading-row storyboard-heading">
         <div>
           <p className="overline">AI PRODUCTION ASSISTANT</p>
-          <h2>Script & storyboard <span>GEMINI</span></h2>
-          <p className="storyboard-intro">Start from a topic or paste your finished script. Review the scene plan, then produce the video in one workflow.</p>
+          <h2>Kinetic Reel Studio <span>GEMINI</span></h2>
+          <p className="storyboard-intro">Build a motion-led technology reel with deliberate typography, animated shapes, visual storytelling and safe-area composition.</p>
         </div>
         <span className="storyboard-index">01 / PLAN</span>
       </div>
@@ -219,6 +237,17 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, onProd
               {durationOptions.map((duration) => <option value={duration} key={duration}>{duration} seconds</option>)}
             </select>
           </label>
+          <label className="field-label">Motion graphics style
+            <select value={motionStyle} onChange={(event) => setMotionStyle(event.target.value as GenerateStoryboardInput["motionStyle"])}>
+              {motionStyleOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
+            </select>
+            <span className="field-help">{motionStyleOptions.find((option) => option.value === motionStyle)?.description}</span>
+          </label>
+          <label className="field-label">Motion intensity
+            <select value={motionIntensity} onChange={(event) => setMotionIntensity(event.target.value as GenerateStoryboardInput["motionIntensity"])}>
+              {motionIntensityOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
+            </select>
+          </label>
           <label className="field-label">Language
             <select value={language} onChange={(event) => setLanguage(event.target.value as GenerateStoryboardInput["language"])}>
               {languageOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
@@ -242,7 +271,7 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, onProd
         {error && <p className="storyboard-error" role="alert">{error}</p>}
         {notice && <p className="storyboard-notice" role="status">{notice}</p>}
         <div className="storyboard-form-footer">
-          <span>Generated content is a draft. Review it before adding it to the timeline.</span>
+          <span>Generated scenes include motion direction, safe-area layout rules and the selected colour palette. Review before production.</span>
           <button className="primary-button" type="submit" disabled={loading || disabled || (sourceType === "TOPIC" ? topic.trim().length < 8 : sourceScript.trim().length < 30)}>
             {loading ? "Generating storyboard…" : "✦ Generate script & scenes"}
           </button>
