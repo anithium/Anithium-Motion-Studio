@@ -4,6 +4,7 @@ import { projectRenderJobRouter } from "../render-jobs/project-render-job.routes
 import { projectAssetRouter } from "../assets/project-asset.routes.js";
 import { generateStoryboard } from "../storyboard/storyboard.controller.js";
 import { discoverProjectAssets } from "../assets/auto-asset.controller.js";
+import { generateProjectVisualLayers } from "../assets/auto-visual-layer.controller.js";
 import { generateProjectVoiceoverHandler, generateSceneVoiceoverHandler } from "../speech/speech.controller.js";
 import {
   archiveProject,
@@ -28,6 +29,7 @@ projectRouter.get("/", listProjects);
 projectRouter.post("/", createProject);
 projectRouter.post("/:projectId/generate-storyboard", aiGenerationRateLimit, generateStoryboard);
 projectRouter.post("/:projectId/auto-assets", aiGenerationRateLimit, discoverProjectAssets);
+projectRouter.post("/:projectId/auto-visual-layers", aiGenerationRateLimit, generateProjectVisualLayers);
 projectRouter.post("/:projectId/scenes/:sceneId/generate-voice", aiGenerationRateLimit, generateSceneVoiceoverHandler);
 projectRouter.post("/:projectId/generate-voiceover", aiGenerationRateLimit, generateProjectVoiceoverHandler);
 projectRouter.get("/:projectId", getProject);
