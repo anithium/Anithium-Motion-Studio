@@ -243,7 +243,7 @@ export default function ProjectDetailsPage() {
     setSceneVisualType(scene.visualType);
     setSceneDuration(scene.durationSeconds);
     setSceneAccentColor(scene.accentColor ?? "#75C6B5");
-    const motionAssetMatch = /(?:^|\\n)ASSET_PRESET:\\s*([a-z-]+)/i.exec(scene.visualBrief ?? "");
+    const motionAssetMatch = /ASSET_PRESET:\s*([a-z-]+)/i.exec(scene.visualBrief ?? "");
     setSelectedMotionAssetId((motionAssetMatch?.[1] as MotionAssetPresetId | undefined) ?? "");
     setSelectedImageAssetId(
       scene.assets.find((assignment) => assignment.asset.type === "IMAGE")?.assetId ?? "",
@@ -337,9 +337,9 @@ export default function ProjectDetailsPage() {
       kicker: sceneKicker.trim(),
       narration: sceneNarration,
       visualBrief: [
-        sceneVisualBrief.replace(/(?:^|\\n)ASSET_PRESET:\\s*[a-z-]+/ig, "").trim(),
+        sceneVisualBrief.replace(/ASSET_PRESET:\s*[a-z-]+/ig, "").trim(),
         selectedMotionAssetId ? "ASSET_PRESET: " + selectedMotionAssetId : "",
-      ].filter(Boolean).join("\\n\\n").slice(0, 3000),
+      ].filter(Boolean).join("\n\n").slice(0, 3000),
       visualType: sceneVisualType,
       durationSeconds: sceneDuration,
       accentColor: sceneAccentColor,
