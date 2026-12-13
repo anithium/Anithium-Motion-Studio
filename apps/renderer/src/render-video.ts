@@ -127,7 +127,7 @@ async function createSceneAudioTrack(
         "-t", durationSeconds,
         "-c:a", "pcm_s16le",
         segmentPath,
-      ]);
+      ], signal);
     }
 
     segmentPaths.push(segmentPath);
