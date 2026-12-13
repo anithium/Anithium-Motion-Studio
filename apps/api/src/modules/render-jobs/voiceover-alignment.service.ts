@@ -304,8 +304,16 @@ function runWhisper(
   audioPath: string,
   outputPrefix: string,
   threads: number,
+  signal?: AbortSignal,
 ): Promise<void> {
   return new Promise((resolvePromise, reject) => {
+    if (signal?.aborted) {
+      const error = new Error("Render cancelled by user.");
+      error.name = "AbortError";
+      reject(error);
+      return;
+    }
+
     const child = spawn(command, [
       "-m", modelPath,
       "-f", audioPath,
@@ -318,29 +326,47 @@ function runWhisper(
     ], { stdio: ["ignore", "ignore", "pipe"] });
 
     let stderr = "";
+    let timedOut = false;
+    const timeoutError = new Error("Local Whisper alignment exceeded its time limit.");
     const timeout = setTimeout(() => {
+      timedOut = true;
       child.kill("SIGTERM");
-      reject(new Error("Local Whisper alignment exceeded its time limit."));
     }, 180000);
+    timeout.unref();
+
+    const onAbort = () => child.kill("SIGTERM");
+    signal?.addEventListener("abort", onAbort, { once: true });
 
     child.stderr?.setEncoding("utf8");
     child.stderr?.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-5000); });
     child.on("error", (error) => {
       clearTimeout(timeout);
+      signal?.removeEventListener("abort", onAbort);
       reject(error);
     });
     child.on("close", (code) => {
       clearTimeout(timeout);
-      if (code === 0) resolvePromise();
-      else reject(new Error("Whisper alignment failed: " + stderr));
+      signal?.removeEventListener("abort", onAbort);
+      if (signal?.aborted) {
+        const error = new Error("Render cancelled by user.");
+        error.name = "AbortError";
+        reject(error);
+      } else if (timedOut) {
+        reject(timeoutError);
+      } else if (code === 0) {
+        resolvePromise();
+      } else {
+        reject(new Error("Whisper alignment failed: " + stderr));
+      }
     });
+
   });
 }
 
 export async function alignProjectVoiceoverLocally(
   manifest: RenderManifest,
   audioBuffer: Buffer,
-  settings: { command: string; modelPath: string; threads: number },
+  settings: { command: string; modelPath: string; threads: number; signal?: AbortSignal },
 ): Promise<RenderManifest> {
   if (!manifest.voiceoverTrack || !settings.command || !settings.modelPath) return manifest;
 
@@ -350,12 +376,22 @@ export async function alignProjectVoiceoverLocally(
   const srtPath = outputPrefix + ".srt";
 
   try {
+    if (settings.signal?.aborted) {
+      const error = new Error("Render cancelled by user.");
+      error.name = "AbortError";
+      throw error;
+    }
     await writeFile(audioPath, audioBuffer, { flag: "wx" });
-    await runWhisper(settings.command, settings.modelPath, audioPath, outputPrefix, settings.threads);
+    await runWhisper(settings.command, settings.modelPath, audioPath, outputPrefix, settings.threads, settings.signal);
     const srt = await readFile(srtPath, "utf8");
     const transcriptWords = parseWhisperSrt(srt);
     return alignVoiceoverManifest(manifest, transcriptWords);
   } catch (error) {
+    if (settings.signal?.aborted || (error instanceof Error && error.name === "AbortError")) {
+      const cancellation = new Error("Render cancelled by user.");
+      cancellation.name = "AbortError";
+      throw cancellation;
+    }
     console.warn(
       "Local speech alignment was unavailable; the render will use estimated caption timing:",
       error instanceof Error ? error.message : String(error),
