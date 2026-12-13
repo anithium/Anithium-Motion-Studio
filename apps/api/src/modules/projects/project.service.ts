@@ -169,8 +169,8 @@ export async function createProject(input: CreateProjectInput) {
 
 export async function updateProject(projectId: string, input: UpdateProjectInput) {
   return prisma.$transaction(async (transaction) => {
-    const lockedProject = await transaction.$queryRaw<Array<{ id: string; backgroundMusicAssetId: string | null }>>`
-      SELECT "id", "backgroundMusicAssetId"
+    const lockedProject = await transaction.$queryRaw<Array<{ id: string; backgroundMusicAssetId: string | null; audioLayers: Prisma.JsonValue }>>`
+      SELECT "id", "backgroundMusicAssetId", "audioLayers"
       FROM "Project"
       WHERE "id" = ${projectId} AND "archivedAt" IS NULL
       FOR UPDATE
@@ -303,6 +303,53 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
       }
     }
 
+    const activeBackgroundMusicAssetId = input.backgroundMusicAssetId === undefined
+      ? lockedProject[0]?.backgroundMusicAssetId ?? null
+      : input.backgroundMusicAssetId;
+    const persistedAudioLayers = Array.isArray(lockedProject[0]?.audioLayers)
+      ? lockedProject[0].audioLayers as Array<{ id?: string; assetId?: string }>
+      : [];
+    const requestedAudioLayers = input.audioLayers ?? persistedAudioLayers;
+    const requestedLayerAssetIds = [...new Set(requestedAudioLayers
+      .map((layer) => layer.assetId)
+      .filter((assetId): assetId is string => typeof assetId === "string"))];
+
+    if (requestedLayerAssetIds.length > 0) {
+      const layerAssets = await transaction.mediaAsset.findMany({
+        where: {
+          id: { in: requestedLayerAssetIds },
+          projectId,
+          deletedAt: null,
+          type: "AUDIO",
+          NOT: { originalName: { startsWith: "project-voiceover-" } },
+        },
+        select: { id: true },
+      });
+      if (layerAssets.length !== requestedLayerAssetIds.length) {
+        throw new AppError(
+          400,
+          "AUDIO_LAYER_ASSET_INVALID",
+          "Every sound-effect or ambience layer must use an active audio asset from this project.",
+        );
+      }
+    }
+
+    const sceneAudioAssetIds = input.scenes
+      ? input.scenes.flatMap((scene) => scene.assetIds)
+      : (await transaction.sceneAsset.findMany({
+          where: { scene: { projectId } },
+          select: { assetId: true },
+        })).map((assignment) => assignment.assetId);
+    const reservedAudioAssetIds = new Set(sceneAudioAssetIds);
+    if (activeBackgroundMusicAssetId) reservedAudioAssetIds.add(activeBackgroundMusicAssetId);
+    if (requestedLayerAssetIds.some((assetId) => reservedAudioAssetIds.has(assetId))) {
+      throw new AppError(
+        400,
+        "AUDIO_LAYER_ASSET_IN_USE",
+        "A sound-effect layer must use a separate audio asset, not the background music or a scene audio asset.",
+      );
+    }
+
     const projectData: Prisma.ProjectUpdateInput = {
       ...(input.title === undefined ? {} : { title: input.title }),
       ...(input.description === undefined ? {} : { description: input.description }),
@@ -315,6 +362,7 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
       ...(input.backgroundMusicVolume === undefined ? {} : { backgroundMusicVolume: input.backgroundMusicVolume }),
       ...(input.backgroundMusicFadeInSeconds === undefined ? {} : { backgroundMusicFadeInSeconds: input.backgroundMusicFadeInSeconds }),
       ...(input.backgroundMusicFadeOutSeconds === undefined ? {} : { backgroundMusicFadeOutSeconds: input.backgroundMusicFadeOutSeconds }),
+      ...(input.audioLayers === undefined ? {} : { audioLayers: input.audioLayers as Prisma.InputJsonValue }),
       ...(input.scenes === undefined
         ? {}
         : { scenes: { deleteMany: {}, create: sceneCreateData(input.scenes) } }),
