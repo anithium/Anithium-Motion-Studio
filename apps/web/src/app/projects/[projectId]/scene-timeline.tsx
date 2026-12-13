@@ -422,13 +422,14 @@ export function SceneTimeline({
             <div className="scene-preview-canvas" style={{ aspectRatio: `${width} / ${height}` }}>
               {backgroundVideoUrl ? (
                 <video
+                  ref={backgroundVideoRef}
                   key={backgroundVideoUrl}
                   className="scene-preview-background"
                   src={backgroundVideoUrl}
-                  autoPlay
                   loop
                   muted
                   playsInline
+                  preload="auto"
                   aria-hidden="true"
                 />
               ) : backgroundImageUrl ? (
@@ -449,35 +450,75 @@ export function SceneTimeline({
             </div>
           </div>
 
+          <audio ref={masterAudioRef} src={masterVoiceoverUrl ?? undefined} preload="auto" />
+          <audio ref={sceneAudioRef} src={sceneAudioUrl ?? undefined} preload="auto" crossOrigin="use-credentials" />
+          {previewAudioError && <p className="timeline-help">{previewAudioError}</p>}
           <div className="scene-preview-controls">
             <div className="scene-preview-meta">
-              <div><strong>{previewScene?.title ?? selectedScene.title}</strong><span>{sequenceMode ? "Full sequence" : `${selectedScene.durationSeconds.toFixed(1)} seconds`} · {fps} FPS</span></div>
+              <div><strong>{previewScene?.title ?? selectedScene.title}</strong><span>{sequenceMode ? "Full sequence" : `${(frameCount / fps).toFixed(1)} seconds`} · {fps} FPS</span></div>
               <span className="preview-timecode">{formatDuration((sequenceMode ? safeSequenceFrame : frame) / fps)}</span>
             </div>
             <div className="preview-control-actions">
               <button className="secondary-button" type="button" onClick={() => {
                 setPlaying(false);
-                if (sequenceMode) setSequenceFrame(0);
-                else setFrameIndex(0);
+                setSequencePlaying(false);
+                masterAudioRef.current?.pause();
+                sceneAudioRef.current?.pause();
+                if (sequenceMode) {
+                  setSequenceFrame(0);
+                  if (masterVoiceoverUrl && masterAudioRef.current) masterAudioRef.current.currentTime = 0;
+                } else {
+                  setFrameIndex(0);
+                  if (masterVoiceoverUrl && masterAudioRef.current) {
+                    masterAudioRef.current.currentTime = selectedStartFrame / fps;
+                  }
+                }
               }}>Restart</button>
               <button className="primary-button" type="button" onClick={() => {
                 if (sequenceMode) {
-                  if (!sequencePlaying && safeSequenceFrame >= sequenceFrameCount - 1) {
-                    setSequenceFrame(0);
+                  if (!sequencePlaying && safeSequenceFrame >= sequenceFrameCount - 1) setSequenceFrame(0);
+                  if (sequencePlaying) {
+                    masterAudioRef.current?.pause();
+                    sceneAudioRef.current?.pause();
+                  } else if (masterVoiceoverUrl && masterAudioRef.current) {
+                    const startFrame = safeSequenceFrame >= sequenceFrameCount - 1 ? 0 : safeSequenceFrame;
+                    masterAudioRef.current.currentTime = startFrame / fps;
+                    void masterAudioRef.current.play().catch(() => setPreviewAudioError("The project voiceover could not be played. Press Play again to enable audio."));
+                  } else if (sceneAudioRef.current) {
+                    sceneAudioRef.current.currentTime = previewLocalFrame / fps;
+                    void sceneAudioRef.current.play().catch(() => setPreviewAudioError("The scene audio could not be played. Press Play again to enable audio."));
                   }
                   setSequencePlaying(!sequencePlaying);
                   return;
                 }
                 setSequenceMode(false);
-                setPlaying((current) => !current);
+                if (playing) {
+                  masterAudioRef.current?.pause();
+                  sceneAudioRef.current?.pause();
+                } else if (masterVoiceoverUrl && masterAudioRef.current) {
+                  masterAudioRef.current.currentTime = (selectedStartFrame + frame) / fps;
+                  void masterAudioRef.current.play().catch(() => setPreviewAudioError("The project voiceover could not be played. Press Play again to enable audio."));
+                } else if (sceneAudioRef.current) {
+                  sceneAudioRef.current.currentTime = frame / fps;
+                  void sceneAudioRef.current.play().catch(() => setPreviewAudioError("The scene audio could not be played. Press Play again to enable audio."));
+                }
+                setPlaying(!playing);
               }}>
                 {sequenceMode ? (sequencePlaying ? "Pause sequence" : "Resume sequence") : (playing ? "Pause scene" : "Play scene")}
               </button>
               <button className="secondary-button" type="button" onClick={() => {
                 setPlaying(false);
-                if (safeSequenceFrame >= sequenceFrameCount - 1) setSequenceFrame(0);
+                const startFrame = safeSequenceFrame >= sequenceFrameCount - 1 ? 0 : safeSequenceFrame;
+                setSequenceFrame(startFrame);
                 setSequenceMode(true);
                 setSequencePlaying(true);
+                if (masterVoiceoverUrl && masterAudioRef.current) {
+                  masterAudioRef.current.currentTime = startFrame / fps;
+                  void masterAudioRef.current.play().catch(() => setPreviewAudioError("The project voiceover could not be played. Press Play sequence again."));
+                } else if (sceneAudioRef.current) {
+                  sceneAudioRef.current.currentTime = previewLocalFrame / fps;
+                  void sceneAudioRef.current.play().catch(() => setPreviewAudioError("The scene audio could not be played. Press Play sequence again."));
+                }
               }}>{sequenceMode ? "Restart sequence" : "Play sequence"}</button>
               <button className="secondary-button" type="button" onClick={() => onEditScene(previewScene ?? selectedScene)}>Edit scene</button>
             </div>
@@ -492,11 +533,15 @@ export function SceneTimeline({
                 onChange={(event) => {
                   const nextFrame = Number(event.target.value);
                   setPlaying(false);
+                  setSequencePlaying(false);
+                  masterAudioRef.current?.pause();
+                  sceneAudioRef.current?.pause();
                   if (sequenceMode) {
                     setSequenceFrame(nextFrame);
-                    setSequencePlaying(false);
+                    if (masterVoiceoverUrl && masterAudioRef.current) masterAudioRef.current.currentTime = nextFrame / fps;
                   } else {
                     setFrameIndex(nextFrame);
+                    if (masterVoiceoverUrl && masterAudioRef.current) masterAudioRef.current.currentTime = (selectedStartFrame + nextFrame) / fps;
                   }
                 }}
                 aria-label={sequenceMode ? "Scrub full sequence preview" : "Scrub selected scene preview"}
