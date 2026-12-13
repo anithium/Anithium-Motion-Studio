@@ -280,6 +280,16 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
           "Choose an active audio asset from this project's media library for background music.",
         );
       }
+      const isAlreadySceneAudio = await transaction.sceneAsset.count({
+        where: { assetId: musicAsset.id },
+      });
+      if (isAlreadySceneAudio > 0) {
+        throw new AppError(
+          400,
+          "BACKGROUND_MUSIC_ASSET_IN_USE",
+          "Choose a separate audio asset for background music. Scene voiceovers cannot also be used as the music bed.",
+        );
+      }
     }
 
     const projectData: Prisma.ProjectUpdateInput = {
