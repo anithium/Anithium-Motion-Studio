@@ -55,6 +55,59 @@ test("renders a scene with an in-memory image asset into an MP4", async () => {
   }
 });
 
+test("composites independently timed foreground visual layers into exported MP4 frames", async () => {
+  const temporaryDirectory = await mkdtemp(join(tmpdir(), "anithium-render-visual-layer-test-"));
+  const outputPath = join(temporaryDirectory, "visual-layer-scene.mp4");
+
+  try {
+    const stickerSvg = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="28" fill="#75C6B5"/><path d="M19 33 L28 42 L46 22" fill="none" stroke="#101B27" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    );
+    const stickerBuffer = await sharp(stickerSvg).png().toBuffer();
+    const manifest = renderManifestSchema.parse({
+      version: 1,
+      width: 360,
+      height: 640,
+      fps: 12,
+      scenes: [{
+        id: "visual-layer-scene",
+        visualType: "KINETIC_TYPOGRAPHY",
+        headline: "PROTECT EACH TENANT",
+        durationFrames: 12,
+        visualLayers: [{
+          id: "security-sticker",
+          storageKey: "images/security-sticker.png",
+          mimeType: "image/png",
+          role: "STICKER",
+          x: 0.68,
+          y: 0.28,
+          width: 0.2,
+          height: 0.2,
+          rotation: -8,
+          opacity: 0.92,
+          startSeconds: 0,
+          durationSeconds: 1,
+          entrance: "POP",
+          loop: "FLOAT",
+          exit: "FADE",
+        }],
+      }],
+    });
+
+    const result = await renderVideo(manifest, {
+      outputPath,
+      concurrency: 1,
+      assetBuffers: { "images/security-sticker.png": stickerBuffer },
+    });
+
+    const outputStats = await stat(result.outputPath);
+    assert.equal(result.totalFrames, 12);
+    assert.ok(outputStats.size > 0);
+  } finally {
+    await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
 test("composites a video background into scene frames before MP4 export", async () => {
   const temporaryDirectory = await mkdtemp(join(tmpdir(), "anithium-render-video-test-"));
   const sourcePath = join(temporaryDirectory, "source.mp4");
