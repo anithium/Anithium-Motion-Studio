@@ -51,7 +51,25 @@ pnpm worker:render
 
 The worker claims queued render jobs from PostgreSQL, renders them outside the API request lifecycle, updates job progress and stores MP4 files under `storage/renders`. Each attempt has a separate lease ID and output path. A 30-second heartbeat keeps the lease alive; an abandoned render is reclaimed after five minutes, with at most three attempts. Once the retry limit is exhausted, the job is marked failed with `WORKER_LEASE_EXPIRED` instead of remaining stuck forever. The lease token prevents a previous worker process from marking a newer attempt complete or failed, and attempt-specific output paths prevent concurrent attempts from overwriting each other. Keep this process running while you use the Render video action in a project.
 
-The renderer now selects a composition strategy per scene: kinetic typography, animated interface panels, four-stage process diagrams, rotating geometric objects and image-first frames. Interface rows, diagram progress and object rotation are driven by the frame index, so the output is a deterministic animation. Video clips from the media library can be selected as scene backgrounds. The renderer loops or trims each clip to the scene duration, scales and crops it to the project canvas, and layers the scene motion graphics above it. An optional audio asset can also be assigned to each scene; the renderer trims it to that scene's duration, pads shorter clips with silence, and combines the scene audio in sequence. Scene narration is carried into the render manifest and displayed as frame-timed captions in both the live preview and MP4. When local Whisper alignment is configured, word-level audio timestamps drive caption timing and scene boundaries; otherwise the renderer safely falls back to estimates based on narration length and scene duration. Gemini-generated scene voiceovers are attached as WAV audio tracks and included in the MP4 export. Audio embedded in background video is not mixed; soundtrack mixing remains a future extension.
+The renderer selects a composition strategy per scene: kinetic typography, animated interface panels, process diagrams, rotating geometric objects and image-first frames. Scene direction can select one of twelve original vector motion assets, six headline-entry styles, four entry transitions, four mask reveals and three deterministic particle fields. A selected visual mask is applied to the main visual rather than the captions, while particle fields stay behind the copy at restrained opacity. Scene settings are stored with the visual brief and produce deterministic SVG frames.
+
+Anime presenter scenes use caption-timed mouth poses (OPEN, WIDE, ROUND, NARROW, CLOSED and REST) and speech-emphasis gestures. When Whisper word-level alignment is configured, caption segments drive the presenter timing; without it, a bounded narration-length estimate is used. This is a lightweight visual lip-sync approximation, not phoneme-level acoustic lip-sync.
+
+Video clips from the media library can be selected as scene backgrounds. The renderer loops or trims each clip to the scene duration, scales and crops it to the project canvas, and layers scene motion graphics above it. Audio supports a continuous project voiceover, a project background-music bed with volume and fade controls, optional per-scene audio, and up to twelve separately timed SFX/ambience layers. Each SFX layer has its own start time, duration, gain, fade-in and fade-out; FFmpeg mixes the tracks into one peak-limited MP4 soundtrack. The timeline preview schedules the music and SFX layers against the same project playhead.
+
+Scene narration is displayed as frame-timed captions in both the live preview and MP4. When local Whisper alignment is configured, word-level timestamps drive caption timing and scene boundaries; otherwise the renderer safely falls back to estimates based on narration length and scene duration.
+
+## Production deployment smoke check
+
+A manual GitHub Actions workflow is available at **Actions → Production smoke check → Run workflow**. Before running it, add these repository secrets:
+
+- `MOTION_STUDIO_WEB_URL` — public frontend origin, e.g. `https://studio.example.com`.
+- `MOTION_STUDIO_API_URL` — API base URL ending in `/api/v1`, e.g. `https://api.example.com/api/v1`.
+- `MOTION_STUDIO_WORKSPACE_PASSWORD` — the production workspace password.
+
+The smoke workflow checks the frontend response, API liveness, database readiness, the render worker heartbeat, workspace login/session and authenticated project-list access. The API exposes `GET /api/v1/health` for liveness and `GET /api/v1/health/ready` for readiness. Readiness returns HTTP 503 unless PostgreSQL is reachable and the render worker has sent a heartbeat within the last 90 seconds.
+
+The API and render worker must share the same PostgreSQL database. Because media and MP4 files currently use local storage, production API/worker instances must also share a persistent storage volume mounted at the configured media and render directories; ephemeral container filesystems or separate unshared disks will break media lookup and downloads. This workflow verifies an already deployed environment; it does not create the hosting resources or deploy the application.
 
 ## Workspace authentication
 
@@ -189,6 +207,10 @@ pnpm --filter @anithium/renderer render:sample
 - Gemini TTS scene voiceover generation with voice and delivery presets, validated WAV storage, scene attachment and versioned narration updates.
 - Image-, video- and audio-backed scene rendering with worker-side path/signature validation, per-render memory limits and deterministic clip timing.
 - PostgreSQL render queue and separate worker with progress, completion/failure state and local MP4 downloads.
+- Project Audio Studio with looping background music, voiceover mixing, up to twelve timed SFX/ambience layers, independent gain/fades and timeline preview.
+- Scene-specific mask reveals, deterministic particle fields, kinetic headline animation modes and entry transitions.
+- Optional anime presenter with caption-timed mouth poses and emphasis gestures.
+- Manual production smoke workflow covering frontend/API availability, PostgreSQL readiness, render worker heartbeat and authenticated project API access.
 - Scene timeline with per-scene live frame preview, play/pause and frame scrubbing using the same SVG frame renderer as MP4 export.
 - Inline completed-MP4 playback with browser seeking plus a separate download action.
 - Deterministic SVG-to-MP4 renderer with kinetic typography, animated interface, diagram, object-animation and image-first scene strategies.
