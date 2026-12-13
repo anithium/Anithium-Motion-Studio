@@ -383,6 +383,217 @@ export function createMotionGraphicsBed(scene: RenderScene, width: number, heigh
   const coral = "#F17D78";
   const paper = "#F4F6F7";
   const entrance = easeOut((localFrame - Math.round(fps * .16)) / Math.max(1, Math.round(fps * .58)));
+  const presetId = /ASSET_PRESET:\s*([a-z-]+)/i.exec(direction)?.[1] ?? "";
+  const presetOpacity = (.2 + .8 * entrance).toFixed(2);
+  const presetStroke = ' stroke-linecap="round" stroke-linejoin="round"';
+
+  if (presetId) {
+    if (presetId === "network-pulse" || presetId === "node-constellation") {
+      const count = presetId === "network-pulse" ? 5 : 7;
+      const points = Array.from({ length: count }, (_, index) => {
+        const angle = (Math.PI * 2 * index) / count + random() * .16;
+        const radiusX = areaWidth * (.26 + random() * .1);
+        const radiusY = scale * (.052 + random() * .028);
+        return { x: centerX + Math.cos(angle) * radiusX, y: centerY + Math.sin(angle) * radiusY };
+      });
+      const links = points.map((point, index) => {
+        const next = points[(index + (presetId === "network-pulse" ? 1 : 2)) % points.length]!;
+        const signal = (phase * .6 + index / points.length) % 1;
+        const x = point.x + (next.x - point.x) * signal;
+        const y = point.y + (next.y - point.y) * signal;
+        return '<path d="M' + point.x.toFixed(1) + " " + point.y.toFixed(1) + " L" + next.x.toFixed(1) + " " + next.y.toFixed(1) +
+          '" fill="none" stroke="' + teal + '" stroke-width="2" stroke-opacity=".46" stroke-dasharray="4 8"/>' +
+          '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4.5" fill="' + (index % 2 ? amber : paper) + '"/>';
+      }).join("");
+      const nodes = points.map((point, index) => {
+        const active = Math.floor(phase * 1.3) % count === index;
+        const pulse = active ? 1 + .5 * Math.sin(phase * 5) : 1;
+        return '<circle cx="' + point.x.toFixed(1) + '" cy="' + point.y.toFixed(1) + '" r="' + (6 * pulse).toFixed(1) +
+          '" fill="' + (index === 0 ? amber : teal) + '" fill-opacity=".92"/>' +
+          '<circle cx="' + point.x.toFixed(1) + '" cy="' + point.y.toFixed(1) + '" r="' + (12 * pulse).toFixed(1) +
+          '" fill="none" stroke="' + teal + '" stroke-opacity=".4"/>';
+      }).join("");
+      return '<g id="motion-graphics-bed" data-asset-preset="' + presetId + '" opacity="' + presetOpacity + '">' + links + nodes + "</g>";
+    }
+
+    if (presetId === "data-bars") {
+      const values = Array.from({ length: 5 }, () => .35 + random() * .58);
+      const gap = areaWidth / 6;
+      const baseY = centerY + scale * .085;
+      const bars = values.map((value, index) => {
+        const progress = easeOut((localFrame - Math.round(fps * .09 * index / intensity)) / Math.max(1, Math.round(fps * .48 / intensity)));
+        const barWidth = Math.max(9, gap * .44);
+        const barHeight = scale * .17 * value * progress;
+        const x = areaX + gap * (index + .5);
+        const y = baseY - barHeight;
+        const colour = index === 4 ? coral : index === 1 ? amber : teal;
+        return '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barWidth.toFixed(1) +
+          '" height="' + barHeight.toFixed(1) + '" rx="' + (barWidth * .35).toFixed(1) + '" fill="' + colour + '" opacity=".88"/>' +
+          '<circle cx="' + (x + barWidth / 2).toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4" fill="' + paper + '"/>';
+      }).join("");
+      const markerX = areaX + areaWidth * ((phase * .28) % 1);
+      return '<g id="motion-graphics-bed" data-asset-preset="' + presetId + '">' +
+        '<path d="M' + areaX + " " + baseY + " H" + (areaX + areaWidth) + '" stroke="' + teal + '" stroke-opacity=".55"/>' +
+        bars + '<path d="M' + markerX.toFixed(1) + " " + (centerY - scale * .12) + " V" + (baseY + 7) +
+        '" stroke="' + amber + '" stroke-width="2" stroke-dasharray="3 5" opacity=".85"/></g>';
+    }
+
+    if (presetId === "signal-wave") {
+      const wavePoints = Array.from({ length: 27 }, (_, index) => {
+        const t = index / 26;
+        const amplitude = scale * (.026 + .012 * Math.sin(t * Math.PI));
+        const y = centerY + Math.sin(t * Math.PI * 5 + phase * 3.2) * amplitude;
+        return { x: areaX + t * areaWidth, y };
+      });
+      const path = wavePoints.map((point, index) => (index === 0 ? "M" : "L") + point.x.toFixed(1) + " " + point.y.toFixed(1)).join(" ");
+      const position = (phase * .38) % 1;
+      const packet = wavePoints[Math.min(wavePoints.length - 1, Math.floor(position * (wavePoints.length - 1)))]!;
+      return '<g id="motion-graphics-bed" data-asset-preset="' + presetId + '">' +
+        '<path d="' + path + '" fill="none" stroke="' + teal + '" stroke-width="4" opacity=".92"/>' +
+        '<path d="' + path + '" fill="none" stroke="' + paper + '" stroke-width="1.5" stroke-dasharray="3 18" opacity=".75"/>' +
+        '<circle cx="' + packet.x.toFixed(1) + '" cy="' + packet.y.toFixed(1) + '" r="8" fill="' + amber + '"/>' +
+        '<circle cx="' + packet.x.toFixed(1) + '" cy="' + packet.y.toFixed(1) + '" r="18" fill="none" stroke="' + amber + '" stroke-opacity=".55"/></g>';
+    }
+
+    if (presetId === "orbit-rings") {
+      const orbit = scale * (.085 + random() * .022);
+      const rotate = phase * 19;
+      const rings = [0, 1, 2].map((index) => {
+        const rx = orbit * (1 + index * .32);
+        const ry = orbit * (.42 + index * .14);
+        return '<ellipse cx="' + centerX.toFixed(1) + '" cy="' + centerY.toFixed(1) + '" rx="' + rx.toFixed(1) +
+          '" ry="' + ry.toFixed(1) + '" fill="none" stroke="' + (index === 1 ? amber : teal) +
+          '" stroke-width="' + (index === 0 ? 4 : 2) + '" stroke-dasharray="' + (index === 2 ? "7 10" : "none") +
+          '" transform="rotate(' + (rotate + index * 23).toFixed(1) + " " + centerX.toFixed(1) + " " + centerY.toFixed(1) + ')"/>';
+      }).join("");
+      const angle = phase * 1.7;
+      const satelliteX = centerX + Math.cos(angle) * orbit * 1.28;
+      const satelliteY = centerY + Math.sin(angle) * orbit * .62;
+      return '<g id="motion-graphics-bed" data-asset-preset="' + presetId + '">' + rings +
+        '<circle cx="' + centerX.toFixed(1) + '" cy="' + centerY.toFixed(1) + '" r="10" fill="' + paper + '"/>' +
+        '<circle cx="' + satelliteX.toFixed(1) + '" cy="' + satelliteY.toFixed(1) + '" r="8" fill="' + coral + '"/></g>';
+    }
+
+    if (presetId === "radar-sweep") {
+      const radius = scale * .115;
+      const angle = ((phase * 67) % 360) * Math.PI / 180;
+      const sweepX = centerX + Math.cos(angle) * radius;
+      const sweepY = centerY + Math.sin(angle) * radius;
+      const targets = [0, 1, 2].map((index) => {
+        const a = index * 2.1 + .5;
+        const x = centerX + Math.cos(a) * radius * (.38 + index * .16);
+        const y = centerY + Math.sin(a) * radius * (.38 + index * .16);
+        const ping = .45 + .45 * Math.sin(phase * 4 + index);
+        return '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (5 + ping * 3).toFixed(1) +
+          '" fill="' + (index === 1 ? coral : amber) + '"/>';
+      }).join("");
+      return '<g id="motion-graphics-bed" data-asset-preset="' + presetId + '" fill="none">' +
+        [1, 2, 3].map((index) => '<circle cx="' + centerX + '" cy="' + centerY + '" r="' + (radius * index / 3).toFixed(1) +
+          '" stroke="' + teal + '" stroke-opacity=".55"/>').join("") +
+        '<path d="M' + centerX + " " + centerY + " L" + sweepX.toFixed(1) + " " + sweepY.toFixed(1) +
+        '" stroke="' + amber + '" stroke-width="3"/>' + targets + '</g>';
+    }
+
+    if (presetId === "shield-scan") {
+      const x = centerX - areaWidth * .31;
+      const y = centerY - scale * .12;
+      const w = areaWidth * .62;
+      const h = scale * .24;
+      const scanY = y + h * ((phase * .55) % 1);
+      return '<g id="motion-graphics-bed" data-asset-preset="' + presetId + '" fill="none">' +
+        '<path d="M' + centerX + " " + y + " L" + (x + w) + " " + (y + h * .14) + " V" + (y + h * .55) +
+        " Q" + (x + w * .96) + " " + (y + h * .88) + " " + centerX + " " + (y + h) +
+        " Q" + x + " " + (y + h * .88) + " " + x + " " + (y + h * .55) + " V" + (y + h * .14) + " Z" +
+        '" stroke="' + teal + '" stroke-width="4"/>' +
+        '<path d="M' + (x + 12) + " " + scanY.toFixed(1) + " H" + (x + w - 12) +
+        '" stroke="' + coral + '" stroke-width="3" stroke-dasharray="8 6"/>' +
+        '<path d="M' + (centerX - 22) + " " + (centerY + 7) + " l16 16 32 -38" stroke="' + amber + '" stroke-width="5"/></g>';
+    }
+
+    if (presetId === "terminal-window") {
+      const x = areaX + areaWidth * .06;
+      const y = centerY - scale * .105;
+      const w = areaWidth * .88;
+      const h = scale * .21;
+      const rows = [0, 1, 2, 3].map((index) => {
+        const rowY = y + h * (.34 + index * .15);
+        const barWidth = w * (.35 + random() * .52);
+        const progress = easeOut((localFrame - index * Math.round(fps * .08)) / Math.max(1, Math.round(fps * .35)));
+        return '<path d="M' + (x + 18) + " " + rowY.toFixed(1) + " h" + (barWidth * progress).toFixed(1) +
+          '" stroke="' + (index === 1 ? amber : teal) + '" stroke-width="5" stroke-linecap="round"/>';
+      }).join("");
+      return '<g id="motion-graphics-bed" data-asset-preset="' + presetId + '">' +
+        '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) +
+        '" rx="12" fill="#182838" stroke="#547080" stroke-width="2"/>' +
+        '<path d="M' + x.toFixed(1) + " " + (y + 27).toFixed(1) + " H" + (x + w).toFixed(1) + '" stroke="#547080"/>' +
+        '<circle cx="' + (x + 18) + '" cy="' + (y + 14) + '" r="4" fill="' + coral + '"/>' +
+        '<circle cx="' + (x + 32) + '" cy="' + (y + 14) + '" r="4" fill="' + amber + '"/>' +
+        '<circle cx="' + (x + 46) + '" cy="' + (y + 14) + '" r="4" fill="' + teal + '"/>' + rows + "</g>";
+    }
+
+    if (presetId === "flow-arrows") {
+      const paths = [0, 1, 2].map((index) => {
+        const y = centerY - scale * .075 + index * scale * .075;
+        const offset = ((phase * .24 + index * .23) % 1) * areaWidth;
+        const colour = index === 1 ? amber : teal;
+        const startX = areaX + 8;
+        const endX = areaX + areaWidth - 8;
+        return '<path d="M' + startX + " " + y + " H" + endX +
+          '" stroke="' + colour + '" stroke-width="3" fill="none" opacity=".68"/>' +
+          '<path d="M' + (endX - 12) + " " + (y - 8) + " L" + endX + " " + y + " L" + (endX - 12) + " " + (y + 8) +
+          '" stroke="' + colour + '" stroke-width="3" fill="none"/>' +
+          '<circle cx="' + (startX + offset).toFixed(1) + '" cy="' + y + '" r="6" fill="' + paper + '"/>';
+      }).join("");
+      return '<g id="motion-graphics-bed" data-asset-preset="' + presetId + '">' + paths + "</g>";
+    }
+
+    if (presetId === "metric-ring") {
+      const radius = scale * .09;
+      const progress = .25 + .65 * ((Math.sin(phase * .9) + 1) / 2);
+      const circumference = 2 * Math.PI * radius;
+      return '<g id="motion-graphics-bed" data-asset-preset="' + presetId + '" fill="none">' +
+        '<circle cx="' + centerX + '" cy="' + centerY + '" r="' + radius.toFixed(1) + '" stroke="#304454" stroke-width="16"/>' +
+        '<circle cx="' + centerX + '" cy="' + centerY + '" r="' + radius.toFixed(1) + '" stroke="' + teal + '" stroke-width="16" ' +
+        'stroke-dasharray="' + (circumference * progress).toFixed(1) + " " + circumference.toFixed(1) +
+        '" transform="rotate(-90 ' + centerX + " " + centerY + ')"/>' +
+        '<circle cx="' + centerX + '" cy="' + centerY + '" r="' + (radius * .34).toFixed(1) + '" fill="' + amber + '" stroke="none"/></g>';
+    }
+
+    if (presetId === "grid-reveal") {
+      const cells = Array.from({ length: 16 }, (_, index) => {
+        const column = index % 4;
+        const row = Math.floor(index / 4);
+        const delay = ((index * 7 + seed % 19) % 16) * Math.round(fps * .035);
+        const reveal = easeOut((localFrame - delay) / Math.max(1, Math.round(fps * .3)));
+        const size = areaWidth * .15;
+        const x = areaX + areaWidth * .08 + column * size * 1.35;
+        const y = centerY - size * 1.9 + row * size * 1.3;
+        return '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + size.toFixed(1) +
+          '" height="' + size.toFixed(1) + '" rx="4" fill="' + (index % 5 === 0 ? amber : teal) +
+          '" fill-opacity="' + (.06 + .42 * reveal).toFixed(2) + '" stroke="' + teal + '" stroke-opacity=".26"/>';
+      }).join("");
+      return '<g id="motion-graphics-bed" data-asset-preset="' + presetId + '">' + cells + "</g>";
+    }
+
+    if (presetId === "geometric-stack") {
+      const lift = Math.sin(phase * 1.4) * scale * .008;
+      const x = centerX;
+      const y = centerY + lift;
+      const size = scale * .075;
+      const layers = [0, 1, 2].map((index) => {
+        const offset = index * size * .52;
+        const points = [
+          [x, y - size * .48 - offset],
+          [x + size * .62, y - size * .12 - offset],
+          [x, y + size * .24 - offset],
+          [x - size * .62, y - size * .12 - offset],
+        ].map((point) => point[0].toFixed(1) + "," + point[1].toFixed(1)).join(" ");
+        return '<polygon points="' + points + '" fill="' + (index === 1 ? amber : teal) +
+          '" fill-opacity="' + (.3 + index * .2) + '" stroke="' + paper + '" stroke-opacity=".7" stroke-width="2"/>';
+      }).join("");
+      return '<g id="motion-graphics-bed" data-asset-preset="' + presetId + '">' + layers + "</g>";
+    }
+  }
 
   if (style === "TECH_EXPLAINER") {
     const count = 4 + Math.floor(random() * 3);
