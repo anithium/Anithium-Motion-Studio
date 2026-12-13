@@ -1,6 +1,7 @@
 import cors from "cors";
 import express, { type Express, type RequestHandler } from "express";
 import helmet from "helmet";
+import { prisma } from "./infrastructure/database/prisma.js";
 import { AppError } from "./errors/app-error.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { requireWorkspaceSession } from "./middleware/workspace-auth.js";
@@ -46,6 +47,39 @@ export function createApp(webOrigin: string): Express {
       service: "anithium-motion-studio-api",
       timestamp: new Date().toISOString(),
     });
+  });
+
+  app.get("/api/v1/health/ready", async (_request, response) => {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      const heartbeat = await prisma.serviceHeartbeat.findUnique({
+        where: { service: "render-worker" },
+        select: { isRunning: true, lastHeartbeatAt: true },
+      });
+      const heartbeatFresh = Boolean(
+        heartbeat?.isRunning &&
+        Date.now() - heartbeat.lastHeartbeatAt.getTime() < 90_000,
+      );
+      response.status(heartbeatFresh ? 200 : 503).json({
+        status: heartbeatFresh ? "ready" : "not_ready",
+        service: "anithium-motion-studio-api",
+        checks: {
+          database: "ok",
+          renderWorker: heartbeatFresh ? "ok" : "stale_or_stopped",
+        },
+        timestamp: new Date().toISOString(),
+      });
+    } catch {
+      response.status(503).json({
+        status: "not_ready",
+        service: "anithium-motion-studio-api",
+        checks: {
+          database: "unavailable",
+          renderWorker: "unknown",
+        },
+        timestamp: new Date().toISOString(),
+      });
+    }
   });
 
   app.use("/api/v1/auth", verifyTrustedOrigin, authRouter);
