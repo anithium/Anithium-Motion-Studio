@@ -20,6 +20,7 @@ import {
 } from "../../../lib/api/render-jobs";
 import {
   autoAcquireProjectAssets,
+  autoGenerateProjectVisualLayers,
   deleteProjectAsset,
   formatAssetSize,
   getAssetContentUrl,
@@ -172,6 +173,8 @@ export default function ProjectDetailsPage() {
   const [selectedVideoAssetId, setSelectedVideoAssetId] = useState("");
   const [selectedAudioAssetId, setSelectedAudioAssetId] = useState("");
   const [sceneVisualLayers, setSceneVisualLayers] = useState<ProjectVisualLayerInput[]>([]);
+  const [generatingVisualLayers, setGeneratingVisualLayers] = useState(false);
+  const [visualLayerGenerationMessage, setVisualLayerGenerationMessage] = useState<string | null>(null);
   const [backgroundMusicAssetId, setBackgroundMusicAssetId] = useState("");
   const [backgroundMusicVolume, setBackgroundMusicVolume] = useState(0.16);
   const [backgroundMusicFadeInSeconds, setBackgroundMusicFadeInSeconds] = useState(1.5);
@@ -321,6 +324,7 @@ export default function ProjectDetailsPage() {
     setSelectedVideoAssetId("");
     setSelectedAudioAssetId("");
     setSceneVisualLayers([]);
+    setVisualLayerGenerationMessage(null);
   }
 
   function openNewSceneForm() {
@@ -336,6 +340,7 @@ export default function ProjectDetailsPage() {
     setSceneKicker(scene.kicker ?? "");
     setSceneNarration(scene.narration);
     setSceneVisualLayers(scene.visualLayers ?? []);
+    setVisualLayerGenerationMessage(null);
     setSceneVisualBrief((scene.visualBrief ?? "")
       .replace(/ASSET_PRESET:\s*[a-z-]+/ig, "")
       .replace(/SCENE_TRANSITION:\s*(CUT|WIPE|ZOOM|GLITCH|LIGHT_SWEEP)/ig, "")
@@ -368,6 +373,32 @@ export default function ProjectDetailsPage() {
       scene.assets.find((assignment) => assignment.asset.type === "AUDIO")?.assetId ?? "",
     );
     setSceneFormOpen(true);
+  }
+
+  async function handleGenerateVisualLayers() {
+    if (generatingVisualLayers || project?.status === "ARCHIVED") return;
+    setGeneratingVisualLayers(true);
+    setAssetError(null);
+    setVisualLayerGenerationMessage(null);
+    try {
+      const result = await autoGenerateProjectVisualLayers(projectId);
+      const [latestAssets] = await Promise.all([listProjectAssets(projectId), refreshProject()]);
+      setAssets(latestAssets);
+      const currentSceneLayers = result.added
+        .filter((item) => item.sceneId === editingSceneId)
+        .map((item) => item.layer);
+      if (currentSceneLayers.length > 0) {
+        setSceneVisualLayers((current) => [...current, ...currentSceneLayers].slice(0, 5));
+      }
+      const skippedCount = result.skipped.length;
+      setVisualLayerGenerationMessage(
+        result.message + (skippedCount > 0 ? " " + skippedCount + " scene(s) were skipped because a sticker was unnecessary, already present or unavailable." : ""),
+      );
+    } catch (cause) {
+      setAssetError(cause instanceof Error ? cause.message : "Unable to generate transparent foreground visuals.");
+    } finally {
+      setGeneratingVisualLayers(false);
+    }
   }
 
   function addSceneVisualLayer() {
@@ -1326,17 +1357,28 @@ export default function ProjectDetailsPage() {
                     <div>
                       <p className="overline">FOREGROUND COMPOSITION</p>
                       <strong>Animated stickers &amp; visual layers <span>{sceneVisualLayers.length}/5</span></strong>
-                      <p className="field-help">Add transparent PNGs or illustrations over the background. Each layer has its own placement, timing and animation.</p>
+                      <p className="field-help">Generate a transparent AI sticker automatically or add an existing image. Each layer has independent placement, timing and animation.</p>
                     </div>
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      onClick={addSceneVisualLayer}
-                      disabled={saving || assetsLoading || sceneVisualLayers.length >= 5 || !assets.some((asset) => asset.type === "IMAGE" && asset.id !== selectedImageAssetId && !sceneVisualLayers.some((layer) => layer.assetId === asset.id))}
-                    >
-                      + Add layer
-                    </button>
+                    <div className="scene-visual-layer-actions">
+                      <button
+                        className="primary-button scene-visual-layer-generate"
+                        type="button"
+                        onClick={() => void handleGenerateVisualLayers()}
+                        disabled={saving || generatingVisualLayers || project.status === "ARCHIVED" || project.scenes.length === 0}
+                      >
+                        {generatingVisualLayers ? "Generating…" : "✦ Generate AI stickers"}
+                      </button>
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={addSceneVisualLayer}
+                        disabled={saving || assetsLoading || sceneVisualLayers.length >= 5 || !assets.some((asset) => asset.type === "IMAGE" && asset.id !== selectedImageAssetId && !sceneVisualLayers.some((layer) => layer.assetId === asset.id))}
+                      >
+                        + Add existing
+                      </button>
+                    </div>
                   </div>
+                  {visualLayerGenerationMessage && <p className="inline-success visual-layer-result">{visualLayerGenerationMessage}</p>}
                   {sceneVisualLayers.length > 0 ? (
                     <div className="scene-visual-layer-list">
                       {sceneVisualLayers.map((layer, index) => (
