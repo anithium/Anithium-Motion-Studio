@@ -373,7 +373,11 @@ async function processJob(job: ClaimedRenderJob): Promise<void> {
 
     if (completed.count === 0) {
       await rm(outputPath, { force: true }).catch(() => undefined);
-      console.warn("Discarded output for render job " + job.id + " because its worker lease expired.");
+      await prisma.renderJob.updateMany({
+        where: { id: job.id, status: "CANCELLED", workerLeaseId: job.leaseId },
+        data: { workerLeaseId: null, updatedAt: new Date() },
+      });
+      console.warn("Discarded output for render job " + job.id + " because it was cancelled or its worker lease expired.");
       return;
     }
 
