@@ -12,7 +12,7 @@ function parseId(value: string | string[] | undefined, label: string): string {
 
 export function parseAssetSourceMetadata(body: unknown): assetService.AssetSourceMetadata {
   const input = body && typeof body === "object" ? body as Record<string, unknown> : {};
-  const allowed = ["UNVERIFIED", "ORIGINAL", "CC0", "CC_BY", "CC_BY_SA", "PEXELS", "PIXABAY", "MIXKIT", "OTHER_PERMISSION"] as const;
+  const allowed = ["UNVERIFIED", "ORIGINAL", "PDM", "CC0", "CC_BY", "CC_BY_SA", "OPENVERSE", "PEXELS", "PIXABAY", "MIXKIT", "OTHER_PERMISSION"] as const;
   const rawLicense = typeof input.license === "string" ? input.license : "UNVERIFIED";
   if (!allowed.includes(rawLicense as typeof allowed[number])) {
     throw new AppError(400, "ASSET_LICENSE_INVALID", "Choose a supported asset licence value.");
@@ -30,6 +30,18 @@ export function parseAssetSourceMetadata(body: unknown): assetService.AssetSourc
     }
   }
 
+  const licenseUrl = typeof input.licenseUrl === "string" ? input.licenseUrl.trim() : "";
+  if (licenseUrl) {
+    if (licenseUrl.length > 500) throw new AppError(400, "ASSET_LICENSE_URL_INVALID", "The licence URL is too long.");
+    let parsed: URL;
+    try { parsed = new URL(licenseUrl); } catch {
+      throw new AppError(400, "ASSET_LICENSE_URL_INVALID", "Enter a valid licence URL.");
+    }
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      throw new AppError(400, "ASSET_LICENSE_URL_INVALID", "Only HTTP and HTTPS licence URLs are allowed.");
+    }
+  }
+
   const attribution = typeof input.attribution === "string" ? input.attribution.trim() : "";
   if (attribution.length > 300) {
     throw new AppError(400, "ASSET_ATTRIBUTION_INVALID", "Attribution text must be 300 characters or fewer.");
@@ -39,6 +51,7 @@ export function parseAssetSourceMetadata(body: unknown): assetService.AssetSourc
     license: rawLicense as assetService.AssetSourceMetadata["license"],
     ...(sourceUrl ? { sourceUrl } : {}),
     ...(attribution ? { attribution } : {}),
+    ...(licenseUrl ? { licenseUrl } : {}),
   };
 }
 
