@@ -77,6 +77,23 @@ test("one Gemini adapter builds requests for both structured text and speech", (
   assert.equal(input[0]?.content[0]?.text, "AI agents ko safe rakhna zaroori hai.");
 });
 
+test("builds Gemini native image generation requests with scene aspect ratio and 1K output", () => {
+  const image = buildGeminiInteractionBody({
+    task: "image",
+    model: "gemini-nano-banana-3",
+    prompt: "A refined server architecture illustration.",
+    aspectRatio: "9:16",
+  });
+  assert.equal(image.model, "gemini-nano-banana-3");
+  assert.deepEqual(image.input, [{ type: "text", text: "A refined server architecture illustration." }]);
+  assert.deepEqual(image.response_format, {
+    type: "image",
+    mime_type: "image/png",
+    aspect_ratio: "9:16",
+    image_size: "1K",
+  });
+});
+
 for (const quotaStatus of [401, 403, 429]) {
   test("fails over to the next Google project after HTTP " + quotaStatus, async () => {
     const usedKeys: string[] = [];
