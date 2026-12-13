@@ -62,7 +62,7 @@ export async function createProjectRenderJob(projectId: string) {
     throw new AppError(
       409,
       "RENDER_ALREADY_ACTIVE",
-      "This project already has a render queued or in progress. Cancel it or wait for it to finish before starting another.",
+      "This project already has a render queued or in progress. Wait for it to finish before starting another.",
     );
   }
 
