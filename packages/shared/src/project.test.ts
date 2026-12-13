@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   createProjectInputSchema,
   listProjectsQuerySchema,
+  projectSceneInputSchema,
   updateProjectInputSchema,
 } from "./project.js";
 
@@ -106,5 +107,59 @@ test("validates up to twelve independent sound-effect and ambience layers", () =
   assert.equal(updateProjectInputSchema.safeParse({
     expectedVersion: 1,
     audioLayers: Array.from({ length: 13 }, (_, index) => ({ ...layers[0], id: "layer-" + index })),
+  }).success, false);
+});
+
+
+test("validates scene visual layers, placement, timing and animation presets", () => {
+  const validLayer = {
+    id: "security-shield",
+    assetId: "asset-shield",
+    role: "STICKER" as const,
+    x: 0.68,
+    y: 0.24,
+    width: 0.24,
+    height: 0.24,
+    rotation: -8,
+    opacity: 0.92,
+    startSeconds: 0.3,
+    durationSeconds: 4.5,
+    entrance: "POP" as const,
+    loop: "FLOAT" as const,
+    exit: "FADE" as const,
+  };
+  const parsed = projectSceneInputSchema.parse({
+    title: "Isolate the data",
+    durationSeconds: 5,
+    assetIds: ["asset-background", "asset-shield"],
+    visualLayers: [validLayer],
+  });
+  assert.deepEqual(parsed.visualLayers, [validLayer]);
+
+  assert.equal(projectSceneInputSchema.safeParse({
+    title: "Missing layer asset",
+    visualLayers: [validLayer],
+  }).success, true);
+
+  assert.equal(projectSceneInputSchema.safeParse({
+    title: "Out of bounds layer",
+    visualLayers: [{ ...validLayer, x: 0.9, width: 0.2 }],
+  }).success, false);
+  assert.equal(projectSceneInputSchema.safeParse({
+    title: "Too many visual layers",
+    visualLayers: Array.from({ length: 6 }, (_, index) => ({
+      ...validLayer,
+      id: "layer-" + index,
+      assetId: "asset-" + index,
+    })),
+  }).success, false);
+  assert.equal(projectSceneInputSchema.safeParse({
+    title: "Late visual layer",
+    durationSeconds: 4,
+    visualLayers: [validLayer],
+  }).success, false);
+  assert.equal(projectSceneInputSchema.safeParse({
+    title: "Duplicate visual layer IDs",
+    visualLayers: [{ ...validLayer }, { ...validLayer, assetId: "another-image" }],
   }).success, false);
 });
