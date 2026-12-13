@@ -471,3 +471,27 @@ test("does not add a transition overlay when a scene uses a clean cut", () => {
   });
   assert.doesNotMatch(createFrameSvg(cutManifest, 0), /id="scene-transition"/);
 });
+
+
+test("renders every selectable kinetic headline animation mode", () => {
+  const modes = ["TYPE_ON", "POP_BURST", "ROTATE_IN", "FLIP_UP", "SLIDE_UP"] as const;
+  for (const mode of modes) {
+    const modeManifest = renderManifestSchema.parse({
+      version: 1,
+      width: 1080,
+      height: 1920,
+      fps: 30,
+      scenes: [{
+        id: "title-motion-" + mode.toLowerCase(),
+        visualType: "KINETIC_TYPOGRAPHY",
+        headline: "ANIMATED HEADLINE",
+        visualDirection: "TITLE_MOTION: " + mode + ".",
+        durationFrames: 120,
+      }],
+    });
+    const firstFrame = createFrameSvg(modeManifest, 1);
+    const laterFrame = createFrameSvg(modeManifest, 30);
+    assert.match(firstFrame, new RegExp('data-title-motion="' + mode + '"'));
+    assert.notEqual(firstFrame, laterFrame, mode + " should animate across frames.");
+  }
+});
