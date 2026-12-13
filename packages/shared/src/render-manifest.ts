@@ -8,6 +8,7 @@ export const renderSceneSchema = z.object({
   headline: z.string().min(1).max(160),
   body: z.string().max(240).optional(),
   narration: z.string().max(6000).optional(),
+  visualDirection: z.string().max(3000).optional(),
   captionSegments: z.array(z.object({
     text: z.string().trim().min(1).max(240),
     startSeconds: z.number().min(0),
