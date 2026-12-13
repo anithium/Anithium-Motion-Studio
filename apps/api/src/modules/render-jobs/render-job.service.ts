@@ -54,6 +54,18 @@ export function fitSceneFrameDurations(sceneFrames: number[], requestedFrames: n
 }
 
 export async function createProjectRenderJob(projectId: string) {
+  const activeJob = await prisma.renderJob.findFirst({
+    where: { projectId, status: { in: ["QUEUED", "RENDERING"] } },
+    select: { id: true },
+  });
+  if (activeJob) {
+    throw new AppError(
+      409,
+      "RENDER_ALREADY_ACTIVE",
+      "This project already has a render queued or in progress. Cancel it or wait for it to finish before starting another.",
+    );
+  }
+
   const project = await prisma.project.findFirst({
     where: { id: projectId, archivedAt: null },
     include: {
@@ -209,4 +221,44 @@ export async function getRenderJob(renderJobId: string) {
   }
 
   return job;
+}
+
+export async function cancelRenderJob(renderJobId: string) {
+  const cancelled = await prisma.renderJob.updateMany({
+    where: {
+      id: renderJobId,
+      status: { in: ["QUEUED", "RENDERING"] },
+    },
+    data: {
+      status: "CANCELLED",
+      errorCode: "RENDER_CANCELLED",
+      errorMessage: "Cancelled by user.",
+      finishedAt: new Date(),
+      outputStorageKey: null,
+      // Keep the active worker lease until that worker observes cancellation
+      // and terminates FFmpeg. Queued jobs have no lease to retain.
+    },
+  });
+
+  if (cancelled.count === 0) {
+    const current = await prisma.renderJob.findUnique({
+      where: { id: renderJobId },
+      select: { id: true, status: true },
+    });
+    if (!current) {
+      throw new AppError(404, "RENDER_JOB_NOT_FOUND", "The requested render job was not found.");
+    }
+    throw new AppError(
+      409,
+      "RENDER_NOT_CANCELLABLE",
+      current.status === "CANCELLED"
+        ? "This render has already been cancelled."
+        : "Only queued or currently rendering jobs can be cancelled.",
+    );
+  }
+
+  return prisma.renderJob.findUniqueOrThrow({
+    where: { id: renderJobId },
+    select: renderJobSelect,
+  });
 }
