@@ -507,7 +507,7 @@ export function createMotionGraphicsBed(scene: RenderScene, width: number, heigh
         '" stroke="' + teal + '" stroke-width="4"/>' +
         '<path d="M' + (x + 12) + " " + scanY.toFixed(1) + " H" + (x + w - 12) +
         '" stroke="' + coral + '" stroke-width="3" stroke-dasharray="8 6"/>' +
-        '<path d="M' + (centerX - 22) + " " + (centerY + 7) + " l16 16 32 -38" stroke="' + amber + '" stroke-width="5"/></g>';
+        '<path d="M' + (centerX - 22) + " " + (centerY + 7) + " l16 16 32 -38" + '" stroke="' + amber + '" stroke-width="5"/></g>';
     }
 
     if (presetId === "terminal-window") {
