@@ -326,7 +326,7 @@ test("terminates an active FFmpeg video extraction when the render is cancelled"
         id: "long-video-scene",
         visualType: "VIDEO",
         headline: "CANCEL THIS RENDER",
-        durationFrames: 10800,
+        durationFrames: 2160,
         videoAsset: {
           storageKey: "videos/long-background.mp4",
           mimeType: "video/mp4",
