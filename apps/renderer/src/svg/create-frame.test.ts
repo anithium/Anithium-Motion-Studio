@@ -118,7 +118,7 @@ test("uses the supplied official Anithium logo without changing its geometry", (
   assert.match(svg, /id="anithium-official-logo"/);
   assert.match(svg, /M 540 389 L 618 524/);
   assert.match(svg, /fill="#75C6B5"/);
-  assert.match(svg, /transform="translate\\(76 106\\) scale\\(0\\.0691\\)"/);
+  assert.ok(svg.includes('transform="translate(76 106) scale(0.0691)"'));
   assert.doesNotMatch(svg, /id="anithium-monogram"/);
   assert.doesNotMatch(svg, /ANITHIUM \/ MOTION SYSTEM/);
   assert.doesNotMatch(svg, /ANITHIUM \/ MOTION STUDIO/);
