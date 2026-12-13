@@ -355,7 +355,7 @@ export function SceneTimeline({
       try { video.currentTime = targetTime; } catch { /* video metadata is not ready yet */ }
       void video.play().catch(() => undefined);
     }
-  }, [backgroundVideoUrl, previewScene?.id, previewShouldPlay]);
+  }, [backgroundVideoUrl, previewScene?.id, previewShouldPlay, previewLocalFrame, fps]);
 
   const previewSource = useMemo(() => {
     if (!selectedScene || !previewScene) return null;
@@ -450,8 +450,8 @@ export function SceneTimeline({
             </div>
           </div>
 
-          <audio ref={masterAudioRef} src={masterVoiceoverUrl ?? undefined} preload="auto" />
-          <audio ref={sceneAudioRef} src={sceneAudioUrl ?? undefined} preload="auto" crossOrigin="use-credentials" />
+          <audio ref={masterAudioRef} src={masterVoiceoverUrl ?? undefined} preload="auto" crossOrigin="use-credentials" />
+          <audio ref={sceneAudioRef} key={sceneAudioUrl ?? "no-scene-audio"} src={sceneAudioUrl ?? undefined} preload="auto" crossOrigin="use-credentials" />
           {previewAudioError && <p className="timeline-help">{previewAudioError}</p>}
           <div className="scene-preview-controls">
             <div className="scene-preview-meta">
