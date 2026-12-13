@@ -111,7 +111,7 @@ export default function ProjectDetailsPage() {
   const [sceneVisualBrief, setSceneVisualBrief] = useState("");
   const [sceneVisualType, setSceneVisualType] = useState<ProjectSceneInput["visualType"]>("KINETIC_TYPOGRAPHY");
   const [sceneDuration, setSceneDuration] = useState(5);
-  const [sceneAccentColor, setSceneAccentColor] = useState("#3DE0EE");
+  const [sceneAccentColor, setSceneAccentColor] = useState("#75C6B5");
   const [selectedImageAssetId, setSelectedImageAssetId] = useState("");
   const [selectedVideoAssetId, setSelectedVideoAssetId] = useState("");
   const [selectedAudioAssetId, setSelectedAudioAssetId] = useState("");
@@ -205,7 +205,7 @@ export default function ProjectDetailsPage() {
     setSceneVisualBrief("");
     setSceneVisualType("KINETIC_TYPOGRAPHY");
     setSceneDuration(5);
-    setSceneAccentColor("#3DE0EE");
+    setSceneAccentColor("#75C6B5");
     setSelectedImageAssetId("");
     setSelectedVideoAssetId("");
     setSelectedAudioAssetId("");
@@ -226,7 +226,7 @@ export default function ProjectDetailsPage() {
     setSceneVisualBrief(scene.visualBrief ?? "");
     setSceneVisualType(scene.visualType);
     setSceneDuration(scene.durationSeconds);
-    setSceneAccentColor(scene.accentColor ?? "#3DE0EE");
+    setSceneAccentColor(scene.accentColor ?? "#75C6B5");
     setSelectedImageAssetId(
       scene.assets.find((assignment) => assignment.asset.type === "IMAGE")?.assetId ?? "",
     );
