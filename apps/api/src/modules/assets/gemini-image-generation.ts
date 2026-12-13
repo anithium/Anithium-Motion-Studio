@@ -1,7 +1,7 @@
 import type { ProjectAspectRatio } from "@anithium/shared";
 import { env } from "../../config/env.js";
 import { AppError } from "../../errors/app-error.js";
-import { getAiProvider } from "../ai/provider-registry.js";
+import { googleCloudAuthenticator } from "../../infrastructure/google-cloud-auth.js";
 import type { AutoAssetSceneContext } from "./auto-asset-planner.js";
 
 export type GeneratedSceneImage = {
@@ -124,40 +124,96 @@ function providerErrorMessage(payload: unknown): string | undefined {
   return typeof payload.error.message === "string" ? payload.error.message.slice(0, 400) : undefined;
 }
 
+export function buildGeminiPlatformImageRequest(
+  model: string,
+  prompt: string,
+  aspectRatio: ProjectAspectRatio,
+  options: SceneImageGenerationOptions = {},
+): Record<string, unknown> {
+  const transparentBackground = options.transparentBackground === true;
+  return {
+    model,
+    background: false,
+    store: false,
+    input: [{
+      type: "user_input",
+      content: [{ type: "text", text: prompt }],
+    }],
+    response_format: [{
+      type: "image",
+      mime_type: "image/png",
+      image_size: transparentBackground ? "2K" : "1K",
+      aspect_ratio: transparentBackground ? "1:1" : aspectRatio,
+      background: transparentBackground ? "transparent" : "opaque",
+      delivery: "inline",
+    }],
+    generation_config: { thinking_level: "medium" },
+  };
+}
+
 export async function generateSceneImage(
   scene: AutoAssetSceneContext,
   aspectRatio: ProjectAspectRatio,
   options: SceneImageGenerationOptions = {},
 ): Promise<GeneratedSceneImage> {
-  const provider = getAiProvider();
-  if (!provider.isConfigured()) {
-    throw new AppError(503, "AI_IMAGE_PROVIDER_NOT_CONFIGURED", "Configure the Gemini API key to generate custom scene images.");
+  let projectId: string;
+  let accessToken: string;
+  try {
+    [projectId, accessToken] = await Promise.all([
+      googleCloudAuthenticator.getProjectId(),
+      googleCloudAuthenticator.getAccessToken(),
+    ]);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw new AppError(
+      503,
+      "GOOGLE_CLOUD_IMAGE_AUTH_REQUIRED",
+      "Set up Google Cloud Application Default Credentials to use Nano Banana image generation.",
+    );
   }
 
-  const response = await provider.generate({
-    task: "image",
-    model: env.GEMINI_IMAGE_MODEL,
-    prompt: buildSceneImagePrompt(scene, aspectRatio, options),
-    aspectRatio,
-    ...(options.transparentBackground ? { transparentBackground: true } : {}),
-  }, env.GEMINI_IMAGE_TIMEOUT_MS);
+  const requestUrl = "https://aiplatform.googleapis.com/v1beta1/projects/" +
+    encodeURIComponent(projectId) + "/locations/global/interactions";
+  let response: Response;
+  try {
+    response = await fetch(requestUrl, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + accessToken,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(buildGeminiPlatformImageRequest(
+        env.GEMINI_IMAGE_MODEL,
+        buildSceneImagePrompt(scene, aspectRatio, options),
+        aspectRatio,
+        options,
+      )),
+      signal: AbortSignal.timeout(env.GEMINI_IMAGE_TIMEOUT_MS),
+    });
+  } catch {
+    throw new AppError(502, "AI_IMAGE_PROVIDER_UNAVAILABLE", "Google Cloud image generation could not be reached. Licensed media discovery will be used as a fallback.");
+  }
 
   const payload: unknown = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 429) {
-      throw new AppError(429, "AI_IMAGE_RATE_LIMITED", "The Gemini image-generation quota was reached. Try again later or use licensed media discovery.");
+    if (response.status === 429 || response.status === 429) {
+      throw new AppError(429, "AI_IMAGE_RATE_LIMITED", "The Nano Banana image-generation quota was reached. Licensed media discovery will be used instead.");
     }
     const detail = providerErrorMessage(payload);
-    console.warn("Gemini image generation failed:", response.status, detail ?? "No provider message.");
-    throw new AppError(502, "AI_IMAGE_GENERATION_FAILED", "Gemini could not generate this scene image. Licensed media discovery will be used instead.");
+    console.warn("Google Cloud Nano Banana image generation failed:", response.status, detail ?? "No provider message.");
+    throw new AppError(
+      502,
+      "AI_IMAGE_GENERATION_FAILED",
+      "Nano Banana could not generate this scene image. Check Google Cloud IAM, billing, API enablement and model access; licensed media discovery will be used instead.",
+    );
   }
 
   const generated = decodeGeneratedSceneImage(payload);
   if (!generated) {
-    throw new AppError(502, "AI_IMAGE_OUTPUT_INVALID", "Gemini did not return a valid PNG or JPEG image. Licensed media discovery will be used instead.");
+    throw new AppError(502, "AI_IMAGE_OUTPUT_INVALID", "Nano Banana did not return a valid inline PNG or JPEG image. Licensed media discovery will be used instead.");
   }
   if (options.transparentBackground && (generated.mimeType !== "image/png" || !pngHasAlphaChannel(generated.buffer))) {
-    throw new AppError(502, "AI_IMAGE_TRANSPARENCY_MISSING", "Gemini did not return a PNG with a transparency channel. Please regenerate the visual layer.");
+    throw new AppError(502, "AI_IMAGE_TRANSPARENCY_MISSING", "Nano Banana did not return a PNG with a transparency channel. Please regenerate the visual layer.");
   }
 
   return { ...generated, model: env.GEMINI_IMAGE_MODEL };
