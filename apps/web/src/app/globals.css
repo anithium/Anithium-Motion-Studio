@@ -759,3 +759,61 @@ html[data-theme="light"] .error-panel,html[data-theme="light"] .inline-error{col
 @media (max-width: 520px) {
   .asset-source-grid { grid-template-columns: 1fr; }
 }
+
+.audio-studio-panel {
+  display: grid;
+  gap: 15px;
+  padding: 18px;
+  border: 1px solid #304454;
+  border-radius: 9px;
+  background: #142331;
+}
+.audio-track-status {
+  padding: 6px 8px;
+  border: 1px solid rgba(117,198,181,.28);
+  border-radius: 4px;
+  color: #9BCFC4;
+  font-size: 8px;
+  letter-spacing: .9px;
+}
+.audio-studio-fields {
+  display: grid;
+  grid-template-columns: minmax(220px,1.5fr) repeat(3,minmax(130px,1fr));
+  align-items: end;
+  gap: 12px;
+}
+.audio-track-select .field-help,.audio-range-field .field-help {
+  margin-top: 5px;
+}
+.audio-range-field > span:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.audio-range-field strong {
+  color: #9BCFC4;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.audio-range-field input[type="range"] {
+  width: 100%;
+  min-height: 38px;
+  accent-color: #75C6B5;
+}
+.audio-studio-fields input[type="number"],.audio-studio-fields select {
+  width: 100%;
+  min-width: 0;
+}
+.audio-studio-panel .form-actions {
+  margin-top: 14px;
+}
+@media (max-width: 900px) {
+  .audio-studio-fields {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+}
+@media (max-width: 520px) {
+  .audio-studio-panel { padding: 12px; }
+  .audio-studio-fields { grid-template-columns: 1fr; }
+}
