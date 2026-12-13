@@ -383,7 +383,7 @@ export function createMotionGraphicsBed(scene: RenderScene, width: number, heigh
   const coral = "#F17D78";
   const paper = "#F4F6F7";
   const entrance = easeOut((localFrame - Math.round(fps * .16)) / Math.max(1, Math.round(fps * .58)));
-  const presetId = /ASSET_PRESET:\s*([a-z-]+)/i.exec(direction)?.[1] ?? "";
+  const presetId = (/ASSET_PRESET:\s*([a-z-]+)/i.exec(direction)?.[1] ?? "").toLowerCase();
   const presetOpacity = (.2 + .8 * entrance).toFixed(2);
   const presetStroke = ' stroke-linecap="round" stroke-linejoin="round"';
 
