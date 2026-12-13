@@ -317,18 +317,74 @@ export function createKineticNarration(scene: RenderScene, width: number, height
     "</g>";
 }
 
-export function createPresenterCharacter(width: number, height: number, localFrame: number, fps: number): string {
+export function createPresenterCharacter(
+  width: number,
+  height: number,
+  localFrame: number,
+  fps: number,
+  scene: RenderScene,
+): string {
   const time = localFrame / fps;
   const enter = easeOut(localFrame / Math.max(1, Math.round(fps * 0.72)));
   const slideX = Math.round((1 - enter) * 205);
-  const bob = Math.sin(time * 4.2) * 4;
-  const armAngle = Math.sin(time * 2.8) * 17 - 10;
+  const captions = scene.captionSegments ?? [];
+  const activeCaption = captions.find((segment) =>
+    time >= segment.startSeconds && time < segment.endSeconds,
+  );
+  let speechText = "";
+  let speechProgress = 0;
+  let speaking = false;
+
+  if (captions.length > 0) {
+    if (activeCaption) {
+      speechText = activeCaption.text;
+      speechProgress = clamp(
+        (time - activeCaption.startSeconds) / (activeCaption.endSeconds - activeCaption.startSeconds),
+        0,
+        .999,
+      );
+      speaking = true;
+    }
+  } else {
+    const narration = scene.narration?.trim() ?? "";
+    const words = narration.split(/\\s+/).filter(Boolean);
+    const estimatedSpeechDuration = Math.min(scene.durationFrames / fps, words.length / 2.55);
+    if (narration && estimatedSpeechDuration > 0 && time < estimatedSpeechDuration) {
+      speechText = narration;
+      speechProgress = clamp(time / estimatedSpeechDuration, 0, .999);
+      speaking = true;
+    }
+  }
+
+  const speechCharacters = Array.from(speechText.toLowerCase()).filter((character) => /[a-z]/.test(character));
+  const characterIndex = Math.min(
+    Math.max(0, speechCharacters.length - 1),
+    Math.floor(speechProgress * Math.max(1, speechCharacters.length)),
+  );
+  const currentCharacter = speechCharacters[characterIndex] ?? "";
+  const viseme = !speaking ? "REST"
+    : /[a]/.test(currentCharacter) ? "OPEN"
+    : /[eiy]/.test(currentCharacter) ? "WIDE"
+    : /[ouw]/.test(currentCharacter) ? "ROUND"
+    : /[bmp]/.test(currentCharacter) ? "CLOSED"
+    : "NARROW";
+  const mouthMarkup = viseme === "OPEN"
+    ? '<ellipse cx="143" cy="187" rx="9" ry="11" fill="#773E48"/><path d="M135 187 Q143 198 151 187" fill="none" stroke="#F08A86" stroke-width="2"/>'
+    : viseme === "ROUND"
+      ? '<ellipse cx="143" cy="187" rx="6" ry="9" fill="#773E48"/><ellipse cx="143" cy="189" rx="3" ry="3" fill="#F08A86"/>'
+      : viseme === "WIDE"
+        ? '<ellipse cx="143" cy="186" rx="12" ry="5" fill="#773E48"/><path d="M132 187 Q143 193 154 187" fill="none" stroke="#F08A86" stroke-width="2"/>'
+        : viseme === "NARROW"
+          ? '<ellipse cx="143" cy="187" rx="7" ry="4" fill="#773E48"/>'
+          : '<path d="M134 185 Q143 191 152 185" fill="none" stroke="#8D4C50" stroke-width="3" stroke-linecap="round"/>';
+
+  const emphasis = /\\b(important|critical|secure|security|threat|danger|protect|remember|never|always)\\b/i.test(speechText) || /[!?]/.test(speechText);
+  const gestureBeat = speaking ? Math.sin(speechProgress * Math.PI) : 0;
+  const bob = Math.sin(time * 4.2) * 2.2 + gestureBeat * (emphasis ? 3.8 : 1.6);
+  const armAngle = Math.sin(time * 2.8) * 4 - 9 - gestureBeat * (emphasis ? 26 : 14);
+  const leftArmAngle = Math.sin(time * 2.2) * 2 + gestureBeat * (emphasis ? 16 : 8);
   const cycle = localFrame % Math.max(1, Math.round(fps * 3.4));
   const blinking = cycle < 3;
-  const mouthOpen = Math.sin(time * 14) > -0.1;
-  const mouthMarkup = mouthOpen
-    ? '<ellipse cx="143" cy="186" rx="9" ry="7" fill="#773E48"/><path d="M136 188 Q143 194 150 188" fill="none" stroke="#F08A86" stroke-width="2"/>'
-    : '<path d="M134 185 Q143 191 152 185" fill="none" stroke="#8D4C50" stroke-width="3" stroke-linecap="round"/>';
   const eyesMarkup = blinking
     ? '<path d="M104 139 Q115 133 126 139 M158 139 Q169 133 180 139" fill="none" stroke="#142A3A" stroke-width="4" stroke-linecap="round"/>'
     : '<ellipse cx="115" cy="140" rx="10" ry="13" fill="#F7FBFE"/><ellipse cx="169" cy="140" rx="10" ry="13" fill="#F7FBFE"/><ellipse cx="117" cy="142" rx="5" ry="8" fill="#1B9EBA"/><ellipse cx="171" cy="142" rx="5" ry="8" fill="#1B9EBA"/><circle cx="119" cy="138" r="2.5" fill="#FFFFFF"/><circle cx="173" cy="138" r="2.5" fill="#FFFFFF"/>';
@@ -336,14 +392,17 @@ export function createPresenterCharacter(width: number, height: number, localFra
   const x = Math.round(width * 0.625) + slideX;
   const y = Math.round(height * 0.35 + bob);
 
-  return '<g id="anime-presenter" data-speaking="' + (mouthOpen ? "true" : "false") +
+  return '<g id="anime-presenter" data-speaking="' + (speaking ? "true" : "false") +
+    '" data-viseme="' + viseme.toLowerCase() + '" data-gesture="' + (emphasis && speaking ? "emphasis" : speaking ? "talking" : "rest") +
     '" opacity="' + enter.toFixed(3) + '" transform="translate(' + x + " " + y + ') scale(' + (0.78 + 0.04 * enter).toFixed(3) + ')">' +
     '<ellipse cx="144" cy="520" rx="85" ry="12" fill="#02080D" opacity=".45"/>' +
     '<path d="M80 250 Q94 222 119 218 L167 218 Q196 225 211 256 L233 429 Q221 471 188 480 L91 480 Q59 465 58 429 Z" fill="#102E43" stroke="#75C6B5" stroke-width="4"/>' +
     '<path d="M120 224 L144 270 L169 224 L157 322 L132 322 Z" fill="#F4F6F7"/>' +
     '<path d="M132 274 L144 305 L156 274" fill="none" stroke="#F17D78" stroke-width="5" stroke-linecap="round"/>' +
+    '<g transform="rotate(' + leftArmAngle.toFixed(2) + ' 78 280)">' +
     '<path d="M99 243 L76 279 L61 390 Q62 416 84 416 L108 324" fill="#153D55" stroke="#3B9BB1" stroke-width="4" stroke-linejoin="round"/>' +
     '<circle cx="78" cy="410" r="18" fill="#E7AA8D"/>' +
+    '</g>' +
     '<g transform="rotate(' + armAngle.toFixed(2) + ' 203 267)">' +
     '<path d="M188 247 Q214 239 228 262 L255 350 Q264 371 246 382 Q226 389 216 367 L190 301" fill="#153D55" stroke="#75C6B5" stroke-width="4" stroke-linejoin="round"/>' +
     '<path d="M243 372 Q254 365 266 376 L276 392 Q278 405 265 410 L245 401 Q233 391 243 372 Z" fill="#E7AA8D" stroke="#B97868" stroke-width="2"/>' +
