@@ -23,7 +23,7 @@ function requireUrl(name) {
 }
 
 function apiUrl(path) {
-  return new URL(path.replace(/^\/+//, ""), apiBase.toString().replace(/\/+$/, "") + "/");
+  return new URL(path.replace(/^\/+/, ""), apiBase.toString().replace(/\/+$/, "") + "/");
 }
 
 async function request(url, options = {}) {
