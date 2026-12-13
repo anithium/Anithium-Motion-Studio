@@ -97,8 +97,8 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
   };
 
   let lines = buildLines(fontSize);
-  if (lines.length > 3) {
-    fontSize = clamp(Math.round(width * 0.055), 26, 62);
+  while (lines.length > 3 && fontSize > 20) {
+    fontSize = Math.max(20, fontSize - 2);
     lines = buildLines(fontSize);
   }
 
@@ -137,7 +137,6 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
   const ruleY = Math.round(height * 0.485);
   const ruleProgress = easeOut((localFrame - Math.round(fps * 0.18)) / Math.max(1, Math.round(fps * 0.72)));
   const ruleWidth = Math.round(width * 0.84 * ruleProgress);
-  const direction = scene.visualDirection?.toUpperCase() ?? "";
   const kickerLabel = direction.includes("MOTION_STYLE: DATA_STORY") ? "INSIGHT / VISUALISED" :
     direction.includes("MOTION_STYLE: TECH_EXPLAINER") ? "SYSTEMS / EXPLAINED" :
     direction.includes("MOTION_STYLE: ABSTRACT_TECH") ? "IDEAS / IN MOTION" : kicker.toUpperCase();
@@ -230,7 +229,7 @@ export function createKineticNarration(scene: RenderScene, width: number, height
   const barY = yStart - Math.round(fontSize * 0.82);
   const barWidth = Math.round(width * captionWidth * easeOut(segmentProgress));
   return '<g id="kinetic-narration" data-segment-index="' + segmentIndex + '" data-word-count="' + visibleWords + '">' +
-    '<rect x="' + barX + '" y="' + (barY - 4) + '" width="' + Math.round(width * 0.84) +
+    '<rect x="' + barX + '" y="' + (barY - 4) + '" width="' + Math.round(width * captionWidth) +
     '" height="3" rx="2" fill="#2A4051"/>' +
     '<rect x="' + barX + '" y="' + (barY - 4) + '" width="' + barWidth +
     '" height="3" rx="2" fill="#75C6B5"/>' +
