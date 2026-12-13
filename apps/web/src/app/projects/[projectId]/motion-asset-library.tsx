@@ -78,7 +78,7 @@ export function MotionAssetLibrary({
   disabled = false,
 }: {
   selectedPresetId: MotionAssetPresetId | "";
-  onSelect: (preset: MotionAssetPreset) => void;
+  onSelect: (preset: MotionAssetPreset | null) => void;
   disabled?: boolean;
 }) {
   const [category, setCategory] = useState<(typeof categories)[number]>("All");
@@ -124,7 +124,7 @@ export function MotionAssetLibrary({
         <div className="asset-empty">No motion assets match that search.</div>
       )}
       {selectedPresetId && (
-        <button type="button" className="text-action danger-text-action motion-asset-clear" disabled={disabled} onClick={() => onSelect({ id: "" as MotionAssetPresetId, name: "", category: "Editorial", description: "", tags: [] })}>
+        <button type="button" className="text-action danger-text-action motion-asset-clear" disabled={disabled} onClick={() => onSelect(null)}>
           Remove selected motion asset
         </button>
       )}
