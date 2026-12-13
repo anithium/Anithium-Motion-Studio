@@ -7,6 +7,7 @@ import {
   createProjectInputSchema,
   listProjectsQuerySchema,
   updateProjectInputSchema,
+  renderManifestSchema,
 } from "@anithium/shared";
 import { AppError } from "../../errors/app-error.js";
 import { prisma } from "../../infrastructure/database/prisma.js";
@@ -388,6 +389,88 @@ test("permanently deletes project records, media files and completed/active rend
   } finally {
     await Promise.all(filesToClean.map((filePath) => rm(filePath, { force: true }).catch(() => undefined)));
     if (projectId) await prisma.project.delete({ where: { id: projectId } }).catch(() => undefined);
+    await prisma.$disconnect();
+  }
+});
+
+
+test("persists background music settings and includes the track in render manifests", async () => {
+  await prisma.$connect();
+  const title = "background-music-" + randomUUID();
+  const storageKey = "audios/background-music-" + randomUUID() + ".wav";
+  let projectId: string | undefined;
+  let musicAssetId: string | undefined;
+
+  try {
+    const project = await createProject(createProjectInputSchema.parse({
+      title,
+      aspectRatio: "9:16",
+      scenes: [{
+        title: "Opening",
+        headline: "A CLEAR STORY",
+        narration: "Keep the voice clear above the music.",
+        visualType: "KINETIC_TYPOGRAPHY",
+        durationSeconds: 5,
+      }],
+    }));
+    projectId = project.id;
+
+    const musicAsset = await prisma.mediaAsset.create({
+      data: {
+        projectId,
+        type: "AUDIO",
+        originalName: "licensed-background-music.wav",
+        storageKey,
+        mimeType: "audio/wav",
+        sizeBytes: BigInt(1024),
+        checksumSha256: "e".repeat(64),
+        durationSeconds: 30,
+        metadata: {
+          source: { license: "CC0", sourceUrl: "https://example.com/music" },
+        },
+      },
+    });
+    musicAssetId = musicAsset.id;
+
+    const updated = await updateProject(projectId, updateProjectInputSchema.parse({
+      expectedVersion: 1,
+      backgroundMusicAssetId: musicAsset.id,
+      backgroundMusicVolume: 0.14,
+      backgroundMusicFadeInSeconds: 1,
+      backgroundMusicFadeOutSeconds: 2,
+    }));
+    assert.equal(updated.backgroundMusicAssetId, musicAsset.id);
+    assert.equal(updated.backgroundMusicVolume, 0.14);
+    assert.equal(updated.backgroundMusicFadeInSeconds, 1);
+    assert.equal(updated.backgroundMusicFadeOutSeconds, 2);
+
+    const job = await createProjectRenderJob(projectId);
+    const manifest = renderManifestSchema.parse(job.manifest);
+    assert.deepEqual(manifest.musicTrack, {
+      storageKey,
+      mimeType: "audio/wav",
+      volume: 0.14,
+      fadeInSeconds: 1,
+      fadeOutSeconds: 2,
+    });
+
+    await assert.rejects(
+      () => updateProject(projectId!, updateProjectInputSchema.parse({
+        expectedVersion: 2,
+        scenes: [{
+          title: "Opening",
+          headline: "A CLEAR STORY",
+          narration: "Keep the voice clear above the music.",
+          visualType: "KINETIC_TYPOGRAPHY",
+          durationSeconds: 5,
+          assetIds: [musicAsset.id],
+        }],
+      })),
+      (error: unknown) => error instanceof AppError && error.code === "BACKGROUND_MUSIC_ASSET_IN_USE",
+    );
+  } finally {
+    if (projectId) await prisma.project.delete({ where: { id: projectId } }).catch(() => undefined);
+    if (musicAssetId) await prisma.mediaAsset.delete({ where: { id: musicAssetId } }).catch(() => undefined);
     await prisma.$disconnect();
   }
 });
