@@ -36,6 +36,7 @@ import { MotionAssetLibrary, type MotionAssetPresetId } from "./motion-asset-lib
 import { generateProjectVoiceover } from "../../../lib/api/speech";
 
 type SceneTransition = "CUT" | "WIPE" | "ZOOM" | "GLITCH" | "LIGHT_SWEEP";
+type TitleMotion = "WORD_STAGGER" | "TYPE_ON" | "POP_BURST" | "ROTATE_IN" | "FLIP_UP" | "SLIDE_UP";
 
 const visualTypes: Array<{ value: ProjectSceneInput["visualType"]; label: string }> = [
   { value: "KINETIC_TYPOGRAPHY", label: "Kinetic typography" },
@@ -149,6 +150,7 @@ export default function ProjectDetailsPage() {
   const [sceneDuration, setSceneDuration] = useState(5);
   const [sceneAccentColor, setSceneAccentColor] = useState("#75C6B5");
   const [sceneTransition, setSceneTransition] = useState<SceneTransition>("CUT");
+  const [titleMotion, setTitleMotion] = useState<TitleMotion>("WORD_STAGGER");
   const [selectedMotionAssetId, setSelectedMotionAssetId] = useState<MotionAssetPresetId | "">("");
   const [assetSearch, setAssetSearch] = useState("");
   const [assetTypeFilter, setAssetTypeFilter] = useState<"ALL" | ProjectAsset["type"]>("ALL");
@@ -282,6 +284,7 @@ export default function ProjectDetailsPage() {
     setSceneDuration(5);
     setSceneAccentColor("#75C6B5");
     setSceneTransition("CUT");
+    setTitleMotion("WORD_STAGGER");
     setSelectedMotionAssetId("");
     setSelectedImageAssetId("");
     setSelectedVideoAssetId("");
@@ -303,12 +306,15 @@ export default function ProjectDetailsPage() {
     setSceneVisualBrief((scene.visualBrief ?? "")
       .replace(/ASSET_PRESET:\s*[a-z-]+/ig, "")
       .replace(/SCENE_TRANSITION:\s*(CUT|WIPE|ZOOM|GLITCH|LIGHT_SWEEP)/ig, "")
+      .replace(/TITLE_MOTION:\s*(WORD_STAGGER|TYPE_ON|POP_BURST|ROTATE_IN|FLIP_UP|SLIDE_UP)/ig, "")
       .trim());
     setSceneVisualType(scene.visualType);
     setSceneDuration(scene.durationSeconds);
     setSceneAccentColor(scene.accentColor ?? "#75C6B5");
     const transitionMatch = /SCENE_TRANSITION:\s*(CUT|WIPE|ZOOM|GLITCH|LIGHT_SWEEP)/i.exec(scene.visualBrief ?? "");
     setSceneTransition((transitionMatch?.[1]?.toUpperCase() as SceneTransition | undefined) ?? "CUT");
+    const titleMotionMatch = /TITLE_MOTION:\s*(WORD_STAGGER|TYPE_ON|POP_BURST|ROTATE_IN|FLIP_UP|SLIDE_UP)/i.exec(scene.visualBrief ?? "");
+    setTitleMotion((titleMotionMatch?.[1]?.toUpperCase() as TitleMotion | undefined) ?? "WORD_STAGGER");
     const motionAssetMatch = /ASSET_PRESET:\s*([a-z-]+)/i.exec(scene.visualBrief ?? "");
     setSelectedMotionAssetId((motionAssetMatch?.[1] as MotionAssetPresetId | undefined) ?? "");
     setSelectedImageAssetId(
@@ -406,9 +412,11 @@ export default function ProjectDetailsPage() {
         sceneVisualBrief
           .replace(/ASSET_PRESET:\s*[a-z-]+/ig, "")
           .replace(/SCENE_TRANSITION:\s*(CUT|WIPE|ZOOM|GLITCH|LIGHT_SWEEP)/ig, "")
+          .replace(/TITLE_MOTION:\s*(WORD_STAGGER|TYPE_ON|POP_BURST|ROTATE_IN|FLIP_UP|SLIDE_UP)/ig, "")
           .trim(),
         selectedMotionAssetId ? "ASSET_PRESET: " + selectedMotionAssetId : "",
         sceneTransition !== "CUT" ? "SCENE_TRANSITION: " + sceneTransition : "",
+        titleMotion !== "WORD_STAGGER" ? "TITLE_MOTION: " + titleMotion : "",
       ].filter(Boolean).join("\n\n").slice(0, 3000),
       visualType: sceneVisualType,
       durationSeconds: sceneDuration,
@@ -994,6 +1002,18 @@ export default function ProjectDetailsPage() {
                     <option value="LIGHT_SWEEP">Light sweep</option>
                   </select>
                   <span className="field-help">A short 0.45-second transition at the start of this scene.</span>
+                </label>
+                <label className="field-label">
+                  Headline animation
+                  <select value={titleMotion} onChange={(event) => setTitleMotion(event.target.value as TitleMotion)} disabled={saving || project.status === "ARCHIVED"}>
+                    <option value="WORD_STAGGER">Word stagger</option>
+                    <option value="TYPE_ON">Character reveal</option>
+                    <option value="POP_BURST">Pop burst</option>
+                    <option value="ROTATE_IN">Rotate in</option>
+                    <option value="FLIP_UP">Flip up</option>
+                    <option value="SLIDE_UP">Slide up</option>
+                  </select>
+                  <span className="field-help">Controls how the main headline enters the frame.</span>
                 </label>
                 <MotionAssetLibrary
                   selectedPresetId={selectedMotionAssetId}
