@@ -67,11 +67,11 @@ async function persistGeneratedLayer(
   });
 
   return prisma.$transaction(async (transaction) => {
-    const lockedProject = await transaction.$queryRaw<Array<{ id: string }>>\`
+    const lockedProject = await transaction.$queryRaw<Array<{ id: string }>>`
       SELECT "id" FROM "Project"
-      WHERE "id" = \${projectId} AND "archivedAt" IS NULL
+      WHERE "id" = ${projectId} AND "archivedAt" IS NULL
       FOR UPDATE
-    \`;
+    `;
     if (lockedProject.length === 0) {
       throw new AppError(404, "PROJECT_NOT_FOUND", "The requested project was not found.");
     }
