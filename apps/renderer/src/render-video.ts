@@ -147,6 +147,72 @@ async function createProjectVoiceoverTrack(
   return outputPath;
 }
 
+async function createBackgroundMusicTrack(
+  manifest: RenderManifest,
+  audioAssetBuffers: Readonly<Record<string, Buffer>> | undefined,
+  frameDirectory: string,
+): Promise<string | undefined> {
+  const track = manifest.musicTrack;
+  if (!track || track.volume <= 0) return undefined;
+
+  const buffer = audioAssetBuffers?.[track.storageKey];
+  if (!buffer) {
+    throw new Error(`Missing background music buffer for render key: ${track.storageKey}`);
+  }
+
+  const sourcePath = join(frameDirectory, "background-music-source" + audioFileExtension(track.mimeType));
+  const outputPath = join(frameDirectory, "background-music-track.wav");
+  await writeFile(sourcePath, buffer, { flag: "wx" });
+
+  const duration = manifest.scenes.reduce((sum, scene) => sum + scene.durationFrames, 0) / manifest.fps;
+  const fadeIn = Math.min(track.fadeInSeconds, duration);
+  const fadeOut = Math.min(track.fadeOutSeconds, duration);
+  const filters = ["aresample=48000", `volume=${track.volume.toFixed(3)}`];
+  if (fadeIn > 0) filters.push(`afade=t=in:st=0:d=${fadeIn.toFixed(3)}`);
+  if (fadeOut > 0) filters.push(`afade=t=out:st=${Math.max(0, duration - fadeOut).toFixed(3)}:d=${fadeOut.toFixed(3)}`);
+  filters.push(`apad`, `atrim=duration=${duration.toFixed(6)}`);
+
+  await runFfmpeg([
+    "-hide_banner", "-loglevel", "error", "-y",
+    "-stream_loop", "-1",
+    "-i", sourcePath,
+    "-vn",
+    "-af", filters.join(","),
+    "-ac", "2",
+    "-ar", "48000",
+    "-c:a", "pcm_s16le",
+    outputPath,
+  ]);
+
+  return outputPath;
+}
+
+async function mixVoiceoverAndMusic(
+  voiceoverPath: string,
+  musicPath: string,
+  durationSeconds: number,
+  frameDirectory: string,
+): Promise<string> {
+  const outputPath = join(frameDirectory, "final-audio-mix.wav");
+  const duration = durationSeconds.toFixed(6);
+  await runFfmpeg([
+    "-hide_banner", "-loglevel", "error", "-y",
+    "-i", voiceoverPath,
+    "-i", musicPath,
+    "-filter_complex",
+    "[0:a]aresample=48000,volume=1.0[voice];" +
+      "[1:a]aresample=48000,volume=1.0[music];" +
+      "[voice][music]amix=inputs=2:duration=longest:dropout_transition=0," +
+      "alimiter=limit=0.95,apad,atrim=duration=" + duration + "[mix]",
+    "-map", "[mix]",
+    "-ac", "2",
+    "-ar", "48000",
+    "-c:a", "pcm_s16le",
+    outputPath,
+  ]);
+  return outputPath;
+}
+
 export async function renderVideo(
   input: unknown,
   options: RenderOptions,
@@ -236,9 +302,14 @@ export async function renderVideo(
     }
 
     // Prefer the one continuous project narration when present. Per-scene audio remains supported for older projects.
-    const audioTrackPath = manifest.voiceoverTrack
+    const speechTrackPath = manifest.voiceoverTrack
       ? await createProjectVoiceoverTrack(manifest, options.audioAssetBuffers, frameDirectory)
       : await createSceneAudioTrack(manifest, options.audioAssetBuffers, frameDirectory);
+    const musicTrackPath = await createBackgroundMusicTrack(manifest, options.audioAssetBuffers, frameDirectory);
+    const durationSeconds = totalFrames / manifest.fps;
+    const audioTrackPath = speechTrackPath && musicTrackPath
+      ? await mixVoiceoverAndMusic(speechTrackPath, musicTrackPath, durationSeconds, frameDirectory)
+      : speechTrackPath ?? musicTrackPath;
     const ffmpegArgs = [
       "-hide_banner", "-loglevel", "error", "-y",
       "-framerate", String(manifest.fps),
