@@ -85,7 +85,7 @@ The project media library includes **Auto-create visuals**. The visual planner c
 
 Generated and discovered files are downloaded into project media storage and attached only when the scene has no existing image or video. Manual media is never silently replaced. Each acquired asset records its source, license or generation provider/model. Image generation is capped at four images per discovery run; up to twelve scenes are processed per run. When Gemini image generation fails, the flow falls back to licensed discovery.
 
-Gemini image generation uses the existing `GEMINI_API_KEY` credential pool through the Interactions API. Configure `GEMINI_IMAGE_MODEL` (default `gemini-nano-banana-3`) and `GEMINI_IMAGE_TIMEOUT_MS` (default 180 seconds) to tune it. If no Gemini key is configured, scene-derived search terms still allow licensed image discovery. Automatic stock video, audio, independent sticker/icon layers and transparent cutouts remain planned follow-on work; the current renderer still has one background visual per scene.
+Gemini image generation uses the existing `GEMINI_API_KEY` credential pool through the Interactions API. Configure `GEMINI_IMAGE_MODEL` (default `gemini-nano-banana-3`) and `GEMINI_IMAGE_TIMEOUT_MS` (default 180 seconds) to tune it. If no Gemini key is configured, scene-derived search terms still allow licensed image discovery. Automatic stock-video acquisition remains a follow-on feature. Separate transparent foreground stickers are supported, while automatic music and sound-effect creation are available in Audio Studio and the Auto-produce workflow.
 
 ## AI generation request guard
 
@@ -94,6 +94,20 @@ Storyboard generation, scene voiceover, project voiceover and automatic scene-vi
 ## Shared AI provider and quota failover
 
 Storyboard generation and voice synthesis use one provider registry and one Gemini credential pool. There are no separate LLM and TTS keys. Optional additional keys can be supplied as a comma-separated `GEMINI_API_KEYS` list, but automatic quota failover is enabled only when each key is mapped to a distinct Google Cloud project ID in `GEMINI_API_PROJECT_IDS`, using the same order. Keys created inside one Google project share that project's quota; adding more keys to that same project does not create more free quota. The adapter tries the next distinct project after an authorization or quota response (401/403/429). Only use Google projects you own and are allowed to use under the provider's terms. The provider interface allows another provider adapter to be added later without adding task-specific keys, but Gemini is the only active adapter in this build.
+
+
+## Automatic music and sound effects
+
+Choose **Auto-create music & SFX** in Audio Studio to create an original instrumental soundtrack and scene-timed procedural sound effects without uploading audio. The soundtrack is generated through Google Lyria using Vertex AI; the sound effects are synthesized locally by the ANITHIUM SFX engine. Existing music selections and manually configured audio layers are preserved. Generated files are added to the project media library with provider and licence metadata, and the project version is saved.
+
+To enable Lyria, configure Google Cloud Application Default Credentials and Vertex AI access:
+
+```bash
+gcloud auth application-default login
+gcloud services enable aiplatform.googleapis.com
+```
+
+Set `GOOGLE_CLOUD_PROJECT_ID` (or use credentials containing `project_id`) and confirm that the project has the required Vertex AI permissions, billing and access to the configured `LYRIA_MUSIC_MODEL`. `GEMINI_API_KEY` alone does not authenticate Lyria. When Lyria is unavailable, automatic sound effects can still be generated; the existing music track is never replaced. The music call is optional and failures are reported in the Audio Studio result.
 
 ## AI script and storyboard generation
 
@@ -214,6 +228,7 @@ pnpm --filter @anithium/renderer render:sample
 - Project CRUD API with pagination, search, status filtering, archiving and scene replacement.
 - Immutable project snapshots and optimistic version checks for edits.
 - Project-level media upload/library with file-signature checks, SHA-256 checksums, local storage, download and deletion.
+- Automatic instrumental soundtrack generation through Google Lyria plus scene-timed procedural SFX, preserving existing user audio.
 - Scene-to-image/video/audio assignments with database-backed relationships and version snapshots.
 - Automatic on-screen captions generated from scene narration, with optional local Whisper word-level timing, estimated fallback and SVG/MP4 parity.
 - Gemini TTS scene voiceover generation with voice and delivery presets, validated WAV storage, scene attachment and versioned narration updates.
