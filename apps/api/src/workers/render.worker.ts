@@ -26,15 +26,28 @@ const mediaDirectory = resolve(env.MEDIA_LOCAL_DIRECTORY);
 
 async function loadImageAssets(manifest: RenderManifest): Promise<Record<string, Buffer>> {
   const imageAssets = new Map<string, "image/jpeg" | "image/png" | "image/webp" | "image/gif">();
+  const backgroundImageKeys = new Set<string>();
+  const visualLayerImageKeys = new Set<string>();
 
   for (const scene of manifest.scenes) {
     if (scene.imageAsset) {
       imageAssets.set(scene.imageAsset.storageKey, scene.imageAsset.mimeType);
+      backgroundImageKeys.add(scene.imageAsset.storageKey);
+    }
+    for (const layer of scene.visualLayers ?? []) {
+      imageAssets.set(layer.storageKey, layer.mimeType);
+      visualLayerImageKeys.add(layer.storageKey);
     }
   }
 
-  if (imageAssets.size > 20) {
+  if (backgroundImageKeys.size > 20) {
     throw new Error("A render may use no more than 20 distinct background images.");
+  }
+  if (visualLayerImageKeys.size > 40) {
+    throw new Error("A render may use no more than 40 distinct foreground visual-layer images.");
+  }
+  if (imageAssets.size > 60) {
+    throw new Error("A render may use no more than 60 distinct background and foreground images combined.");
   }
 
   const buffers: Record<string, Buffer> = Object.create(null) as Record<string, Buffer>;
