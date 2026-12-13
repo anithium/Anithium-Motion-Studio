@@ -11,6 +11,12 @@ export type AiGenerationRequest =
       text: string;
       voice: string;
       style: string;
+    }
+  | {
+      task: "image";
+      model: string;
+      prompt: string;
+      aspectRatio: "9:16" | "16:9" | "1:1";
     };
 
 export interface AiProviderAdapter {
