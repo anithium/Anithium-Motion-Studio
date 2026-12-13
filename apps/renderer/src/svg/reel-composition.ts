@@ -153,10 +153,10 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
   const kicker = /ANITHIUM|MOTION SYSTEM|MOTION STUDIO/i.test(rawKicker) ? "TECHNOLOGY / EXPLAINED" : rawKicker;
   const words = scene.headline.trim().replace(/\s+/g, " ").split(" ").filter(Boolean);
   const seed = hashSceneSeed(scene.id + "|" + scene.headline + "|" + direction);
-  const visualOnRight = seed % 2 === 0;
+  const hostMode = /PRESENTER_MODE:\s*ANIME_HOST/i.test(direction);
+  const visualOnRight = hostMode ? false : seed % 2 === 0;
   const titleX = Math.round(width * (visualOnRight ? .075 : .535));
   const titleMaxWidth = Math.round(width * .39);
-  const hostMode = /PRESENTER_MODE:\s*ANIME_HOST/i.test(direction);
   const availableWidth = hostMode ? Math.round(width * .40) : titleMaxWidth;
   const speed = direction.includes("MOTION_INTENSITY: CALM") ? 1.35
     : direction.includes("MOTION_INTENSITY: HIGH_ENERGY") ? .72
@@ -372,7 +372,8 @@ export function createMotionGraphicsBed(scene: RenderScene, width: number, heigh
     : 1;
   const seed = hashSceneSeed(scene.id + "|" + scene.headline + "|" + direction);
   const random = createSeededRandom(seed);
-  const visualOnRight = seed % 2 === 0;
+  const hostMode = /PRESENTER_MODE:\s*ANIME_HOST/i.test(direction);
+  const visualOnRight = hostMode ? false : seed % 2 === 0;
   const areaX = Math.round(width * (visualOnRight ? .59 : .07));
   const areaWidth = Math.round(width * .32);
   const centerX = areaX + areaWidth * (.43 + random() * .14);
