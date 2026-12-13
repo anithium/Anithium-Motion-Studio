@@ -139,11 +139,11 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, onProd
       narration: scene.narration.trim(),
       visualType: scene.visualType,
       visualBrief: [
-        scene.visualBrief.trim(),
         "MOTION_STYLE: " + motionStyle + ". MOTION_INTENSITY: " + motionIntensity + ". PRESENTER_MODE: " + presenterMode + ".",
         "BRAND_PALETTE: Midnight Navy #101B27, Slate Blue #182838, Soft White #F4F6F7, Calm Teal #75C6B5, Warm Amber #F0B86D, Soft Coral #F17D78. Use teal as the primary visual accent, amber for positive/highlight moments and coral only for warnings.",
         "LAYOUT_RULES: Official Anithium mark small in the top-left corner. Keep all primary text and visuals inside the 14%-65% vertical safe region and 7%-93% horizontal safe region. One headline hierarchy, no overlapping text, no subtitle cards, and leave the bottom 35% quiet for Instagram controls.",
-      ].join("\n\n"),
+        scene.visualBrief.trim(),
+      ].join("\\n\\n").slice(0, 3000),
       durationSeconds: scene.durationSeconds,
       accentColor: "#75C6B5",
       assetIds: [],
