@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import sharp from "sharp";
 import { renderManifestSchema, type RenderManifest } from "@anithium/shared";
 import { createFrameSvg, getActiveScene } from "./svg/create-frame.js";
+import { getVisualLayerFrameState } from "./visual-layer-composition.js";
 
 type RenderOptions = {
   outputPath: string;
@@ -14,6 +15,36 @@ type RenderOptions = {
   videoAssetBuffers?: Readonly<Record<string, Buffer>>;
   audioAssetBuffers?: Readonly<Record<string, Buffer>>;
 };
+
+async function createVisualLayerOverlay(
+  sourceBuffer: Buffer,
+  state: NonNullable<ReturnType<typeof getVisualLayerFrameState>>,
+  opacity: number,
+): Promise<Buffer> {
+  const { data, info } = await sharp(sourceBuffer)
+    .rotate(state.rotation, { background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .resize(state.width, state.height, {
+      fit: "contain",
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  if (info.channels !== 4) {
+    throw new Error("A visual-layer image could not be decoded into an RGBA buffer.");
+  }
+
+  if (opacity < 1) {
+    for (let index = 3; index < data.length; index += 4) {
+      data[index] = Math.round((data[index] ?? 0) * opacity);
+    }
+  }
+
+  return sharp(data, {
+    raw: { width: info.width, height: info.height, channels: 4 },
+  }).png().toBuffer();
+}
 
 function runFfmpeg(args: string[]): Promise<void> {
   return new Promise((resolvePromise, reject) => {
@@ -358,8 +389,34 @@ export async function renderVideo(
                 .resize(manifest.width, manifest.height, { fit: "cover" })
                 .composite([{ input: svgBuffer, blend: "over" }])
             : sharp(svgBuffer);
+        const frameBuffer = await frameImage.png().toBuffer();
+        const overlayComposites: Array<{ input: Buffer; left: number; top: number }> = [];
 
-        tasks.push(frameImage.png().toFile(framePath));
+        for (const layer of activeScene.visualLayers ?? []) {
+          const layerBuffer = options.assetBuffers?.[layer.storageKey];
+          if (!layerBuffer) {
+            throw new Error(`Missing visual-layer image buffer for render key: ${layer.storageKey}`);
+          }
+          const layerState = getVisualLayerFrameState(
+            layer,
+            manifest.width,
+            manifest.height,
+            localFrame,
+            manifest.fps,
+          );
+          if (!layerState || layerState.opacity <= 0) continue;
+          const overlayBuffer = await createVisualLayerOverlay(layerBuffer, layerState, layerState.opacity);
+          overlayComposites.push({
+            input: overlayBuffer,
+            left: layerState.left,
+            top: layerState.top,
+          });
+        }
+
+        const completedFrame = overlayComposites.length > 0
+          ? sharp(frameBuffer).composite(overlayComposites)
+          : sharp(frameBuffer);
+        tasks.push(completedFrame.png().toFile(framePath));
       }
 
       await Promise.all(tasks);
