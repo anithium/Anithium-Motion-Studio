@@ -728,6 +728,7 @@ export function createSceneTransition(scene: RenderScene, width: number, height:
   if (transition === "CUT") return "";
 
   const durationFrames = Math.max(1, Math.round(fps * .45));
+  if (localFrame >= durationFrames) return "";
   const progress = easeOut(localFrame / durationFrames);
   const remaining = 1 - progress;
   const accent = scene.accentColor ?? "#75C6B5";
