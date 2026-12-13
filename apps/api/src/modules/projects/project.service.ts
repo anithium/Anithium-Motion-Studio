@@ -235,6 +235,17 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
         });
       }
 
+      const invalidLayerAssignments = input.scenes.some((scene) =>
+        scene.visualLayers.some((layer) => !scene.assetIds.includes(layer.assetId)),
+      );
+      if (invalidLayerAssignments) {
+        throw new AppError(
+          400,
+          "VISUAL_LAYER_ASSET_NOT_ASSIGNED",
+          "Every visual layer must reference an image asset assigned to the same scene.",
+        );
+      }
+
       const requestedAssetIds = [...new Set(input.scenes.flatMap((scene) => scene.assetIds))];
 
       if (requestedAssetIds.length > 0) {
