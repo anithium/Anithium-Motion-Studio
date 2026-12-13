@@ -57,7 +57,7 @@ const OFFICIAL_ANITHIUM_LOGO_PATH =
 
 export function createBrandMark(width: number, height: number, color = "#75C6B5"): string {
   const x = Math.round(width * 0.07);
-  const y = Math.round(height * 0.055);
+  const y = Math.round(height * 0.15);
   const logoWidth = Math.round(width * 0.065);
   const scale = logoWidth / 810;
   return '<g id="anithium-official-logo" transform="translate(' + x + " " + y + ') scale(' + scale.toFixed(4) + ')">' +
@@ -73,7 +73,8 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
   const kicker = /ANITHIUM|MOTION SYSTEM|MOTION STUDIO/i.test(rawKicker) ? "TECHNOLOGY / EXPLAINED" : rawKicker;
   const words = scene.headline.trim().replace(/\s+/g, " ").split(" ").filter(Boolean);
   const titleX = Math.round(width * 0.08);
-  const titleMaxWidth = Math.round(width * 0.84);
+  const hostMode = /PRESENTER_MODE:\\s*ANIME_HOST/i.test(scene.visualDirection ?? "");
+  const titleMaxWidth = Math.round(width * (hostMode ? 0.52 : 0.84));
   let fontSize = clamp(Math.round(width * 0.068), 30, 76);
 
   const buildLines = (size: number): string[][] => {
@@ -153,7 +154,9 @@ export function createKineticNarration(scene: RenderScene, width: number, height
   const narration = scene.narration?.trim();
   if (!narration) return "";
   const fontSize = clamp(Math.round(width * 0.033), 25, 38);
-  const maxChars = clamp(Math.floor((width * 0.82) / (fontSize * 0.55)), 20, 42);
+  const hostMode = /PRESENTER_MODE:\\s*ANIME_HOST/i.test(scene.visualDirection ?? "");
+  const captionWidth = hostMode ? 0.49 : 0.84;
+  const maxChars = clamp(Math.floor((width * captionWidth) / (fontSize * 0.55)), 16, hostMode ? 26 : 42);
   let segmentText = "";
   let segmentProgress = 0;
   let segmentIndex = 0;
@@ -221,7 +224,7 @@ export function createKineticNarration(scene: RenderScene, width: number, height
 
   const barX = Math.round(width * 0.08);
   const barY = yStart - Math.round(fontSize * 0.82);
-  const barWidth = Math.round(width * 0.84 * easeOut(segmentProgress));
+  const barWidth = Math.round(width * captionWidth * easeOut(segmentProgress));
   return '<g id="kinetic-narration" data-segment-index="' + segmentIndex + '" data-word-count="' + visibleWords + '">' +
     '<rect x="' + barX + '" y="' + (barY - 4) + '" width="' + Math.round(width * 0.84) +
     '" height="3" rx="2" fill="#2A4051"/>' +
@@ -248,11 +251,11 @@ export function createPresenterCharacter(width: number, height: number, localFra
     ? '<path d="M104 139 Q115 133 126 139 M158 139 Q169 133 180 139" fill="none" stroke="#142A3A" stroke-width="4" stroke-linecap="round"/>'
     : '<ellipse cx="115" cy="140" rx="10" ry="13" fill="#F7FBFE"/><ellipse cx="169" cy="140" rx="10" ry="13" fill="#F7FBFE"/><ellipse cx="117" cy="142" rx="5" ry="8" fill="#1B9EBA"/><ellipse cx="171" cy="142" rx="5" ry="8" fill="#1B9EBA"/><circle cx="119" cy="138" r="2.5" fill="#FFFFFF"/><circle cx="173" cy="138" r="2.5" fill="#FFFFFF"/>';
 
-  const x = Math.round(width * 0.605) + slideX;
-  const y = Math.round(height * 0.39 + bob);
+  const x = Math.round(width * 0.625) + slideX;
+  const y = Math.round(height * 0.35 + bob);
 
   return '<g id="anime-presenter" data-speaking="' + (mouthOpen ? "true" : "false") +
-    '" opacity="' + enter.toFixed(3) + '" transform="translate(' + x + " " + y + ') scale(' + (0.88 + 0.04 * enter).toFixed(3) + ')">' +
+    '" opacity="' + enter.toFixed(3) + '" transform="translate(' + x + " " + y + ') scale(' + (0.78 + 0.04 * enter).toFixed(3) + ')">' +
     '<ellipse cx="144" cy="520" rx="85" ry="12" fill="#02080D" opacity=".45"/>' +
     '<path d="M80 250 Q94 222 119 218 L167 218 Q196 225 211 256 L233 429 Q221 471 188 480 L91 480 Q59 465 58 429 Z" fill="#102E43" stroke="#3DE0EE" stroke-width="4"/>' +
     '<path d="M120 224 L144 270 L169 224 L157 322 L132 322 Z" fill="#EAF4F7"/>' +
