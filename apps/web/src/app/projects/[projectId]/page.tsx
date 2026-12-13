@@ -117,6 +117,9 @@ export default function ProjectDetailsPage() {
   const [selectedAudioAssetId, setSelectedAudioAssetId] = useState("");
 
   const hasActiveRender = renderJobs.some((job) => job.status === "QUEUED" || job.status === "RENDERING");
+  const projectVoiceoverAsset = assets.find((asset) =>
+    asset.type === "AUDIO" && asset.originalName.startsWith("project-voiceover-"),
+  ) ?? null;
 
   useEffect(() => {
     let cancelled = false;
@@ -582,7 +585,7 @@ export default function ProjectDetailsPage() {
       <ProjectVoiceoverGenerator
         projectId={projectId}
         scenes={project.scenes}
-        currentVoiceover={assets.find((asset) => asset.type === "AUDIO" && asset.originalName.startsWith("project-voiceover-")) ?? null}
+        currentVoiceover={projectVoiceoverAsset}
         disabled={saving || queueingRender || project.status === "ARCHIVED"}
         onGenerated={(asset) => setAssets((current) => [asset, ...current.filter((item) => !item.originalName.startsWith("project-voiceover-"))])}
       />
@@ -592,6 +595,8 @@ export default function ProjectDetailsPage() {
         width={project.width}
         height={project.height}
         fps={project.fps}
+        masterVoiceoverUrl={projectVoiceoverAsset ? getAssetContentUrl(projectVoiceoverAsset.id) : null}
+        masterVoiceoverDurationSeconds={projectVoiceoverAsset?.durationSeconds ?? null}
         onEditScene={openEditSceneForm}
         onReorderScenes={handleTimelineReorder}
         disabled={saving || project.status === "ARCHIVED"}
