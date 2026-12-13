@@ -102,17 +102,9 @@ function wrapWordsByWidth(words: string[], maxWidth: number, fontSize: number, l
       currentWidth = 0;
     }
     if (wordWidth > maxWidth && current.length === 0) {
-      let fragment = "";
-      for (const character of Array.from(word)) {
-        if (fragment && measureSvgText(fragment + character, fontSize, letterSpacing) > maxWidth) {
-          lines.push([fragment]);
-          fragment = character;
-        } else fragment += character;
-      }
-      if (fragment) {
-        current = [fragment];
-        currentWidth = measureSvgText(fragment, fontSize, letterSpacing);
-      }
+      // Never split a real word into fragments. The caller reduces the type size
+      // first and uses SVG textLength as a final guard for exceptionally long tokens.
+      lines.push([word]);
       continue;
     }
     current.push(word);
@@ -164,7 +156,8 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
 
   let fontSize = clamp(Math.round(width * .064), 30, 76);
   let lines = wrapWordsByWidth(words, availableWidth, fontSize, -1.1);
-  while (lines.length > 3 && fontSize > 24) {
+  const hasOversizedWord = () => words.some((word) => measureSvgText(word, fontSize, -1.1) > availableWidth);
+  while ((lines.length > 3 || hasOversizedWord()) && fontSize > 20) {
     fontSize -= 2;
     lines = wrapWordsByWidth(words, availableWidth, fontSize, -1.1);
   }
@@ -189,12 +182,16 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
       const isWarning = /BREACH|RISK|DANGER|ALERT|EXPOSED|ATTACK|LEAK|VULNERABLE|HACK|THREAT/i.test(word);
       const isEmphasis = isWarning || wordIndex === words.length - 1;
       const fill = isWarning ? coral : isEmphasis ? accent : paper;
-      const wordWidth = measureSvgText(word, fontSize, -1.1);
+      const measuredWordWidth = measureSvgText(word, fontSize, -1.1);
+      const wordWidth = Math.min(measuredWordWidth, availableWidth);
+      const textLength = measuredWordWidth > availableWidth
+        ? ' textLength="' + availableWidth + '" lengthAdjust="spacingAndGlyphs"'
+        : "";
       const rotate = rotationStart * (1 - reveal);
       titleMarkup += '<g opacity="' + reveal.toFixed(3) + '" transform="translate(' + cursorX.toFixed(1) + " " +
         (baseline + offsetY).toFixed(1) + ') rotate(' + rotate.toFixed(2) + ') scale(' + pop.toFixed(3) + ')">' +
         '<text x="0" y="0" fill="' + fill + '" font-family="Arial,Helvetica,sans-serif" font-size="' +
-        fontSize + '" font-weight="800" letter-spacing="-1.1">' + escapeXml(word) + "</text></g>";
+        fontSize + '" font-weight="800" letter-spacing="-1.1"' + textLength + '>' + escapeXml(word) + "</text></g>";
       cursorX += wordWidth + fontSize * .28;
       wordIndex += 1;
     }
