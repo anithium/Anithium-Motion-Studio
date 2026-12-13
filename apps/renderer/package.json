@@ -19,7 +19,7 @@
     "build": "tsc -p tsconfig.json",
     "render:sample": "tsx src/cli.ts examples/sample-manifest.json renders/sample.mp4",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/svg/create-frame.test.ts src/render-video.test.ts",
+    "test": "tsx --test src/svg/create-frame.test.ts src/visual-layer-composition.test.ts src/render-video.test.ts",
     "render:qa": "tsx src/cli.ts examples/qa-cybersecurity-reel.json renders/qa-cybersecurity-reel.mp4"
   },
   "dependencies": {
