@@ -115,7 +115,7 @@ export async function createProjectRenderJob(projectId: string) {
     return {
     id: scene.id,
     visualType: scene.visualType,
-    kicker: scene.kicker ?? "ANITHIUM / MOTION STUDIO",
+    kicker: scene.kicker ?? "TECH / EXPLAINED",
     headline: scene.headline?.trim() || scene.title,
     ...(scene.body || scene.visualBrief
       ? { body: (scene.body ?? scene.visualBrief ?? "").slice(0, 240) }
