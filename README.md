@@ -85,7 +85,7 @@ The project media library includes **Auto-create visuals**. The visual planner c
 
 Generated and discovered files are downloaded into project media storage and attached only when the scene has no existing image or video. Manual media is never silently replaced. Each acquired asset records its source, license or generation provider/model. Image generation is capped at four images per discovery run; up to twelve scenes are processed per run. When Gemini image generation fails, the flow falls back to licensed discovery.
 
-Gemini image generation uses the existing `GEMINI_API_KEY` credential pool through the Interactions API. Configure `GEMINI_IMAGE_MODEL` (default `gemini-nano-banana-3`) and `GEMINI_IMAGE_TIMEOUT_MS` (default 180 seconds) to tune it. If no Gemini key is configured, scene-derived search terms still allow licensed image discovery. Automatic stock-video acquisition remains a follow-on feature. Separate transparent foreground stickers are supported, while automatic music and sound-effect creation are available in Audio Studio and the Auto-produce workflow.
+Gemini image generation uses the existing `GEMINI_API_KEY` credential pool through the Interactions API. Configure `GEMINI_IMAGE_MODEL` (default `gemini-nano-banana-3`) and `GEMINI_IMAGE_TIMEOUT_MS` (default 180 seconds) to tune it. If no Gemini key is configured, scene-derived search terms still allow licensed image discovery. Automatic stock-video acquisition remains a follow-on feature. Separate transparent foreground stickers are supported. Background music and sound-effect generation remain optional Audio Studio actions and are not triggered by Auto-produce, so video production works without a background-music track.
 
 ## AI generation request guard
 
