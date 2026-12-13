@@ -1006,6 +1006,11 @@ html[data-theme="light"] .error-panel,html[data-theme="light"] .inline-error{col
 .scene-visual-layer-heading strong span { color: #75c6b5; font-variant-numeric: tabular-nums; }
 .scene-visual-layer-heading .overline { margin: 0 0 5px; }
 .scene-visual-layer-heading .field-help { margin: 5px 0 0; }
+.scene-visual-layer-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.scene-visual-layer-generate { min-height: 36px; padding: 8px 12px; white-space: nowrap; }
+.visual-layer-result { margin: 0; }
+@media(max-width:760px) { .scene-visual-layer-actions { width: 100%; } .scene-visual-layer-actions button { flex: 1; } }
+
 .scene-visual-layer-list { display: grid; gap: 10px; }
 .scene-visual-layer-card {
   display: grid;
