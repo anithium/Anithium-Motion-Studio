@@ -1,6 +1,39 @@
 import { z } from "zod";
 import { projectSceneVisualTypeSchema } from "./project.js";
 
+const safeImageStorageKeySchema = z.string().min(1).max(500).refine(
+  (key) => !key.startsWith("/") && !key.includes("..") && !key.includes("\\"),
+  { message: "Visual layer storage keys must be relative and may not contain traversal segments." },
+);
+
+export const renderVisualLayerSchema = z.object({
+  id: z.string().min(1).max(64),
+  storageKey: safeImageStorageKeySchema,
+  mimeType: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif"]),
+  role: z.enum(["STICKER", "ICON", "OVERLAY"]).default("STICKER"),
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  width: z.number().min(0.05).max(1),
+  height: z.number().min(0.05).max(1),
+  rotation: z.number().min(-180).max(180).default(0),
+  opacity: z.number().min(0).max(1).default(1),
+  startSeconds: z.number().min(0).max(180).default(0),
+  durationSeconds: z.number().positive().max(180),
+  entrance: z.enum(["NONE", "FADE", "POP", "SCALE_IN", "SLIDE_UP", "SLIDE_LEFT", "ROTATE_IN"]).default("POP"),
+  loop: z.enum(["NONE", "FLOAT", "PULSE", "ORBIT"]).default("NONE"),
+  exit: z.enum(["NONE", "FADE", "SCALE_OUT", "SLIDE_DOWN"]).default("FADE"),
+}).superRefine((layer, context) => {
+  if (layer.x + layer.width > 1) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["width"], message: "A visual layer must stay inside the canvas horizontally." });
+  }
+  if (layer.y + layer.height > 1) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["height"], message: "A visual layer must stay inside the canvas vertically." });
+  }
+  if (layer.startSeconds + layer.durationSeconds > 180) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["durationSeconds"], message: "A visual layer must finish within the three-minute reel limit." });
+  }
+});
+
 export const renderSceneSchema = z.object({
   id: z.string().min(1).max(80),
   visualType: projectSceneVisualTypeSchema.default("KINETIC_TYPOGRAPHY"),
@@ -23,6 +56,10 @@ export const renderSceneSchema = z.object({
     }
   })).max(240).optional(),
   durationFrames: z.number().int().positive().max(10800),
+  visualLayers: z.array(renderVisualLayerSchema).max(5).optional()
+    .refine((layers) => layers === undefined || new Set(layers.map((layer) => layer.id)).size === layers.length, {
+      message: "Visual layer IDs must be unique within a scene.",
+    }),
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   imageAsset: z.object({
     storageKey: z.string().min(1).max(500).refine((key) => !key.startsWith("/") && !key.includes("..") && !key.includes("\\"), {
@@ -132,6 +169,16 @@ export const renderManifestSchema = z.object({
     context.addIssue({
       code: z.ZodIssueCode.custom,
       message: "A render can use up to twenty scene audio clips, one voiceover, one music track and twelve sound-effect layers.",
+    });
+  }
+
+  const visualLayerAssetKeys = new Set(
+    manifest.scenes.flatMap((scene) => (scene.visualLayers ?? []).map((layer) => layer.storageKey)),
+  );
+  if (visualLayerAssetKeys.size > 40) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "A reel can use no more than forty distinct foreground visual-layer images.",
     });
   }
 
