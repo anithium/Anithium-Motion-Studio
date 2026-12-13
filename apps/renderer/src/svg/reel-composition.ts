@@ -240,7 +240,7 @@ export function createPresenterCharacter(width: number, height: number, localFra
     : '<ellipse cx="115" cy="140" rx="10" ry="13" fill="#F7FBFE"/><ellipse cx="169" cy="140" rx="10" ry="13" fill="#F7FBFE"/><ellipse cx="117" cy="142" rx="5" ry="8" fill="#1B9EBA"/><ellipse cx="171" cy="142" rx="5" ry="8" fill="#1B9EBA"/><circle cx="119" cy="138" r="2.5" fill="#FFFFFF"/><circle cx="173" cy="138" r="2.5" fill="#FFFFFF"/>';
 
   const x = Math.round(width * 0.605) + slideX;
-  const y = Math.round(height * 0.402 + bob);
+  const y = Math.round(height * 0.39 + bob);
 
   return '<g id="anime-presenter" data-speaking="' + (mouthOpen ? "true" : "false") +
     '" opacity="' + enter.toFixed(3) + '" transform="translate(' + x + " " + y + ') scale(' + (0.88 + 0.04 * enter).toFixed(3) + ')">' +
