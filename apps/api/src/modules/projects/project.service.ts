@@ -67,6 +67,7 @@ function sceneCreateData(scenes: ProjectSceneInput[]) {
     ...(scene.kicker === undefined ? {} : { kicker: scene.kicker }),
     ...(scene.visualBrief === undefined ? {} : { visualBrief: scene.visualBrief }),
     ...(scene.accentColor === undefined ? {} : { accentColor: scene.accentColor }),
+    visualLayers: scene.visualLayers as Prisma.InputJsonValue,
     ...(scene.assetIds.length === 0 ? {} : {
       assets: {
         create: scene.assetIds.map((assetId, assetPosition) => ({
@@ -257,17 +258,24 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
 
         const assetTypesById = new Map(ownedAssets.map((asset) => [asset.id, asset.type]));
         const hasInvalidSceneAssets = input.scenes.some((scene) => {
+          const layerAssetIds = new Set(scene.visualLayers.map((layer) => layer.assetId));
+          const layerAssetsAreAssignedImages = scene.visualLayers.every((layer) =>
+            scene.assetIds.includes(layer.assetId) && assetTypesById.get(layer.assetId) === "IMAGE",
+          );
           const types = scene.assetIds.map((assetId) => assetTypesById.get(assetId));
-          const backgroundCount = types.filter((type) => type === "IMAGE" || type === "VIDEO").length;
+          const backgroundCount = scene.assetIds.filter((assetId) =>
+            !layerAssetIds.has(assetId) &&
+            (assetTypesById.get(assetId) === "IMAGE" || assetTypesById.get(assetId) === "VIDEO"),
+          ).length;
           const audioCount = types.filter((type) => type === "AUDIO").length;
-          return backgroundCount > 1 || audioCount > 1 || types.some((type) => type === undefined);
+          return !layerAssetsAreAssignedImages || backgroundCount > 1 || audioCount > 1 || types.some((type) => type === undefined);
         });
 
         if (hasInvalidSceneAssets) {
           throw new AppError(
             400,
             "SCENE_ASSET_LIMIT",
-            "A scene can use one background image or video and one audio track.",
+            "A scene can use one background image or video, up to five image-based visual layers and one audio track. Each visual layer must reference an assigned image from this project.",
           );
         }
       }
