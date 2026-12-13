@@ -74,7 +74,9 @@ function buildPreviewCaptionSegments(narration: string, durationSeconds: number)
     }
   }
   if (current.length) chunks.push(current);
-  const weights = chunks.map((chunk) => chunk.reduce((sum, word) => sum + Math.max(1, word.length), 0));
+  // Match the renderer's no-Whisper fallback: each spoken word receives
+  // an equal share of the voiceover duration, grouped into the same caption beats.
+  const weights = chunks.map((chunk) => chunk.length);
   const totalWeight = weights.reduce((sum, value) => sum + value, 0);
   let cursor = 0;
   return chunks.map((chunk, index) => {
