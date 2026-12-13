@@ -357,6 +357,6 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     generatedCount: generatedCountAdded,
     discoveredCount: discoveredCountAdded,
     message: added.length + " scene visual" + (added.length === 1 ? " was" : "s were") +
-      " added (" + generatedCount + " AI-generated, " + (added.length - generatedCount) + " licensed).",
+      " added (" + generatedCountAdded + " AI-generated, " + discoveredCountAdded + " licensed).",
   };
 }
