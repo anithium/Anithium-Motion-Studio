@@ -175,6 +175,12 @@ a{color:inherit}
 .upload-button{position:relative;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
 .upload-button input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .upload-button.is-disabled{opacity:.55;cursor:wait}
+.asset-header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.asset-auto-button{background:#203d3c;border-color:#47746b;color:#d8f2e9;white-space:nowrap}
+.asset-auto-button:hover:not(:disabled){background:#2b514d;color:#fff}
+.inline-success{font-size:11px;color:#9bcfc4;border:1px solid rgba(117,198,181,.25);background:rgba(117,198,181,.07);padding:10px 12px;margin:8px 0}
+@media(max-width:680px){.asset-header-actions{width:100%;justify-content:stretch}.asset-header-actions>*{flex:1}.asset-header-actions .upload-button{min-height:38px}}
+
 .asset-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .asset-card{overflow:hidden;border:1px solid #2a323c;background:rgba(7,9,12,.55);min-width:0}
 .asset-preview{display:block;width:100%;height:112px;object-fit:cover;background:#080b0f;border-bottom:1px solid #28313b}
