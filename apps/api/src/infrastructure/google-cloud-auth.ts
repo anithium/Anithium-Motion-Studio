@@ -2,8 +2,8 @@ import { createSign } from "node:crypto";
 import { homedir } from "node:os";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { env } from "../../config/env.js";
-import { AppError } from "../../errors/app-error.js";
+import { env } from "../config/env.js";
+import { AppError } from "../errors/app-error.js";
 
 type JsonRecord = Record<string, unknown>;
 
