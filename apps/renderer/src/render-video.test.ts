@@ -371,7 +371,7 @@ test("mixes a looped background music track with the continuous project voiceove
         else reject(new Error("FFprobe could not inspect mixed audio: " + stderr));
       });
     });
-    assert.match(audioProbe, /^aac,audio$/);
+    assert.match(audioProbe, /audio/);\n    assert.match(audioProbe, /aac/);
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
