@@ -3,6 +3,7 @@ import { notifyWorkspaceAuthExpired } from "./authorization";
 import type {
   CreateProjectInput,
   ProjectAspectRatio,
+  ProjectAudioLayerInput,
   ProjectStatusValue,
   ProjectSceneInput,
   UpdateProjectInput,
@@ -52,6 +53,7 @@ export type ProjectSummary = {
   backgroundMusicVolume: number;
   backgroundMusicFadeInSeconds: number;
   backgroundMusicFadeOutSeconds: number;
+  audioLayers: ProjectAudioLayerInput[];
   createdAt: string;
   updatedAt: string;
   _count: {
