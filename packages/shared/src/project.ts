@@ -71,6 +71,16 @@ export const projectSceneInputSchema = z.object({
       message: "A visual asset may only be assigned once per scene.",
     }),
   assetIds: z.array(z.string().trim().min(1).max(64)).max(8).default([]).refine((ids) => new Set(ids).size === ids.length, { message: "Scene assets must be unique." }),
+}).superRefine((scene, context) => {
+  scene.visualLayers.forEach((layer, index) => {
+    if (layer.startSeconds + layer.durationSeconds > scene.durationSeconds) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["visualLayers", index, "durationSeconds"],
+        message: "A visual layer must finish within its scene duration.",
+      });
+    }
+  });
 });
 
 
