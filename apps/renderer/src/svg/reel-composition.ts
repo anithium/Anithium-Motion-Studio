@@ -182,7 +182,6 @@ export function createKineticNarration(scene: RenderScene, width: number, height
   const xStart = Math.round(width * 0.075) + 18;
   const yStart = Math.round(height * 0.565);
   const lineHeight = Math.round(fontSize * 1.22);
-  const wordDelay = 0.11;
   let wordIndex = 0;
   let textMarkup = "";
 
@@ -192,7 +191,7 @@ export function createKineticNarration(scene: RenderScene, width: number, height
     const baseline = yStart + lineIndex * lineHeight;
 
     for (const word of currentLine) {
-      const entrance = easeOut((segmentProgress * words.length - wordIndex * wordDelay) / 0.2);
+      const entrance = easeOut((segmentProgress * words.length - wordIndex) / 0.55);
       const isActive = wordIndex === visibleWords - 1;
       const isWarning = /BREACH|RISK|DANGER|ALERT|EXPOSED|ATTACK|LEAK|VULNERABLE|HACK/i.test(word);
       const fill = isWarning ? "#FF735C" : isActive ? "#3DE0EE" : "#F5F8FB";
