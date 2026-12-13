@@ -288,3 +288,70 @@ test("renders one project-wide voiceover continuously across all scenes", async 
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
 });
+
+
+test("terminates an active FFmpeg video extraction when the render is cancelled", async () => {
+  const temporaryDirectory = await mkdtemp(join(tmpdir(), "anithium-render-cancel-test-"));
+  const sourcePath = join(temporaryDirectory, "source.mp4");
+  const outputPath = join(temporaryDirectory, "cancelled.mp4");
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn("ffmpeg", [
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi",
+        "-i", "color=c=blue:s=64x64:r=12:d=1",
+        "-an",
+        "-c:v", "libx264",
+        "-pix_fmt", "yuv420p",
+        sourcePath,
+      ], { stdio: ["ignore", "ignore", "pipe"] });
+      let errorOutput = "";
+      child.stderr?.setEncoding("utf8");
+      child.stderr?.on("data", (chunk: string) => { errorOutput = (errorOutput + chunk).slice(-4000); });
+      child.on("error", reject);
+      child.on("close", (code) => {
+        if (code === 0) resolve();
+        else reject(new Error("Unable to create cancellation fixture: " + errorOutput));
+      });
+    });
+
+    const videoBuffer = await readFile(sourcePath);
+    const manifest = renderManifestSchema.parse({
+      version: 1,
+      width: 360,
+      height: 640,
+      fps: 12,
+      scenes: [{
+        id: "long-video-scene",
+        visualType: "VIDEO",
+        headline: "CANCEL THIS RENDER",
+        durationFrames: 10800,
+        videoAsset: {
+          storageKey: "videos/long-background.mp4",
+          mimeType: "video/mp4",
+        },
+      }],
+    });
+    const controller = new AbortController();
+    const cancellationTimer = setTimeout(() => controller.abort(), 120);
+
+    try {
+      await assert.rejects(
+        () => renderVideo(manifest, {
+          outputPath,
+          concurrency: 1,
+          videoAssetBuffers: { "videos/long-background.mp4": videoBuffer },
+          signal: controller.signal,
+        }),
+        (error: unknown) => error instanceof Error && error.name === "AbortError",
+      );
+    } finally {
+      clearTimeout(cancellationTimer);
+    }
+
+    await assert.rejects(() => stat(outputPath));
+  } finally {
+    await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+});
