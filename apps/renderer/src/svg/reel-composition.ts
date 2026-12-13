@@ -47,6 +47,81 @@ function wrapWords(words: string[], maxChars: number): string[][] {
   return lines.slice(0, 2);
 }
 
+
+const ARIAL_WIDTHS: Record<string, number> = {
+  A: .667, B: .667, C: .722, D: .722, E: .611, F: .556, G: .778, H: .722, I: .278,
+  J: .5, K: .667, L: .556, M: .833, N: .722, O: .778, P: .611, Q: .778, R: .667,
+  S: .611, T: .611, U: .722, V: .667, W: .944, X: .667, Y: .667, Z: .611,
+  a: .556, b: .611, c: .5, d: .611, e: .556, f: .333, g: .611, h: .611, i: .278,
+  j: .278, k: .556, l: .278, m: .889, n: .611, o: .611, p: .611, q: .611, r: .389,
+  s: .5, t: .333, u: .611, v: .556, w: .778, x: .556, y: .556, z: .5,
+  "0": .556, "1": .556, "2": .556, "3": .556, "4": .556, "5": .556, "6": .556,
+  "7": .556, "8": .556, "9": .556, "-": .333, "_": .556, ".": .278, ",": .278,
+  ":": .278, ";": .278, "!": .278, "?": .556, "'": .191, '"': .355, "/": .278,
+  "(": .333, ")": .333, "&": .667, "%": .889, "+": .584,
+};
+
+function measureSvgText(value: string, fontSize: number, letterSpacing = 0): number {
+  let width = 0;
+  const characters = Array.from(value);
+  for (const character of characters) width += (ARIAL_WIDTHS[character] ?? .62) * fontSize;
+  return Math.max(0, width + Math.max(0, characters.length - 1) * letterSpacing);
+}
+
+function hashSceneSeed(value: string): number {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function createSeededRandom(seed: number): () => number {
+  let state = seed || 0x9e3779b9;
+  return () => {
+    state += 0x6d2b79f5;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function wrapWordsByWidth(words: string[], maxWidth: number, fontSize: number, letterSpacing = 0): string[][] {
+  const lines: string[][] = [];
+  let current: string[] = [];
+  let currentWidth = 0;
+  const wordGap = fontSize * .22;
+
+  for (const word of words) {
+    const wordWidth = measureSvgText(word, fontSize, letterSpacing);
+    if (current.length > 0 && currentWidth + wordGap + wordWidth > maxWidth) {
+      lines.push(current);
+      current = [];
+      currentWidth = 0;
+    }
+    if (wordWidth > maxWidth && current.length === 0) {
+      let fragment = "";
+      for (const character of Array.from(word)) {
+        if (fragment && measureSvgText(fragment + character, fontSize, letterSpacing) > maxWidth) {
+          lines.push([fragment]);
+          fragment = character;
+        } else fragment += character;
+      }
+      if (fragment) {
+        current = [fragment];
+        currentWidth = measureSvgText(fragment, fontSize, letterSpacing);
+      }
+      continue;
+    }
+    current.push(word);
+    currentWidth += (current.length > 1 ? wordGap : 0) + wordWidth;
+  }
+  if (current.length > 0) lines.push(current);
+  return lines;
+}
+
 // This vector outline is traced from the supplied official logo artwork.
 // Keep the three original mark components intact; only the fill color is themeable.
 const OFFICIAL_ANITHIUM_LOGO_PATH =
@@ -57,8 +132,8 @@ const OFFICIAL_ANITHIUM_LOGO_PATH =
 
 export function createBrandMark(width: number, height: number, color = "#75C6B5"): string {
   const x = Math.round(width * 0.07);
-  const y = Math.round(height * 0.15);
-  const logoWidth = Math.round(width * 0.065);
+  const y = Math.round(height * 0.055);
+  const logoWidth = Math.round(width * 0.052);
   const scale = logoWidth / 810;
   return '<g id="anithium-official-logo" transform="translate(' + x + " " + y + ') scale(' + scale.toFixed(4) + ')">' +
     '<path d="' + OFFICIAL_ANITHIUM_LOGO_PATH + '" fill="' + color + '" fill-rule="nonzero"/>' +
@@ -69,45 +144,34 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
   const accent = scene.accentColor ?? "#75C6B5";
   const coral = "#F17D78";
   const paper = "#F4F6F7";
+  const direction = scene.visualDirection?.toUpperCase() ?? "";
+  const style = direction.includes("MOTION_STYLE: TECH_EXPLAINER") ? "TECH_EXPLAINER"
+    : direction.includes("MOTION_STYLE: DATA_STORY") ? "DATA_STORY"
+    : direction.includes("MOTION_STYLE: ABSTRACT_TECH") ? "ABSTRACT_TECH"
+    : "KINETIC_EDITORIAL";
   const rawKicker = scene.kicker?.trim() ?? "TECHNOLOGY / EXPLAINED";
   const kicker = /ANITHIUM|MOTION SYSTEM|MOTION STUDIO/i.test(rawKicker) ? "TECHNOLOGY / EXPLAINED" : rawKicker;
   const words = scene.headline.trim().replace(/\s+/g, " ").split(" ").filter(Boolean);
-  const titleX = Math.round(width * 0.08);
-  const hostMode = /PRESENTER_MODE:\s*ANIME_HOST/i.test(scene.visualDirection ?? "");
-  const titleMaxWidth = Math.round(width * (hostMode ? 0.52 : 0.84));
-  let fontSize = clamp(Math.round(width * 0.068), 30, 76);
+  const seed = hashSceneSeed(scene.id + "|" + scene.headline + "|" + direction);
+  const visualOnRight = seed % 2 === 0;
+  const titleX = Math.round(width * (visualOnRight ? .075 : .535));
+  const titleMaxWidth = Math.round(width * .39);
+  const hostMode = /PRESENTER_MODE:\s*ANIME_HOST/i.test(direction);
+  const availableWidth = hostMode ? Math.round(width * .40) : titleMaxWidth;
+  const speed = direction.includes("MOTION_INTENSITY: CALM") ? 1.35
+    : direction.includes("MOTION_INTENSITY: HIGH_ENERGY") ? .72
+    : 1;
 
-  const buildLines = (size: number): string[][] => {
-    const maxChars = Math.max(9, Math.floor(titleMaxWidth / (size * 0.56)));
-    const lines: string[][] = [];
-    let line: string[] = [];
-    let lineChars = 0;
-    for (const word of words) {
-      const next = lineChars + (line.length > 0 ? 1 : 0) + word.length;
-      if (line.length > 0 && next > maxChars) {
-        lines.push(line);
-        line = [];
-        lineChars = 0;
-      }
-      line.push(word);
-      lineChars += (line.length > 1 ? 1 : 0) + word.length;
-    }
-    if (line.length) lines.push(line);
-    return lines;
-  };
-
-  let lines = buildLines(fontSize);
-  while (lines.length > 3 && fontSize > 20) {
-    fontSize = Math.max(20, fontSize - 2);
-    lines = buildLines(fontSize);
+  let fontSize = clamp(Math.round(width * .064), 30, 76);
+  let lines = wrapWordsByWidth(words, availableWidth, fontSize, -1.1);
+  while (lines.length > 3 && fontSize > 24) {
+    fontSize -= 2;
+    lines = wrapWordsByWidth(words, availableWidth, fontSize, -1.1);
   }
 
-  const lineHeight = Math.round(fontSize * 1.12);
-  const titleY = Math.round(height * 0.305);
-  const direction = scene.visualDirection?.toUpperCase() ?? "";
-  const speed = direction.includes("MOTION_INTENSITY: CALM") ? 1.35
-    : direction.includes("MOTION_INTENSITY: HIGH_ENERGY") ? 0.72
-    : 1;
+  const lineHeight = Math.round(fontSize * 1.16);
+  const titleY = Math.round(height * .315);
+  const random = createSeededRandom(seed ^ 0xa5a5a5a5);
   let wordIndex = 0;
   let titleMarkup = "";
 
@@ -116,50 +180,57 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
     let cursorX = titleX;
     const baseline = titleY + lineIndex * lineHeight;
     for (const word of currentLine) {
-      const delay = wordIndex * Math.max(3, Math.round(fps * 0.105 * speed));
-      const reveal = easeOut((localFrame - delay) / Math.max(5, Math.round(fps * 0.24 * speed)));
-      const offsetY = (1 - reveal) * fontSize * 0.34;
-      const scale = 0.94 + 0.06 * reveal;
+      const delay = wordIndex * Math.max(3, Math.round(fps * .12 * speed));
+      const progress = clamp((localFrame - delay) / Math.max(5, Math.round(fps * .28 * speed)), 0, 1);
+      const reveal = easeOut(progress);
+      const rotationStart = (random() - .5) * 12;
+      const offsetY = (1 - reveal) * fontSize * .48;
+      const pop = .82 + .18 * reveal + .07 * Math.sin(progress * Math.PI);
       const isWarning = /BREACH|RISK|DANGER|ALERT|EXPOSED|ATTACK|LEAK|VULNERABLE|HACK|THREAT/i.test(word);
       const isEmphasis = isWarning || wordIndex === words.length - 1;
       const fill = isWarning ? coral : isEmphasis ? accent : paper;
-      const wordWidth = word.length * fontSize * 0.56;
+      const wordWidth = measureSvgText(word, fontSize, -1.1);
+      const rotate = rotationStart * (1 - reveal);
       titleMarkup += '<g opacity="' + reveal.toFixed(3) + '" transform="translate(' + cursorX.toFixed(1) + " " +
-        (baseline + offsetY).toFixed(1) + ') scale(' + scale.toFixed(3) + ')">' +
+        (baseline + offsetY).toFixed(1) + ') rotate(' + rotate.toFixed(2) + ') scale(' + pop.toFixed(3) + ')">' +
         '<text x="0" y="0" fill="' + fill + '" font-family="Arial,Helvetica,sans-serif" font-size="' +
-        fontSize + '" font-weight="800" letter-spacing="-1.9">' + escapeXml(word) + "</text></g>";
-      cursorX += wordWidth + fontSize * 0.24;
+        fontSize + '" font-weight="800" letter-spacing="-1.1">' + escapeXml(word) + "</text></g>";
+      cursorX += wordWidth + fontSize * .28;
       wordIndex += 1;
     }
   }
 
-  const labelY = Math.round(height * 0.235);
-  const ruleY = Math.round(height * 0.485);
-  const ruleProgress = easeOut((localFrame - Math.round(fps * 0.18)) / Math.max(1, Math.round(fps * 0.72)));
-  const ruleWidth = Math.round(width * 0.84 * ruleProgress);
-  const kickerLabel = direction.includes("MOTION_STYLE: DATA_STORY") ? "INSIGHT / VISUALISED" :
-    direction.includes("MOTION_STYLE: TECH_EXPLAINER") ? "SYSTEMS / EXPLAINED" :
-    direction.includes("MOTION_STYLE: ABSTRACT_TECH") ? "IDEAS / IN MOTION" : kicker.toUpperCase();
+  const kickerLabel = style === "DATA_STORY" ? "INSIGHT / VISUALISED"
+    : style === "TECH_EXPLAINER" ? "SYSTEMS / EXPLAINED"
+    : style === "ABSTRACT_TECH" ? "IDEAS / IN MOTION"
+    : kicker.toUpperCase();
+  const labelY = Math.round(height * .245);
+  const ruleY = Math.round(height * .485);
+  const ruleProgress = easeOut((localFrame - Math.round(fps * .12)) / Math.max(1, Math.round(fps * .62)));
+  const ruleWidth = Math.round(availableWidth * ruleProgress);
+  const ruleEnd = titleX + ruleWidth;
+  const ruleStart = titleX;
 
-  return '<g id="visual-kinetic-typography">' +
+  return '<g id="visual-kinetic-typography" data-motion-style="' + style + '" data-layout-side="' + (visualOnRight ? "left" : "right") + '">' +
     '<text x="' + titleX + '" y="' + labelY + '" fill="' + accent +
-    '" font-family="Arial,Helvetica,sans-serif" font-size="' + Math.max(12, Math.round(width * 0.016)) +
-    '" font-weight="700" letter-spacing="3.4">' + escapeXml(kickerLabel) + "</text>" +
+    '" font-family="Arial,Helvetica,sans-serif" font-size="' + Math.max(13, Math.round(width * .015)) +
+    '" font-weight="700" letter-spacing="2.6">' + escapeXml(kickerLabel) + "</text>" +
     titleMarkup +
-    '<path d="M' + titleX + " " + ruleY + " H" + (titleX + ruleWidth) +
-    '" stroke="' + accent + '" stroke-width="3" stroke-linecap="round" opacity=".88"/>' +
-    '<circle cx="' + (titleX + ruleWidth) + '" cy="' + ruleY + '" r="4" fill="#F17D78" opacity="' +
-    ruleProgress.toFixed(3) + '"/>' +
+    '<path d="M' + ruleStart + " " + ruleY + " H" + ruleEnd +
+    '" stroke="' + accent + '" stroke-width="3" stroke-linecap="round" opacity=".88" stroke-dasharray="' +
+    availableWidth + '" stroke-dashoffset="' + Math.round(availableWidth * (1 - ruleProgress)) + '"/>' +
+    '<circle cx="' + ruleEnd + '" cy="' + ruleY + '" r="4" fill="' + coral + '" opacity="' + ruleProgress.toFixed(3) + '"/>' +
     "</g>";
 }
 
 export function createKineticNarration(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
   const narration = scene.narration?.trim();
   if (!narration) return "";
-  const fontSize = clamp(Math.round(width * 0.033), 25, 38);
-  const hostMode = /PRESENTER_MODE:\s*ANIME_HOST/i.test(scene.visualDirection ?? "");
-  const captionWidth = hostMode ? 0.49 : 0.84;
-  const maxChars = clamp(Math.floor((width * captionWidth) / (fontSize * 0.55)), 16, hostMode ? 26 : 42);
+  const direction = scene.visualDirection?.toUpperCase() ?? "";
+  const hostMode = /PRESENTER_MODE:\s*ANIME_HOST/i.test(direction);
+  const fontSize = clamp(Math.round(width * (hostMode ? .026 : .029)), 23, 34);
+  const captionWidth = width * (hostMode ? .46 : .84);
+  const maxLines = 2;
   let segmentText = "";
   let segmentProgress = 0;
   let segmentIndex = 0;
@@ -175,19 +246,19 @@ export function createKineticNarration(scene: RenderScene, width: number, height
     segmentProgress = clamp(
       (currentTime - activeSegment.startSeconds) / (activeSegment.endSeconds - activeSegment.startSeconds),
       0,
-      0.999,
+      .999,
     );
   } else {
     const segments = splitNarration(narration);
     const totalWords = segments.reduce((sum, item) => sum + item.split(/\s+/).length, 0);
-    const wordProgress = clamp((localFrame + 1) / scene.durationFrames, 0, 0.999) * totalWords;
+    const wordProgress = clamp((localFrame + 1) / scene.durationFrames, 0, .999) * totalWords;
     let passedWords = 0;
     segmentIndex = Math.max(0, segments.length - 1);
     for (let index = 0; index < segments.length; index += 1) {
       const count = segments[index]?.split(/\s+/).length ?? 0;
       if (wordProgress < passedWords + count) {
         segmentIndex = index;
-        segmentProgress = clamp((wordProgress - passedWords) / Math.max(1, count), 0, 0.999);
+        segmentProgress = clamp((wordProgress - passedWords) / Math.max(1, count), 0, .999);
         break;
       }
       passedWords += count;
@@ -197,11 +268,17 @@ export function createKineticNarration(scene: RenderScene, width: number, height
 
   const words = segmentText.split(/\s+/).filter(Boolean);
   if (words.length === 0) return "";
-  const visibleWords = Math.max(1, Math.min(words.length, Math.ceil(segmentProgress * words.length)));
-  const lines = wrapWords(words.slice(0, visibleWords), maxChars);
-  const xStart = Math.round(width * 0.08);
-  const yStart = Math.round(height * 0.565);
-  const lineHeight = Math.round(fontSize * 1.24);
+  let visibleWords = Math.max(1, Math.min(words.length, Math.ceil(segmentProgress * words.length)));
+  let visible = words.slice(0, visibleWords);
+  let effectiveFontSize = fontSize;
+  let lines = wrapWordsByWidth(visible, captionWidth, effectiveFontSize, -.35);
+  while (lines.length > maxLines && effectiveFontSize > 18) {
+    effectiveFontSize -= 1;
+    lines = wrapWordsByWidth(visible, captionWidth, effectiveFontSize, -.35);
+  }
+  const xStart = Math.round(width * .08);
+  const yStart = Math.round(height * .612);
+  const lineHeight = Math.round(effectiveFontSize * 1.16);
   let wordIndex = 0;
   let textMarkup = "";
 
@@ -210,30 +287,25 @@ export function createKineticNarration(scene: RenderScene, width: number, height
     let cursorX = xStart;
     const baseline = yStart + lineIndex * lineHeight;
     for (const word of currentLine) {
-      const entrance = easeOut((segmentProgress * words.length - wordIndex) / 0.56);
+      const progress = clamp((segmentProgress * words.length - wordIndex) / .58, 0, 1);
+      const reveal = easeOut(progress);
       const isActive = wordIndex === visibleWords - 1;
       const isWarning = /BREACH|RISK|DANGER|ALERT|EXPOSED|ATTACK|LEAK|VULNERABLE|HACK|THREAT/i.test(word);
       const fill = isWarning ? "#F17D78" : isActive ? "#75C6B5" : "#F4F6F7";
-      const wordWidth = word.length * fontSize * 0.55;
-      textMarkup += '<g opacity="' + entrance.toFixed(3) + '" transform="translate(' + cursorX.toFixed(1) + " " +
-        (baseline + 12 * (1 - entrance)).toFixed(1) + ') scale(' + (0.92 + 0.08 * entrance).toFixed(3) + ')">' +
+      const wordWidth = measureSvgText(word, effectiveFontSize, -.35);
+      textMarkup += '<g opacity="' + reveal.toFixed(3) + '" transform="translate(' + cursorX.toFixed(1) + " " +
+        (baseline + 9 * (1 - reveal)).toFixed(1) + ') scale(' + (.94 + .06 * reveal).toFixed(3) + ')">' +
         '<text x="0" y="0" fill="' + fill + '" font-family="Arial,Helvetica,sans-serif" font-size="' +
-        fontSize + '" font-weight="' + (isActive ? "750" : "600") + '" letter-spacing="-.7">' +
+        effectiveFontSize + '" font-weight="' + (isActive ? "750" : "600") + '" letter-spacing="-.35">' +
         escapeXml(word) + "</text></g>";
-      cursorX += wordWidth + fontSize * 0.28;
+      cursorX += wordWidth + effectiveFontSize * .23;
       wordIndex += 1;
     }
   }
 
-  const barX = Math.round(width * 0.08);
-  const barY = yStart - Math.round(fontSize * 0.82);
-  const barWidth = Math.round(width * captionWidth * easeOut(segmentProgress));
   return '<g id="kinetic-narration" data-segment-index="' + segmentIndex + '" data-word-count="' + visibleWords + '">' +
-    '<rect x="' + barX + '" y="' + (barY - 4) + '" width="' + Math.round(width * captionWidth) +
-    '" height="3" rx="2" fill="#2A4051"/>' +
-    '<rect x="' + barX + '" y="' + (barY - 4) + '" width="' + barWidth +
-    '" height="3" rx="2" fill="#75C6B5"/>' +
-    '<circle cx="' + (barX + barWidth) + '" cy="' + (barY - 2.5) + '" r="3.5" fill="#F0B86D"/>' +
+    '<path d="M' + xStart + " " + Math.round(height * .59) + " H" + Math.round(width * .92) +
+    '" stroke="#75C6B5" stroke-opacity=".26" stroke-width="1"/>' +
     textMarkup +
     "</g>";
 }
@@ -295,72 +367,137 @@ export function createMotionGraphicsBed(scene: RenderScene, width: number, heigh
     : direction.includes("MOTION_STYLE: DATA_STORY") ? "DATA_STORY"
     : direction.includes("MOTION_STYLE: ABSTRACT_TECH") ? "ABSTRACT_TECH"
     : "KINETIC_EDITORIAL";
-  const intensity = direction.includes("MOTION_INTENSITY: CALM") ? 0.55
-    : direction.includes("MOTION_INTENSITY: HIGH_ENERGY") ? 1.35
+  const intensity = direction.includes("MOTION_INTENSITY: CALM") ? .62
+    : direction.includes("MOTION_INTENSITY: HIGH_ENERGY") ? 1.42
     : 1;
-  const phase = (localFrame / fps) * (style === "KINETIC_EDITORIAL" ? 1.15 : 0.72) * intensity;
+  const seed = hashSceneSeed(scene.id + "|" + scene.headline + "|" + direction);
+  const random = createSeededRandom(seed);
+  const visualOnRight = seed % 2 === 0;
+  const areaX = Math.round(width * (visualOnRight ? .59 : .07));
+  const areaWidth = Math.round(width * .32);
+  const centerX = areaX + areaWidth * (.43 + random() * .14);
+  const centerY = Math.round(height * (.405 + random() * .045));
+  const scale = Math.min(width, height);
+  const phase = (localFrame / fps) * intensity;
   const teal = "#75C6B5";
   const amber = "#F0B86D";
-  const cx = Math.round(width * 0.84);
-  const cy = Math.round(height * 0.37);
-  const orbit = Math.round(Math.min(width, height) * (0.075 + Math.sin(phase) * 0.008));
-  const opacity = style === "KINETIC_EDITORIAL" ? 0.19 : 0.25;
+  const coral = "#F17D78";
+  const paper = "#F4F6F7";
+  const entrance = easeOut((localFrame - Math.round(fps * .16)) / Math.max(1, Math.round(fps * .58)));
 
   if (style === "TECH_EXPLAINER") {
-    const nodes = [0, 1, 2, 3, 4].map((index) => {
-      const angle = (Math.PI * 2 * index) / 5 + phase * 0.18;
-      const x = cx + Math.cos(angle) * orbit;
-      const y = cy + Math.sin(angle) * orbit * 0.75;
-      const r = index === Math.floor((localFrame / Math.max(1, fps)) % 5) ? 5 : 3;
-      return '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r +
-        '" fill="' + (index % 2 === 0 ? teal : amber) + '"/>';
+    const count = 4 + Math.floor(random() * 3);
+    const points = Array.from({ length: count }, (_, index) => {
+      const angle = (Math.PI * 2 * index) / count + random() * .22;
+      const radiusX = areaWidth * (.24 + random() * .14);
+      const radiusY = scale * (.055 + random() * .035);
+      return {
+        x: centerX + Math.cos(angle) * radiusX,
+        y: centerY + Math.sin(angle) * radiusY,
+        size: 4 + Math.round(random() * 5),
+        colour: index % 4 === 0 ? amber : teal,
+      };
+    });
+    const links = points.map((point, index) => {
+      const next = points[(index + 1) % points.length]!;
+      const active = (Math.floor(phase * 1.6) + index) % points.length === 0;
+      return '<path d="M' + point.x.toFixed(1) + " " + point.y.toFixed(1) +
+        " L" + next.x.toFixed(1) + " " + next.y.toFixed(1) +
+        '" fill="none" stroke="' + (active ? amber : teal) + '" stroke-width="' + (active ? 3 : 2) +
+        '" stroke-opacity="' + (.22 + .34 * entrance) + '" stroke-dasharray="5 9"/>';
     }).join("");
-    return '<g id="motion-graphics-bed" fill="none" stroke="' + teal + '" stroke-width="2" opacity="' + opacity + '">' +
-      '<circle cx="' + cx + '" cy="' + cy + '" r="' + orbit.toFixed(1) + '" stroke-dasharray="3 12"/>' +
-      '<path d="M' + (cx - orbit) + " " + cy + " L" + cx + " " + (cy - orbit * 0.75) +
-      " L" + (cx + orbit) + " " + cy + " L" + cx + " " + (cy + orbit * 0.75) + ' Z"/>' +
-      nodes + "</g>";
+    const nodes = points.map((point, index) => {
+      const active = (Math.floor(phase * 1.4) + index) % points.length === 0;
+      const pulse = active ? 1 + .35 * Math.sin(phase * 5) : 1;
+      return '<circle cx="' + point.x.toFixed(1) + '" cy="' + point.y.toFixed(1) + '" r="' +
+        (point.size * pulse).toFixed(1) + '" fill="' + point.colour + '" fill-opacity="' +
+        (.55 + .4 * entrance).toFixed(2) + '"/>' +
+        (active ? '<circle cx="' + point.x.toFixed(1) + '" cy="' + point.y.toFixed(1) + '" r="' +
+          (point.size * 2.5 * pulse).toFixed(1) + '" fill="none" stroke="' + point.colour +
+          '" stroke-opacity=".6" stroke-width="2"/>' : "");
+    }).join("");
+    const packet = (phase * .45) % 1;
+    const from = points[0]!;
+    const to = points[1]!;
+    const packetX = from.x + (to.x - from.x) * packet;
+    const packetY = from.y + (to.y - from.y) * packet;
+    return '<g id="motion-graphics-bed" data-variation="' + seed + '" opacity="' + entrance.toFixed(2) + '">' +
+      links + nodes + '<circle cx="' + packetX.toFixed(1) + '" cy="' + packetY.toFixed(1) +
+      '" r="5" fill="' + paper + '"/></g>';
   }
+
   if (style === "DATA_STORY") {
-    const values = [0.48, 0.76, 0.58, 0.94, 0.68];
-    const x = Math.round(width * 0.73);
-    const baseY = Math.round(height * 0.49);
-    const barWidth = Math.max(5, Math.round(width * 0.018));
-    const gap = barWidth * 1.15;
-    const bars = values.map((value, index) => {
-      const pulse = 0.88 + 0.12 * Math.sin(phase * 1.6 + index * 0.8);
-      const h = Math.round(height * 0.12 * value * pulse);
-      const y = baseY - h;
-      return '<rect x="' + (x + index * gap).toFixed(1) + '" y="' + y + '" width="' + barWidth +
-        '" height="' + h + '" rx="' + Math.round(barWidth * 0.5) + '" fill="' +
-        (index === 3 ? amber : teal) + '" opacity="' + (index === 3 ? ".72" : ".42") + '"/>';
+    const count = 4 + Math.floor(random() * 3);
+    const gap = areaWidth / (count + 1);
+    const baseY = Math.round(height * .565);
+    const bars = Array.from({ length: count }, (_, index) => {
+      const value = .35 + random() * .62;
+      const delay = Math.round(fps * .09 * index / intensity);
+      const progress = easeOut((localFrame - delay) / Math.max(1, Math.round(fps * .52 / intensity)));
+      const barWidth = Math.max(10, Math.round(gap * (.45 + random() * .1)));
+      const barHeight = scale * (.075 + value * .09) * progress;
+      const x = areaX + gap * (index + .5);
+      const y = baseY - barHeight;
+      const colour = index === count - 1 ? coral : index % 3 === 0 ? amber : teal;
+      return '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barWidth +
+        '" height="' + barHeight.toFixed(1) + '" rx="' + Math.round(barWidth * .35) +
+        '" fill="' + colour + '" fill-opacity=".84"/>' +
+        '<circle cx="' + (x + barWidth / 2).toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.5" fill="' + paper + '"/>';
     }).join("");
-    return '<g id="motion-graphics-bed">' + bars + '<path d="M' + (x - 8) + " " + baseY + " H" +
-      (x + gap * 5) + '" stroke="' + teal + '" stroke-opacity=".34" stroke-width="2"/></g>';
+    const base = '<path d="M' + (areaX + 3) + " " + baseY + " H" + (areaX + areaWidth - 3) +
+      '" stroke="' + teal + '" stroke-opacity=".45" stroke-width="2"/>';
+    const markerX = areaX + areaWidth * ((phase * .22) % 1);
+    return '<g id="motion-graphics-bed" data-variation="' + seed + '">' + base + bars +
+      '<circle cx="' + markerX.toFixed(1) + '" cy="' + (baseY + 10) + '" r="4" fill="' + amber + '"/></g>';
   }
+
   if (style === "ABSTRACT_TECH") {
-    const rotation = (phase * 12).toFixed(2);
-    return '<g id="motion-graphics-bed" transform="rotate(' + rotation + " " + cx + " " + cy +
-      ')" fill="none" stroke="' + teal + '" stroke-width="2" opacity="' + opacity + '">' +
-      '<circle cx="' + cx + '" cy="' + cy + '" r="' + orbit + '"/>' +
-      '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + (orbit * 1.45) + '" ry="' + (orbit * 0.55) + '"/>' +
-      '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + (orbit * 0.55) + '" ry="' + (orbit * 1.45) + '"/>' +
-      '<circle cx="' + cx + '" cy="' + cy + '" r="' + (orbit * 0.22) + '" fill="' + amber + '" stroke="none"/>' +
-      "</g>";
+    const count = 2 + Math.floor(random() * 3);
+    const orbit = scale * (.07 + random() * .045);
+    const rotation = phase * (8 + random() * 5) * (visualOnRight ? 1 : -1);
+    const rings = Array.from({ length: count }, (_, index) => {
+      const rx = orbit * (.58 + index * .38);
+      const ry = orbit * (.28 + (count - index) * .12);
+      const angle = rotation + index * (360 / count);
+      const color = index % 3 === 0 ? amber : teal;
+      const dash = index % 2 === 0 ? "none" : "7 12";
+      return '<ellipse cx="' + centerX.toFixed(1) + '" cy="' + centerY.toFixed(1) +
+        '" rx="' + rx.toFixed(1) + '" ry="' + ry.toFixed(1) +
+        '" fill="none" stroke="' + color + '" stroke-width="' + (index === 0 ? 4 : 2) +
+        '" stroke-dasharray="' + dash + '" transform="rotate(' + angle.toFixed(1) + " " +
+        centerX.toFixed(1) + " " + centerY.toFixed(1) + ')"/>';
+    }).join("");
+    const dotAngle = phase * 1.8;
+    const dotX = centerX + Math.cos(dotAngle) * orbit * 1.18;
+    const dotY = centerY + Math.sin(dotAngle) * orbit * .5;
+    return '<g id="motion-graphics-bed" data-variation="' + seed + '">' + rings +
+      '<circle cx="' + dotX.toFixed(1) + '" cy="' + dotY.toFixed(1) + '" r="7" fill="' + coral + '"/>' +
+      '<circle cx="' + centerX.toFixed(1) + '" cy="' + centerY.toFixed(1) + '" r="' + (orbit * .11).toFixed(1) +
+      '" fill="' + paper + '" fill-opacity=".8"/></g>';
   }
-  const reveal = easeOut((localFrame - Math.round(fps * 0.15)) / Math.max(1, Math.round(fps * 0.9)));
-  const x = Math.round(width * 0.76);
-  const y = Math.round(height * 0.205);
-  const lines = [0, 1, 2].map((index) => {
-    const length = Math.round(width * (0.075 + 0.035 * Math.sin(phase + index * 1.2)));
-    const offset = Math.round(height * 0.025 * index);
-    return '<path d="M' + x + " " + (y + offset) + " H" + (x + length) +
-      '" stroke="' + (index === 1 ? amber : teal) + '" stroke-width="' + (index === 1 ? 3 : 2) +
-      '" stroke-linecap="round" stroke-dasharray="' + length + '" stroke-dashoffset="' +
-      Math.round(length * (1 - reveal)) + '"/>';
-  }).join("");
-  return '<g id="motion-graphics-bed" fill="none" opacity="' + opacity + '">' +
-    '<path d="M' + Math.round(width * 0.72) + " " + Math.round(height * 0.16) +
-    " L" + Math.round(width * 0.94) + " " + Math.round(height * 0.16) +
-    '" stroke="' + teal + '" stroke-opacity=".55"/>' + lines + "</g>";
+
+  const variant = seed % 4;
+  if (variant === 0) {
+    const blocks = [0, 1, 2].map((index) => {
+      const size = scale * (.018 + random() * .018);
+      const x = areaX + random() * (areaWidth - size);
+      const y = height * (.31 + index * .065);
+      const reveal = easeOut((localFrame - index * Math.round(fps * .1)) / Math.max(1, Math.round(fps * .4)));
+      return '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + size.toFixed(1) +
+        '" height="' + size.toFixed(1) + '" rx="4" fill="' + (index === 1 ? amber : teal) +
+        '" opacity="' + (.25 + .65 * reveal).toFixed(2) + '" transform="rotate(' +
+        (phase * 8 + index * 19).toFixed(1) + " " + x.toFixed(1) + " " + y.toFixed(1) + ')"/>';
+    }).join("");
+    return '<g id="motion-graphics-bed" data-variation="' + seed + '">' + blocks + "</g>";
+  }
+  const lineLength = areaWidth * (.6 + random() * .35);
+  const draw = easeOut((localFrame - Math.round(fps * .08)) / Math.max(1, Math.round(fps * .52)));
+  const y = height * (.405 + random() * .06);
+  const x = areaX + (areaWidth - lineLength) * random();
+  return '<g id="motion-graphics-bed" data-variation="' + seed + '">' +
+    '<path d="M' + x.toFixed(1) + " " + y.toFixed(1) + " h" + lineLength.toFixed(1) +
+    '" stroke="' + teal + '" stroke-width="4" stroke-linecap="round" stroke-dasharray="' +
+    lineLength.toFixed(1) + '" stroke-dashoffset="' + (lineLength * (1 - draw)).toFixed(1) + '"/>' +
+    '<circle cx="' + (x + lineLength * draw).toFixed(1) + '" cy="' + y.toFixed(1) +
+    '" r="7" fill="' + amber + '"/></g>';
 }
