@@ -56,6 +56,15 @@ export const renderManifestSchema = z.object({
     mimeType: z.enum(["audio/wav", "audio/x-wav"]),
     durationSeconds: z.number().positive().max(180).optional(),
   }).optional(),
+  musicTrack: z.object({
+    storageKey: z.string().min(1).max(500).refine((key) => !key.startsWith("/") && !key.includes("..") && !key.includes("\\"), {
+      message: "Music storage keys must be relative and may not contain traversal segments.",
+    }),
+    mimeType: z.enum(["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/mp4"]),
+    volume: z.number().min(0).max(1).default(0.16),
+    fadeInSeconds: z.number().min(0).max(10).default(1.5),
+    fadeOutSeconds: z.number().min(0).max(10).default(2),
+  }).optional(),
   scenes: z.array(renderSceneSchema).min(1).max(120),
 }).superRefine((manifest, context) => {
   if (manifest.width % 2 !== 0 || manifest.height % 2 !== 0) {
