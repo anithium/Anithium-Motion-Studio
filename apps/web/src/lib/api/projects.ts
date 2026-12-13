@@ -48,6 +48,10 @@ export type ProjectSummary = {
   fps: number;
   width: number;
   height: number;
+  backgroundMusicAssetId: string | null;
+  backgroundMusicVolume: number;
+  backgroundMusicFadeInSeconds: number;
+  backgroundMusicFadeOutSeconds: number;
   createdAt: string;
   updatedAt: string;
   _count: {
