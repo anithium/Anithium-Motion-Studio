@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
-import type { ProjectAudioLayerInput, ProjectSceneInput, ProjectStatusValue } from "@anithium/shared";
+import type { ProjectAudioLayerInput, ProjectSceneInput, ProjectStatusValue, ProjectVisualLayerInput } from "@anithium/shared";
 import {
   archiveProject,
   getProject,
@@ -171,6 +171,7 @@ export default function ProjectDetailsPage() {
   const [selectedImageAssetId, setSelectedImageAssetId] = useState("");
   const [selectedVideoAssetId, setSelectedVideoAssetId] = useState("");
   const [selectedAudioAssetId, setSelectedAudioAssetId] = useState("");
+  const [sceneVisualLayers, setSceneVisualLayers] = useState<ProjectVisualLayerInput[]>([]);
   const [backgroundMusicAssetId, setBackgroundMusicAssetId] = useState("");
   const [backgroundMusicVolume, setBackgroundMusicVolume] = useState(0.16);
   const [backgroundMusicFadeInSeconds, setBackgroundMusicFadeInSeconds] = useState(1.5);
@@ -319,6 +320,7 @@ export default function ProjectDetailsPage() {
     setSelectedImageAssetId("");
     setSelectedVideoAssetId("");
     setSelectedAudioAssetId("");
+    setSceneVisualLayers([]);
   }
 
   function openNewSceneForm() {
@@ -333,6 +335,7 @@ export default function ProjectDetailsPage() {
     setSceneBody(scene.body ?? "");
     setSceneKicker(scene.kicker ?? "");
     setSceneNarration(scene.narration);
+    setSceneVisualLayers(scene.visualLayers ?? []);
     setSceneVisualBrief((scene.visualBrief ?? "")
       .replace(/ASSET_PRESET:\s*[a-z-]+/ig, "")
       .replace(/SCENE_TRANSITION:\s*(CUT|WIPE|ZOOM|GLITCH|LIGHT_SWEEP)/ig, "")
@@ -365,6 +368,55 @@ export default function ProjectDetailsPage() {
       scene.assets.find((assignment) => assignment.asset.type === "AUDIO")?.assetId ?? "",
     );
     setSceneFormOpen(true);
+  }
+
+  function addSceneVisualLayer() {
+    if (sceneVisualLayers.length >= 5) return;
+    const usedAssetIds = new Set(sceneVisualLayers.map((layer) => layer.assetId));
+    const nextAsset = assets.find((asset) =>
+      asset.type === "IMAGE" &&
+      asset.id !== selectedImageAssetId &&
+      !usedAssetIds.has(asset.id),
+    );
+    if (!nextAsset) {
+      setAssetError("No unused image asset is available. Use Auto-create visuals or add an image to the media library first.");
+      return;
+    }
+    setAssetError(null);
+    setSceneVisualLayers((current) => [...current, {
+      id: crypto.randomUUID(),
+      assetId: nextAsset.id,
+      role: "STICKER",
+      x: 0.69,
+      y: 0.32,
+      width: 0.22,
+      height: 0.22,
+      rotation: 0,
+      opacity: 1,
+      startSeconds: 0,
+      durationSeconds: sceneDuration,
+      entrance: "POP",
+      loop: "FLOAT",
+      exit: "FADE",
+    }]);
+  }
+
+  function updateSceneVisualLayer(id: string, patch: Partial<ProjectVisualLayerInput>) {
+    setSceneVisualLayers((current) => current.map((layer) => {
+      if (layer.id !== id) return layer;
+      const next = { ...layer, ...patch };
+      next.x = Math.max(0, Math.min(1 - next.width, next.x));
+      next.y = Math.max(0, Math.min(1 - next.height, next.y));
+      next.width = Math.max(0.05, Math.min(1 - next.x, next.width));
+      next.height = Math.max(0.05, Math.min(1 - next.y, next.height));
+      next.startSeconds = Math.max(0, Math.min(Math.max(0, sceneDuration - 0.1), next.startSeconds));
+      next.durationSeconds = Math.max(0.1, Math.min(sceneDuration - next.startSeconds, next.durationSeconds));
+      return next;
+    }));
+  }
+
+  function removeSceneVisualLayer(id: string) {
+    setSceneVisualLayers((current) => current.filter((layer) => layer.id !== id));
   }
 
   async function handleProjectMetadataSave(event: FormEvent<HTMLFormElement>) {
@@ -465,14 +517,20 @@ export default function ProjectDetailsPage() {
       visualType: sceneVisualType,
       durationSeconds: sceneDuration,
       accentColor: sceneAccentColor,
-      assetIds: [
+      visualLayers: sceneVisualLayers.map((layer) => ({
+        ...layer,
+        startSeconds: Math.min(layer.startSeconds, Math.max(0, sceneDuration - 0.1)),
+        durationSeconds: Math.max(0.1, Math.min(layer.durationSeconds, sceneDuration - layer.startSeconds)),
+      })),
+      assetIds: [...new Set([
         ...(selectedVideoAssetId
           ? [selectedVideoAssetId]
           : selectedImageAssetId
             ? [selectedImageAssetId]
             : []),
+        ...sceneVisualLayers.map((layer) => layer.assetId),
         ...(selectedAudioAssetId ? [selectedAudioAssetId] : []),
-      ],
+      ])],
     };
 
     const currentScenes = project.scenes.map(toSceneInput);
@@ -1263,6 +1321,134 @@ export default function ProjectDetailsPage() {
                   </select>
                   <span className="field-help">The clip fills the scene duration and loops when needed. Original clip audio is not included in the render yet.</span>
                 </label>
+                <section className="scene-visual-layer-panel full-field">
+                  <div className="scene-visual-layer-heading">
+                    <div>
+                      <p className="overline">FOREGROUND COMPOSITION</p>
+                      <strong>Animated stickers &amp; visual layers <span>{sceneVisualLayers.length}/5</span></strong>
+                      <p className="field-help">Add transparent PNGs or illustrations over the background. Each layer has its own placement, timing and animation.</p>
+                    </div>
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      onClick={addSceneVisualLayer}
+                      disabled={saving || assetsLoading || sceneVisualLayers.length >= 5 || !assets.some((asset) => asset.type === "IMAGE" && asset.id !== selectedImageAssetId && !sceneVisualLayers.some((layer) => layer.assetId === asset.id))}
+                    >
+                      + Add layer
+                    </button>
+                  </div>
+                  {sceneVisualLayers.length > 0 ? (
+                    <div className="scene-visual-layer-list">
+                      {sceneVisualLayers.map((layer, index) => (
+                        <article className="scene-visual-layer-card" key={layer.id}>
+                          <div className="scene-visual-layer-top">
+                            <div className="scene-visual-layer-preview">
+                              {(() => {
+                                const asset = assets.find((candidate) => candidate.id === layer.assetId);
+                                return asset ? <img crossOrigin="use-credentials" src={getAssetContentUrl(asset.id)} alt="" /> : <span>#{index + 1}</span>;
+                              })()}
+                            </div>
+                            <div className="scene-visual-layer-title">
+                              <strong>Layer {String(index + 1).padStart(2, "0")}</strong>
+                              <small>{layer.loop === "NONE" ? "Timed visual" : layer.loop.toLowerCase() + " motion"}</small>
+                            </div>
+                            <button className="text-action danger-text-action" type="button" onClick={() => removeSceneVisualLayer(layer.id)} disabled={saving}>Remove</button>
+                          </div>
+                          <div className="scene-visual-layer-fields">
+                            <label className="field-label full-field">
+                              Image / sticker
+                              <select
+                                value={layer.assetId}
+                                onChange={(event) => updateSceneVisualLayer(layer.id, { assetId: event.target.value })}
+                                disabled={saving || assetsLoading}
+                              >
+                                {assets.filter((asset) => asset.type === "IMAGE").map((asset) => (
+                                  <option
+                                    value={asset.id}
+                                    key={asset.id}
+                                    disabled={asset.id === selectedImageAssetId || sceneVisualLayers.some((other) => other.id !== layer.id && other.assetId === asset.id)}
+                                  >
+                                    {asset.originalName}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="field-label">
+                              Layer role
+                              <select value={layer.role} onChange={(event) => updateSceneVisualLayer(layer.id, { role: event.target.value as ProjectVisualLayerInput["role"] })} disabled={saving}>
+                                <option value="STICKER">Sticker</option>
+                                <option value="ICON">Icon / symbol</option>
+                                <option value="OVERLAY">Foreground overlay</option>
+                              </select>
+                            </label>
+                            <label className="field-label">
+                              Placement
+                              <select
+                                value={layer.x.toFixed(2) + "," + layer.y.toFixed(2)}
+                                onChange={(event) => {
+                                  const [x, y] = event.target.value.split(",").map(Number);
+                                  updateSceneVisualLayer(layer.id, { x: x ?? layer.x, y: y ?? layer.y });
+                                }}
+                                disabled={saving}
+                              >
+                                <option value="0.08,0.24">Top left</option>
+                                <option value="0.69,0.24">Top right</option>
+                                <option value="0.08,0.42">Middle left</option>
+                                <option value="0.69,0.42">Middle right</option>
+                                <option value="0.08,0.62">Lower left</option>
+                                <option value="0.69,0.62">Lower right</option>
+                              </select>
+                            </label>
+                            <label className="field-label">
+                              Size <strong>{Math.round(layer.width * 100)}%</strong>
+                              <input type="range" min="5" max="60" value={Math.round(layer.width * 100)} onChange={(event) => updateSceneVisualLayer(layer.id, { width: Number(event.target.value) / 100, height: Number(event.target.value) / 100 })} disabled={saving} />
+                            </label>
+                            <label className="field-label">
+                              Entrance
+                              <select value={layer.entrance} onChange={(event) => updateSceneVisualLayer(layer.id, { entrance: event.target.value as ProjectVisualLayerInput["entrance"] })} disabled={saving}>
+                                <option value="NONE">Instant</option>
+                                <option value="FADE">Fade</option>
+                                <option value="POP">Pop</option>
+                                <option value="SCALE_IN">Scale in</option>
+                                <option value="SLIDE_UP">Slide up</option>
+                                <option value="SLIDE_LEFT">Slide left</option>
+                                <option value="ROTATE_IN">Rotate in</option>
+                              </select>
+                            </label>
+                            <label className="field-label">
+                              Loop motion
+                              <select value={layer.loop} onChange={(event) => updateSceneVisualLayer(layer.id, { loop: event.target.value as ProjectVisualLayerInput["loop"] })} disabled={saving}>
+                                <option value="NONE">None</option>
+                                <option value="FLOAT">Float</option>
+                                <option value="PULSE">Pulse</option>
+                                <option value="ORBIT">Orbit</option>
+                              </select>
+                            </label>
+                            <label className="field-label">
+                              Exit
+                              <select value={layer.exit} onChange={(event) => updateSceneVisualLayer(layer.id, { exit: event.target.value as ProjectVisualLayerInput["exit"] })} disabled={saving}>
+                                <option value="NONE">None</option>
+                                <option value="FADE">Fade out</option>
+                                <option value="SCALE_OUT">Scale out</option>
+                                <option value="SLIDE_DOWN">Slide down</option>
+                              </select>
+                            </label>
+                            <label className="field-label">
+                              Duration (s)
+                              <input type="number" min="0.1" max={sceneDuration} step="0.1" value={layer.durationSeconds} onChange={(event) => updateSceneVisualLayer(layer.id, { durationSeconds: Number(event.target.value) })} disabled={saving} />
+                            </label>
+                            <label className="field-label audio-range-field">
+                              <span>Opacity <strong>{Math.round(layer.opacity * 100)}%</strong></span>
+                              <input type="range" min="0" max="1" step="0.01" value={layer.opacity} onChange={(event) => updateSceneVisualLayer(layer.id, { opacity: Number(event.target.value) })} disabled={saving} />
+                            </label>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="field-help">No foreground layers yet. Use Auto-create visuals to build the media library, then select an image here.</p>
+                  )}
+                </section>
                 <label className="field-label full-field">
                   Scene audio / voiceover <span className="optional-label">OPTIONAL</span>
                   <select
@@ -1299,12 +1485,15 @@ export default function ProjectDetailsPage() {
                     {scene.headline && <p className="scene-headline">{scene.headline}</p>}
                     {scene.narration && <p className="scene-narration">{scene.narration}</p>}
                     {scene.visualBrief && <p className="scene-visual-brief">{scene.visualBrief}</p>}
-                    {scene.assets.filter((assignment) => assignment.asset.type === "IMAGE").map((assignment) => (
-                      <div className="scene-image-assignment" key={assignment.id}>
-                        <img crossOrigin="use-credentials" src={getAssetContentUrl(assignment.assetId)} alt={assignment.asset.originalName} />
-                        <span>BACKGROUND · {assignment.asset.originalName}</span>
-                      </div>
-                    ))}
+                    {scene.assets.filter((assignment) => assignment.asset.type === "IMAGE").map((assignment) => {
+                      const isVisualLayer = (scene.visualLayers ?? []).some((layer) => layer.assetId === assignment.assetId);
+                      return (
+                        <div className="scene-image-assignment" key={assignment.id}>
+                          <img crossOrigin="use-credentials" src={getAssetContentUrl(assignment.assetId)} alt={assignment.asset.originalName} />
+                          <span>{isVisualLayer ? "FOREGROUND · " : "BACKGROUND · "}{assignment.asset.originalName}</span>
+                        </div>
+                      );
+                    })}
                     <div className="scene-tags"><span>{readable(scene.visualType)}</span><span>{scene.durationSeconds} seconds</span></div>
                     <div className="scene-actions">
                       <button className="text-action" type="button" disabled={saving} onClick={() => openEditSceneForm(scene)}>Edit scene</button>
