@@ -749,7 +749,42 @@ export default function ProjectDetailsPage() {
 
     setQueueingRender(true);
     setRenderQueueError(null);
+    setAssetDiscoveryMessage(null);
+    setVisualLayerGenerationMessage(null);
     try {
+      const automationNotes: string[] = [];
+
+      // Automatically fill missing scene backgrounds. Existing manual image/video
+      // assignments are preserved by the asset-discovery service.
+      try {
+        const discovered = await autoAcquireProjectAssets(projectId);
+        automationNotes.push(discovered.message);
+      } catch (cause) {
+        automationNotes.push(
+          "Automatic background discovery was unavailable; native motion graphics will be used. " +
+          (cause instanceof Error ? cause.message : ""),
+        );
+      }
+
+      // Add only the transparent foreground stickers that the visual director
+      // considers useful. The service enforces per-scene and per-run limits.
+      try {
+        const foreground = await autoGenerateProjectVisualLayers(projectId);
+        automationNotes.push(foreground.message);
+      } catch (cause) {
+        automationNotes.push(
+          "Automatic foreground stickers were unavailable; the reel will continue without them. " +
+          (cause instanceof Error ? cause.message : ""),
+        );
+      }
+
+      const [latestAssets] = await Promise.all([
+        listProjectAssets(projectId),
+        refreshProject(),
+      ]);
+      setAssets(latestAssets);
+      setAssetDiscoveryMessage(automationNotes.join(" "));
+      
       // Reuse a valid master track on retry or visual-only changes. Otherwise
       // generate once for the complete narration, never once per scene.
       if (!reusableVoiceover) {
