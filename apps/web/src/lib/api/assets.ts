@@ -52,10 +52,12 @@ export async function listProjectAssets(projectId: string): Promise<ProjectAsset
 }
 
 export type AssetSourceMetadata = {
-  license: "UNVERIFIED" | "ORIGINAL" | "PDM" | "CC0" | "CC_BY" | "CC_BY_SA" | "OPENVERSE" | "PEXELS" | "PIXABAY" | "MIXKIT" | "OTHER_PERMISSION";
+  license: "UNVERIFIED" | "ORIGINAL" | "AI_GENERATED" | "PDM" | "CC0" | "CC_BY" | "CC_BY_SA" | "OPENVERSE" | "PEXELS" | "PIXABAY" | "MIXKIT" | "OTHER_PERMISSION";
   sourceUrl?: string;
   attribution?: string;
   licenseUrl?: string;
+  provider?: string;
+  model?: string;
 };
 
 export type AutoAssetDiscoveryResult = {
