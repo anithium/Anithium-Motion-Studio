@@ -12,7 +12,6 @@ import {
   type ProjectScene,
 } from "../../../lib/api/projects";
 import {
-  cancelProjectRenderJob,
   createProjectRenderJob,
   getRenderDownloadUrl,
   getRenderPreviewUrl,
@@ -90,7 +89,6 @@ export default function ProjectDetailsPage() {
   const [renderJobs, setRenderJobs] = useState<RenderJobSummary[]>([]);
   const [renderQueueError, setRenderQueueError] = useState<string | null>(null);
   const [queueingRender, setQueueingRender] = useState(false);
-  const [cancellingRenderIds, setCancellingRenderIds] = useState<string[]>([]);
   const [assets, setAssets] = useState<ProjectAsset[]>([]);
   const [assetsLoading, setAssetsLoading] = useState(true);
   const [uploadingAsset, setUploadingAsset] = useState(false);
@@ -468,24 +466,6 @@ export default function ProjectDetailsPage() {
     }
   }
 
-  async function handleCancelRender(job: RenderJobSummary) {
-    if (job.status !== "QUEUED" && job.status !== "RENDERING") return;
-    if (!window.confirm("Cancel render " + job.id.slice(-8).toUpperCase() + "? The current render process and its partial output will be stopped.")) {
-      return;
-    }
-
-    setCancellingRenderIds((current) => [...current, job.id]);
-    setRenderQueueError(null);
-    try {
-      const cancelled = await cancelProjectRenderJob(job.id);
-      setRenderJobs((current) => current.map((item) => item.id === cancelled.id ? cancelled : item));
-    } catch (cause) {
-      setRenderQueueError(cause instanceof Error ? cause.message : "Unable to cancel this render.");
-    } finally {
-      setCancellingRenderIds((current) => current.filter((id) => id !== job.id));
-    }
-  }
-
   async function handleStartRender() {
     if (hasActiveRender) return;
     setQueueingRender(true);
@@ -702,19 +682,7 @@ export default function ProjectDetailsPage() {
                 </div>
                 <div className="render-job-bottom">
                   <span>{job.progress}% complete · attempt {job.attemptCount}</span>
-                  <div className="render-job-actions">
-                    {(job.status === "QUEUED" || job.status === "RENDERING") && (
-                      <button
-                        className="text-action danger-text-action render-cancel-button"
-                        type="button"
-                        disabled={cancellingRenderIds.includes(job.id)}
-                        onClick={() => void handleCancelRender(job)}
-                      >
-                        {cancellingRenderIds.includes(job.id) ? "Cancelling…" : "Cancel render"}
-                      </button>
-                    )}
-                    {job.status === "COMPLETED" && <a className="text-action" href={getRenderDownloadUrl(job.id)}>Download MP4 ↗</a>}
-                  </div>
+                  {job.status === "COMPLETED" && <a className="text-action" href={getRenderDownloadUrl(job.id)}>Download MP4 ↗</a>}
                 </div>
                 {job.status === "FAILED" && job.errorMessage && <p className="render-job-error">{job.errorMessage}</p>}
               </article>
