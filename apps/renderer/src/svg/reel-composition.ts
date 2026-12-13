@@ -841,3 +841,52 @@ export function createSceneTransition(scene: RenderScene, width: number, height:
 
   return "";
 }
+
+export function createParticleField(
+  scene: RenderScene,
+  width: number,
+  height: number,
+  localFrame: number,
+  fps: number,
+): string {
+  const mode = /PARTICLE_MODE:\\s*(DUST|DIGITAL|SPARKS)/i.exec(scene.visualDirection ?? "")?.[1]?.toUpperCase() ?? "NONE";
+  if (mode === "NONE") return "";
+
+  const seed = hashSceneSeed(scene.id + "|particles|" + mode);
+  const random = createSeededRandom(seed);
+  const time = localFrame / fps;
+  const count = mode === "DUST" ? 26 : mode === "DIGITAL" ? 18 : 14;
+  const teal = scene.accentColor ?? "#75C6B5";
+  const particles = Array.from({ length: count }, (_, index) => {
+    const baseX = random() * width;
+    const baseY = height * (.12 + random() * .76);
+    const radius = mode === "SPARKS" ? 1.5 + random() * 2.5 : .9 + random() * 1.8;
+    const speed = mode === "DIGITAL" ? .018 + random() * .026 : .006 + random() * .014;
+    const driftX = ((baseX + time * width * speed) % width + width) % width;
+    const driftY = baseY + Math.sin(time * (1.1 + random() * .7) + index) * height * .012;
+    const pulse = .5 + .5 * Math.sin(time * (mode === "SPARKS" ? 5.8 : 2.1) + index * 1.7);
+    const opacity = mode === "SPARKS" ? .1 + .48 * pulse : .12 + .2 * pulse;
+    const fill = index % 7 === 0 ? "#F0B86D" : teal;
+
+    if (mode === "SPARKS") {
+      const length = radius * (2.5 + pulse * 2.2);
+      return '<path d="M' + (driftX - length).toFixed(1) + " " + driftY.toFixed(1) + " L" +
+        (driftX + length).toFixed(1) + " " + driftY.toFixed(1) + " M" + driftX.toFixed(1) + " " +
+        (driftY - length).toFixed(1) + " L" + driftX.toFixed(1) + " " + (driftY + length).toFixed(1) +
+        '" stroke="' + fill + '" stroke-width="' + Math.max(.7, radius * .45).toFixed(1) +
+        '" stroke-linecap="round" opacity="' + opacity.toFixed(3) + '"/>';
+    }
+
+    if (mode === "DIGITAL") {
+      return '<g opacity="' + opacity.toFixed(3) + '"><path d="M' + (driftX - radius * 4).toFixed(1) + " " +
+        driftY.toFixed(1) + " H" + driftX.toFixed(1) + '" stroke="' + fill + '" stroke-width=".8"/>' +
+        '<circle cx="' + driftX.toFixed(1) + '" cy="' + driftY.toFixed(1) + '" r="' + radius.toFixed(1) +
+        '" fill="' + fill + '"/></g>';
+    }
+
+    return '<circle cx="' + driftX.toFixed(1) + '" cy="' + driftY.toFixed(1) + '" r="' +
+      radius.toFixed(1) + '" fill="' + fill + '" opacity="' + opacity.toFixed(3) + '"/>';
+  }).join("");
+
+  return '<g id="particle-field" data-particle-mode="' + mode + '">' + particles + "</g>";
+}
