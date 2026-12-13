@@ -272,7 +272,7 @@ export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackg
     " L" + Math.round(width * 0.96) + " " + Math.round(height * 0.12) +
     " M" + Math.round(width * 0.71) + " " + Math.round(height * 0.29) +
     " L" + Math.round(width * 0.99) + " " + Math.round(height * 0.17) +
-    '" fill="none" stroke="#3DE0EE" stroke-opacity=".13" stroke-width="2"/>' +
+    '" fill="none" stroke="#3DE0EE" stroke-opacity=".13" stroke-width="2"/>';
 
   const presenter = themedScene.visualType === "KINETIC_TYPOGRAPHY" && themedScene.narration?.trim()
     ? createPresenterCharacter(width, height, localFrame, fps)
