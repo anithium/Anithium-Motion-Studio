@@ -582,7 +582,7 @@ export function createMotionGraphicsBed(scene: RenderScene, width: number, heigh
       const size = scale * .075;
       const layers = [0, 1, 2].map((index) => {
         const offset = index * size * .52;
-        const points = [
+        const points: Array<[number, number]> = [
           [x, y - size * .48 - offset],
           [x + size * .62, y - size * .12 - offset],
           [x, y + size * .24 - offset],
