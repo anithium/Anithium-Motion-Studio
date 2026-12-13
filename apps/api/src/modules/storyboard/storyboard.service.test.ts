@@ -52,9 +52,12 @@ test("prompt includes brand direction and supplied brief constraints", () => {
     targetDurationSeconds: 30,
     language: "ENGLISH",
     tone: "EDUCATIONAL",
+    motionStyle: "KINETIC_EDITORIAL",
+    motionIntensity: "DYNAMIC",
+    presenterMode: "NONE",
     callToAction: "Follow ANITHIUM",
   }, "9:16");
-  assert.match(prompt, /obsidian and silver/i);
+  assert.match(prompt, /Midnight Navy \(#101B27\)/i);\n  assert.match(prompt, /Calm Teal \(#75C6B5\)/i);\n  assert.match(prompt, /Motion graphics style: KINETIC_EDITORIAL/i);
   assert.match(prompt, /How prompt injection affects AI agents/);
   assert.match(prompt, /LINKEDIN/);
   assert.match(prompt, /30 seconds/);
@@ -74,6 +77,9 @@ test("script-first prompt preserves the supplied script as the authoritative sou
     targetDurationSeconds: 30,
     language: "HINGLISH",
     tone: "EDUCATIONAL",
+    motionStyle: "KINETIC_EDITORIAL",
+    motionIntensity: "DYNAMIC",
+    presenterMode: "NONE",
     callToAction: "Follow ANITHIUM",
   }, "9:16");
   assert.match(prompt, /AUTHORITATIVE USER SCRIPT/);
