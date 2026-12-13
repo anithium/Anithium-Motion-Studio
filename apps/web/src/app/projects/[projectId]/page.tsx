@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
-import type { ProjectSceneInput, ProjectStatusValue } from "@anithium/shared";
+import type { ProjectAudioLayerInput, ProjectSceneInput, ProjectStatusValue } from "@anithium/shared";
 import {
   archiveProject,
   getProject,
@@ -161,6 +161,7 @@ export default function ProjectDetailsPage() {
   const [backgroundMusicVolume, setBackgroundMusicVolume] = useState(0.16);
   const [backgroundMusicFadeInSeconds, setBackgroundMusicFadeInSeconds] = useState(1.5);
   const [backgroundMusicFadeOutSeconds, setBackgroundMusicFadeOutSeconds] = useState(2);
+  const [audioLayers, setAudioLayers] = useState<ProjectAudioLayerInput[]>([]);
   const [savingAudioSettings, setSavingAudioSettings] = useState(false);
   const [audioSettingsError, setAudioSettingsError] = useState<string | null>(null);
 
@@ -177,6 +178,14 @@ export default function ProjectDetailsPage() {
     !sceneAudioAssetIds.has(asset.id),
   );
   const backgroundMusicAsset = backgroundMusicAssets.find((asset) => asset.id === backgroundMusicAssetId) ?? null;
+  const reservedAudioAssetIds = new Set([...sceneAudioAssetIds, ...(backgroundMusicAssetId ? [backgroundMusicAssetId] : [])]);
+  const soundEffectAssets = assets.filter((asset) =>
+    asset.type === "AUDIO" &&
+    !asset.originalName.startsWith("project-voiceover-") &&
+    !reservedAudioAssetIds.has(asset.id),
+  );
+  const audioLayerAssetIds = new Set(audioLayers.map((layer) => layer.assetId));
+  const availableSoundEffectAssets = soundEffectAssets.filter((asset) => !audioLayerAssetIds.has(asset.id));
   const filteredAssets = useMemo(() => {
     const query = assetSearch.trim().toLowerCase();
     return assets.filter((asset) => {
@@ -238,6 +247,7 @@ export default function ProjectDetailsPage() {
     setBackgroundMusicVolume(data.backgroundMusicVolume ?? 0.16);
     setBackgroundMusicFadeInSeconds(data.backgroundMusicFadeInSeconds ?? 1.5);
     setBackgroundMusicFadeOutSeconds(data.backgroundMusicFadeOutSeconds ?? 2);
+    setAudioLayers(data.audioLayers ?? []);
   }
 
   async function refreshProject(signal?: AbortSignal) {
@@ -515,6 +525,34 @@ export default function ProjectDetailsPage() {
     }
   }
 
+  function addAudioLayer(assetId: string) {
+    const asset = soundEffectAssets.find((candidate) => candidate.id === assetId);
+    if (!asset || audioLayers.length >= 12) return;
+    const durationSeconds = Math.min(30, Math.max(0.5, asset.durationSeconds ?? 3));
+    setAudioLayers((current) => [...current, {
+      id: crypto.randomUUID(),
+      assetId: asset.id,
+      kind: "SFX",
+      startSeconds: 0,
+      durationSeconds,
+      volume: 0.8,
+      fadeInSeconds: 0,
+      fadeOutSeconds: Math.min(0.2, durationSeconds),
+    }]);
+  }
+
+  function updateAudioLayer(id: string, patch: Partial<ProjectAudioLayerInput>) {
+    setAudioLayers((current) => current.map((layer) => {
+      if (layer.id !== id) return layer;
+      const next = { ...layer, ...patch };
+      const availableFade = Math.max(0, next.durationSeconds);
+      next.fadeInSeconds = Math.min(next.fadeInSeconds, availableFade);
+      next.fadeOutSeconds = Math.min(next.fadeOutSeconds, Math.max(0, availableFade - next.fadeInSeconds));
+      next.startSeconds = Math.min(next.startSeconds, Math.max(0, 180 - next.durationSeconds));
+      return next;
+    }));
+  }
+
   async function handleBackgroundMusicSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSavingAudioSettings(true);
@@ -526,6 +564,7 @@ export default function ProjectDetailsPage() {
         backgroundMusicVolume,
         backgroundMusicFadeInSeconds,
         backgroundMusicFadeOutSeconds,
+        audioLayers,
       });
       await refreshProject();
     } catch (cause) {
@@ -828,7 +867,7 @@ export default function ProjectDetailsPage() {
 
       <section className="audio-studio-panel">
         <div className="section-heading-row">
-          <div><p className="overline">AUDIO MIXER</p><h2>Background music <span>01</span></h2></div>
+          <div><p className="overline">AUDIO MIXER</p><h2>Music & sound effects <span>{String(audioLayers.length + (backgroundMusicAssetId ? 1 : 0)).padStart(2, "0")}</span></h2></div>
           <span className="audio-track-status">{backgroundMusicAssetId ? "TRACK SELECTED" : "NO MUSIC TRACK"}</span>
         </div>
         <p className="asset-intro">Add a separate music bed beneath the project voiceover. The renderer loops it to the exact reel duration and applies the selected fades.</p>
@@ -858,6 +897,75 @@ export default function ProjectDetailsPage() {
               <input type="number" min="0" max="10" step="0.25" value={backgroundMusicFadeOutSeconds} onChange={(event) => setBackgroundMusicFadeOutSeconds(Number(event.target.value))} disabled={savingAudioSettings || !backgroundMusicAssetId} />
             </label>
           </div>
+          <div className="audio-layer-manager">
+            <div className="audio-layer-heading">
+              <div><strong>Sound effects & ambience</strong><span>{audioLayers.length} / 12 layers</span></div>
+              <label className="audio-layer-add">
+                <span>+ Add audio layer</span>
+                <select
+                  aria-label="Add a sound effect or ambience asset"
+                  value=""
+                  disabled={savingAudioSettings || audioLayers.length >= 12 || availableSoundEffectAssets.length === 0}
+                  onChange={(event) => {
+                    const assetId = event.target.value;
+                    if (assetId) addAudioLayer(assetId);
+                  }}
+                >
+                  <option value="">Choose an uploaded audio asset…</option>
+                  {availableSoundEffectAssets.map((asset) => (
+                    <option key={asset.id} value={asset.id}>{asset.originalName}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p className="field-help">Place short impacts, whooshes, clicks and ambient beds at exact times on the reel timeline. Use separate uploaded audio assets for each layer.</p>
+            {audioLayers.length === 0 ? (
+              <div className="audio-layer-empty">No sound effects yet. Upload a licensed audio clip, then add it as a layer.</div>
+            ) : (
+              <div className="audio-layer-list">
+                {audioLayers.map((layer, index) => {
+                  const asset = assets.find((candidate) => candidate.id === layer.assetId);
+                  return (
+                    <article className="audio-layer-row" key={layer.id}>
+                      <div className="audio-layer-row-heading">
+                        <div><span className="audio-layer-number">{String(index + 1).padStart(2, "0")}</span><strong>{asset?.originalName ?? "Missing audio asset"}</strong></div>
+                        <button className="text-action danger-text-action" type="button" disabled={savingAudioSettings} onClick={() => setAudioLayers((current) => current.filter((item) => item.id !== layer.id))}>Remove</button>
+                      </div>
+                      <div className="audio-layer-controls">
+                        <label className="field-label">
+                          Layer type
+                          <select value={layer.kind} onChange={(event) => updateAudioLayer(layer.id, { kind: event.target.value as ProjectAudioLayerInput["kind"] })} disabled={savingAudioSettings}>
+                            <option value="SFX">Sound effect</option>
+                            <option value="AMBIENCE">Ambience</option>
+                          </select>
+                        </label>
+                        <label className="field-label">
+                          Start (seconds)
+                          <input type="number" min="0" max={Math.max(0, 180 - layer.durationSeconds)} step="0.1" value={layer.startSeconds} onChange={(event) => updateAudioLayer(layer.id, { startSeconds: Number(event.target.value) })} disabled={savingAudioSettings} />
+                        </label>
+                        <label className="field-label">
+                          Duration (seconds)
+                          <input type="number" min="0.1" max="180" step="0.1" value={layer.durationSeconds} onChange={(event) => updateAudioLayer(layer.id, { durationSeconds: Number(event.target.value) })} disabled={savingAudioSettings} />
+                        </label>
+                        <label className="field-label audio-range-field">
+                          <span>Volume <strong>{Math.round(layer.volume * 100)}%</strong></span>
+                          <input type="range" min="0" max="1" step="0.01" value={layer.volume} onChange={(event) => updateAudioLayer(layer.id, { volume: Number(event.target.value) })} disabled={savingAudioSettings} />
+                        </label>
+                        <label className="field-label">
+                          Fade in (s)
+                          <input type="number" min="0" max={Math.max(0, layer.durationSeconds - layer.fadeOutSeconds)} step="0.05" value={layer.fadeInSeconds} onChange={(event) => updateAudioLayer(layer.id, { fadeInSeconds: Number(event.target.value) })} disabled={savingAudioSettings} />
+                        </label>
+                        <label className="field-label">
+                          Fade out (s)
+                          <input type="number" min="0" max={Math.max(0, layer.durationSeconds - layer.fadeInSeconds)} step="0.05" value={layer.fadeOutSeconds} onChange={(event) => updateAudioLayer(layer.id, { fadeOutSeconds: Number(event.target.value) })} disabled={savingAudioSettings} />
+                        </label>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
           {audioSettingsError && <div className="inline-error">{audioSettingsError}</div>}
           <div className="form-actions">
             <button className="secondary-button" type="button" disabled={savingAudioSettings} onClick={() => {
@@ -865,6 +973,7 @@ export default function ProjectDetailsPage() {
               setBackgroundMusicVolume(project.backgroundMusicVolume ?? 0.16);
               setBackgroundMusicFadeInSeconds(project.backgroundMusicFadeInSeconds ?? 1.5);
               setBackgroundMusicFadeOutSeconds(project.backgroundMusicFadeOutSeconds ?? 2);
+              setAudioLayers(project.audioLayers ?? []);
               setAudioSettingsError(null);
             }}>Reset</button>
             <button className="primary-button" type="submit" disabled={savingAudioSettings || saving || project.status === "ARCHIVED"}>
