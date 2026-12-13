@@ -800,7 +800,7 @@ export default function ProjectDetailsPage() {
                 <MotionAssetLibrary
                   selectedPresetId={selectedMotionAssetId}
                   onSelect={(preset) => {
-                    setSelectedMotionAssetId(preset.id);
+                    setSelectedMotionAssetId(preset?.id ?? "");
                     setSceneVisualType("KINETIC_TYPOGRAPHY");
                   }}
                   disabled={saving || project.status === "ARCHIVED"}
