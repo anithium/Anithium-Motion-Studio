@@ -47,15 +47,22 @@ function wrapWords(words: string[], maxChars: number): string[][] {
   return lines.slice(0, 2);
 }
 
-export function createBrandMark(width: number, height: number): string {
-  const x = Math.round(width * 0.075);
-  const y = Math.round(height * 0.165);
-  const scale = width / 1080;
+// This vector outline is traced from the supplied official logo artwork.
+// Keep the three original mark components intact; only the fill color is themeable.
+const OFFICIAL_ANITHIUM_LOGO_PATH =
+  "M 540 389 L 618 524 L 630 537 L 657 545 L 809 545 L 673 316 Z " +
+  "M 808 211 L 335 325 L 188 544 L 505 371 Z " +
+  "M 496 12 L 480 3 L 465 0 L 360 0 L 340 5 L 322 18 L 0 545 " +
+  "L 273 356 L 405 145 L 413 144 L 418 148 L 487 261 L 628 227 Z";
 
-  return '<g id="anithium-monogram" transform="translate(' + x + " " + y + ') scale(' + scale.toFixed(3) + ')">' +
-    '<path d="M4 62 L34 3 L64 62 M17 39 H51" fill="none" stroke="#F5F8FB" stroke-width="7" stroke-linecap="square" stroke-linejoin="miter"/>' +
-    '<path d="M51 62 L82 3" fill="none" stroke="#3DE0EE" stroke-width="8" stroke-linecap="square"/>' +
-    '<circle cx="87" cy="4" r="4" fill="#FF735C"/>' +
+export function createBrandMark(width: number, height: number, color = "#3DE0EE"): string {
+  const x = Math.round(width * 0.075);
+  const y = Math.round(height * 0.145);
+  const logoWidth = Math.round(width * 0.17);
+  const scale = logoWidth / 810;
+
+  return '<g id="anithium-official-logo" transform="translate(' + x + " " + y + ') scale(' + scale.toFixed(4) + ')">' +
+    '<path d="' + OFFICIAL_ANITHIUM_LOGO_PATH + '" fill="' + color + '" fill-rule="nonzero"/>' +
     "</g>";
 }
 
