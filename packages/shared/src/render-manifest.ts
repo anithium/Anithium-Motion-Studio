@@ -193,5 +193,6 @@ export const renderManifestSchema = z.object({
   }
 });
 
+export type RenderVisualLayer = z.infer<typeof renderVisualLayerSchema>;
 export type RenderScene = z.infer<typeof renderSceneSchema>;
 export type RenderManifest = z.infer<typeof renderManifestSchema>;
