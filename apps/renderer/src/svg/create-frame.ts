@@ -1,5 +1,6 @@
 import type { RenderManifest, RenderScene } from "@anithium/shared";
 import { escapeXml } from "./escape.js";
+import { createBrandMark, createKineticHero, createKineticNarration, createPresenterCharacter } from "./reel-composition.js";
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -53,22 +54,12 @@ function primaryHeadline(
     tspans + "</text>";
 }
 
-function createKineticVisual(scene: RenderScene, width: number, height: number, reveal: number, translateY: number): string {
-  const accent = scene.accentColor ?? "#9db9d5";
-  const body = scene.body ? escapeXml(scene.body) : "";
-  const kicker = escapeXml(scene.kicker ?? "TECHNOLOGY / EXPLAINED");
-  const lineY = Math.round(height * 0.66);
-
-  return '<g id="visual-kinetic-typography" opacity="' + reveal.toFixed(3) +
-    '" transform="translate(0 ' + translateY.toFixed(2) + ')">' +
-    text(80, Math.round(height * 0.43), kicker, { fill: accent, size: 20, spacing: 5 }) +
-    primaryHeadline(scene.headline, 80, Math.round(height * 0.53), width, "start") +
-    (body ? text(80, Math.round(height * 0.60), body, { fill: "#aeb6c1", size: 27 }) : "") +
-    '<path d="M80 ' + lineY + " H" + (width - 80) + '" stroke="' + accent + '" stroke-opacity=".68" stroke-width="3"/></g>';
+function createKineticVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
+  return createKineticHero(scene, width, height, localFrame, fps);
 }
 
 function createInterfaceVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
-  const accent = scene.accentColor ?? "#9db9d5";
+  const accent = scene.accentColor ?? "#3DE0EE";
   const x = Math.round(width * 0.09);
   const y = Math.round(height * 0.35);
   const w = Math.round(width * 0.82);
@@ -107,7 +98,7 @@ function createInterfaceVisual(scene: RenderScene, width: number, height: number
 }
 
 function createDiagramVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
-  const accent = scene.accentColor ?? "#9db9d5";
+  const accent = scene.accentColor ?? "#3DE0EE";
   const centerY = Math.round(height * 0.49);
   const left = Math.round(width * 0.15);
   const right = Math.round(width * 0.85);
@@ -148,7 +139,7 @@ function createDiagramVisual(scene: RenderScene, width: number, height: number, 
 }
 
 function createObjectVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
-  const accent = scene.accentColor ?? "#9db9d5";
+  const accent = scene.accentColor ?? "#3DE0EE";
   const cx = Math.round(width * 0.5);
   const cy = Math.round(height * 0.49);
   const radius = Math.round(Math.min(width, height) * 0.14);
@@ -190,7 +181,7 @@ function createObjectVisual(scene: RenderScene, width: number, height: number, l
 }
 
 function createImageVisual(scene: RenderScene, width: number, height: number): string {
-  const accent = scene.accentColor ?? "#9db9d5";
+  const accent = scene.accentColor ?? "#3DE0EE";
   return '<g id="visual-image-frame">' +
     text(80, Math.round(height * 0.22), "VISUAL / ASSET FRAME", { fill: accent, size: 18, spacing: 5 }) +
     primaryHeadline(scene.headline, 80, Math.round(height * 0.77), width, "start") +
@@ -199,12 +190,12 @@ function createImageVisual(scene: RenderScene, width: number, height: number): s
 }
 
 function createVideoVisual(scene: RenderScene, width: number, height: number): string {
-  const accent = scene.accentColor ?? "#9db9d5";
+  const accent = scene.accentColor ?? "#3DE0EE";
   const titleY = Math.round(height * 0.76);
   return '<g id="visual-video-overlay">' +
     '<rect x="56" y="' + Math.round(height * 0.64) + '" width="' + (width - 112) +
     '" height="' + Math.round(height * 0.22) + '" rx="20" fill="#070a0e" fill-opacity=".62"/>' +
-    text(88, Math.round(height * 0.70), "ANITHIUM / VIDEO FOOTAGE", { fill: accent, size: 17, spacing: 4 }) +
+    text(88, Math.round(height * 0.70), "SOURCE FOOTAGE", { fill: accent, size: 17, spacing: 4 }) +
     primaryHeadline(scene.headline, 88, titleY, width, "start") +
     (scene.body ? text(88, Math.round(height * 0.81), escapeXml(scene.body), { fill: "#d0d6dd", size: 20 }) : "") +
     "</g>";
@@ -260,63 +251,7 @@ function wrapCaptionLine(value: string, maxChars: number): string[] {
 }
 
 function createCaptionVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
-  const narration = scene.narration?.trim();
-  if (!narration) return "";
-
-  const fontSize = clamp(Math.round(width * 0.026), 22, 38);
-  const maxCharsPerLine = clamp(Math.floor((width * 0.76) / (fontSize * 0.56)), 18, 58);
-  let caption = "";
-  let captionIndex = 0;
-  if (scene.captionSegments && scene.captionSegments.length > 0) {
-    const currentTime = localFrame / fps;
-    captionIndex = scene.captionSegments.findIndex((segment) =>
-      currentTime >= segment.startSeconds && currentTime < segment.endSeconds,
-    );
-    caption = scene.captionSegments[captionIndex]?.text ?? "";
-    if (!caption) return "";
-  } else {
-    const segments = splitCaptionSegments(narration, maxCharsPerLine);
-    if (segments.length === 0) return "";
-
-    const totalWords = segments.reduce((sum, segment) => sum + segment.split(/\\s+/).length, 0);
-    const progress = clamp((localFrame + 0.5) / scene.durationFrames, 0, 0.999999) * totalWords;
-    let accumulatedWords = 0;
-    captionIndex = segments.length - 1;
-
-    for (let index = 0; index < segments.length; index += 1) {
-      const segmentWords = segments[index]?.split(/\\s+/).length ?? 0;
-      accumulatedWords += segmentWords;
-      if (progress < accumulatedWords) {
-        captionIndex = index;
-        break;
-      }
-    }
-    caption = segments[captionIndex] ?? "";
-  }
-  const lines = wrapCaptionLine(caption, maxCharsPerLine);
-  const lineHeight = Math.round(fontSize * 1.28);
-  const paddingY = Math.round(fontSize * 0.55);
-  const boxWidth = Math.round(width * 0.84);
-  const boxHeight = lines.length * lineHeight + paddingY * 2;
-  const boxX = Math.round((width - boxWidth) / 2);
-  const boxY = height - Math.round(height * 0.10) - boxHeight;
-  const accent = scene.accentColor ?? "#9db9d5";
-  const textStartY = boxY + paddingY + fontSize;
-  const captionText = lines.map((line, index) =>
-    text(width / 2, textStartY + index * lineHeight, escapeXml(line), {
-      fill: "#f6f8fa",
-      size: fontSize,
-      weight: 600,
-      anchor: "middle",
-    }),
-  ).join("");
-
-  return '<g id="auto-captions" data-caption-index="' + captionIndex + '">' +
-    '<rect x="' + boxX + '" y="' + boxY + '" width="' + boxWidth + '" height="' + boxHeight +
-    '" rx="14" fill="#05080c" fill-opacity=".88" stroke="' + accent +
-    '" stroke-opacity=".58" stroke-width="1.5"/>' +
-    captionText +
-    "</g>";
+  return createKineticNarration(scene, width, height, localFrame, fps);
 }
 
 export function getActiveScene(manifest: RenderManifest, frame: number) {
@@ -344,63 +279,73 @@ export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackg
   const active = getActiveScene(manifest, frame);
   const { scene, sceneIndex, localFrame } = active;
   const { width, height, fps } = manifest;
-  const reveal = clamp(localFrame / Math.max(1, Math.round(fps * 0.65)), 0, 1);
-  const translateY = 28 * (1 - reveal);
-  const accent = scene.accentColor ?? "#9db9d5";
-  const progress = clamp((localFrame + 1) / scene.durationFrames, 0, 1);
-  const barWidth = Math.round((width - 160) * progress);
-  const sceneNumber = String(sceneIndex + 1).padStart(2, "0");
-  const totalScenes = String(manifest.scenes.length).padStart(2, "0");
-  const glowX = Math.round(width * 0.76);
-  const glowY = Math.round(height * 0.36);
-  const radius = Math.round(Math.min(width, height) * 0.23);
-  const background = hasBackgroundImage
-    ? '<rect width="100%" height="100%" fill="#08090b" fill-opacity=".46"/>'
-    : '<rect width="100%" height="100%" fill="#08090b"/>';
+  const accent = !scene.accentColor || scene.accentColor.toLowerCase() === "#9db9d5"
+    ? "#3DE0EE"
+    : scene.accentColor;
+  const themedScene: RenderScene = { ...scene, accentColor: accent };
 
   let visual = "";
-  switch (scene.visualType) {
+  switch (themedScene.visualType) {
     case "ANIMATED_INTERFACE":
-      visual = createInterfaceVisual(scene, width, height, localFrame, fps);
+      visual = createInterfaceVisual(themedScene, width, height, localFrame, fps);
       break;
     case "DIAGRAM":
-      visual = createDiagramVisual(scene, width, height, localFrame, fps);
+      visual = createDiagramVisual(themedScene, width, height, localFrame, fps);
       break;
     case "OBJECT_ANIMATION":
-      visual = createObjectVisual(scene, width, height, localFrame, fps);
+      visual = createObjectVisual(themedScene, width, height, localFrame, fps);
       break;
     case "IMAGE":
-      visual = createImageVisual(scene, width, height);
+      visual = createImageVisual(themedScene, width, height);
       break;
     case "VIDEO":
       visual = hasBackgroundImage
-        ? createVideoVisual(scene, width, height)
+        ? createVideoVisual(themedScene, width, height)
         : '<g id="visual-video-placeholder">' +
           text(80, Math.round(height * 0.43), "VIDEO SOURCE REQUIRED", { fill: accent, size: 20, spacing: 5 }) +
-          primaryHeadline(scene.headline, 80, Math.round(height * 0.53), width, "start") +
-          text(80, Math.round(height * 0.60), "Select a video clip from the project media library.", { fill: "#aeb6c1", size: 22 }) +
+          primaryHeadline(themedScene.headline, 80, Math.round(height * 0.53), width, "start") +
+          text(80, Math.round(height * 0.60), "Select a video clip from the project media library.", { fill: "#C3CDD7", size: 22 }) +
           "</g>";
       break;
     default:
-      visual = createKineticVisual(scene, width, height, reveal, translateY);
+      visual = createKineticVisual(themedScene, width, height, localFrame, fps);
   }
+
+  const backdrop = (hasBackgroundImage
+    ? '<rect width="100%" height="100%" fill="#07111B" fill-opacity=".70"/>'
+    : '<rect width="100%" height="100%" fill="url(#reel-base)"/>') +
+    '<rect width="100%" height="100%" fill="url(#reel-cyan-glow)"/>' +
+    '<rect width="100%" height="100%" fill="url(#reel-coral-glow)"/>' +
+    '<path d="M' + Math.round(width * 0.68) + " " + Math.round(height * 0.24) +
+    " L" + Math.round(width * 0.96) + " " + Math.round(height * 0.12) +
+    " M" + Math.round(width * 0.71) + " " + Math.round(height * 0.29) +
+    " L" + Math.round(width * 0.99) + " " + Math.round(height * 0.17) +
+    '" fill="none" stroke="#3DE0EE" stroke-opacity=".13" stroke-width="2"/>' +
+    '<path d="M' + Math.round(width * 0.73) + " " + Math.round(height * 0.70) +
+    " H" + Math.round(width * 0.91) +
+    '" fill="none" stroke="#FF735C" stroke-opacity=".24" stroke-width="3" stroke-linecap="round"/>';
+
+  const presenter = themedScene.visualType === "KINETIC_TYPOGRAPHY" && themedScene.narration?.trim()
+    ? createPresenterCharacter(width, height, localFrame, fps)
+    : "";
 
   return '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height +
     '" viewBox="0 0 ' + width + " " + height + '">' +
     '<defs>' +
-    '<radialGradient id="glow" cx="76%" cy="18%" r="72%"><stop offset="0%" stop-color="#263747" stop-opacity=".62"/><stop offset="100%" stop-color="#08090b" stop-opacity="0"/></radialGradient>' +
-    '<linearGradient id="line" x1="0" x2="1"><stop offset="0%" stop-color="' + accent +
-    '" stop-opacity=".95"/><stop offset="100%" stop-color="' + accent + '" stop-opacity=".08"/></linearGradient>' +
-    "</defs>" + background +
-    '<rect width="100%" height="100%" fill="url(#glow)"/>' +
-    '<circle cx="' + glowX + '" cy="' + glowY + '" r="' + radius + '" fill="none" stroke="' + accent + '" stroke-opacity=".18" stroke-width="2"/>' +
-    '<circle cx="' + glowX + '" cy="' + glowY + '" r="' + Math.round(radius * 0.74) + '" fill="none" stroke="' + accent + '" stroke-opacity=".10" stroke-width="2"/>' +
-    '<path d="M80 ' + Math.round(height * 0.22) + " H" + (width - 80) + '" stroke="#c5ccd4" stroke-opacity=".18"/>' +
-    text(80, Math.round(height * 0.18), "ANITHIUM / MOTION SYSTEM", { fill: "#aeb8c4", size: 22, spacing: 7 }) +
+    '<linearGradient id="reel-base" x1="0" y1="0" x2="1" y2="1">' +
+    '<stop offset="0%" stop-color="#07111B"/><stop offset="58%" stop-color="#0A1B2A"/><stop offset="100%" stop-color="#08131F"/>' +
+    '</linearGradient>' +
+    '<radialGradient id="reel-cyan-glow" cx="78%" cy="39%" r="62%">' +
+    '<stop offset="0%" stop-color="#17647A" stop-opacity=".38"/><stop offset="100%" stop-color="#07111B" stop-opacity="0"/>' +
+    '</radialGradient>' +
+    '<radialGradient id="reel-coral-glow" cx="12%" cy="66%" r="48%">' +
+    '<stop offset="0%" stop-color="#7C2E36" stop-opacity=".17"/><stop offset="100%" stop-color="#07111B" stop-opacity="0"/>' +
+    '</radialGradient>' +
+    '</defs>' +
+    backdrop +
+    createBrandMark(width, height) +
     visual +
-    createCaptionVisual(scene, width, height, localFrame, fps) +
-    text(80, height - 105, "DESIGNED FOR CONTROL", { fill: "#7f8995", size: 18, spacing: 4 }) +
-    text(width - 80, height - 105, sceneNumber + " / " + totalScenes, { fill: "#7f8995", size: 18, anchor: "end", spacing: 4 }) +
-    '<rect x="80" y="' + (height - 72) + '" width="' + (width - 160) + '" height="3" fill="#27303a"/>' +
-    '<rect x="80" y="' + (height - 72) + '" width="' + barWidth + '" height="3" fill="' + accent + '"/></svg>';
+    presenter +
+    createCaptionVisual(themedScene, width, height, localFrame, fps) +
+    "</svg>";
 }
