@@ -246,26 +246,116 @@ export function SceneTimeline({
   }, [selectedSceneId]);
 
   useEffect(() => {
-    if (!sequencePlaying) return;
-    const timer = window.setInterval(() => {
-      setSequenceFrame((current) => Math.min(current + 1, Math.max(0, sequenceFrameCount - 1)));
-    }, Math.max(16, Math.round(1000 / fps)));
-    return () => window.clearInterval(timer);
-  }, [sequencePlaying, sequenceFrameCount, fps]);
+    const isActive = sequenceMode ? sequencePlaying : playing;
+    if (!isActive) {
+      masterAudioRef.current?.pause();
+      sceneAudioRef.current?.pause();
+      return;
+    }
+
+    if (masterVoiceoverUrl && masterAudioRef.current) {
+      const audio = masterAudioRef.current;
+      const targetTime = (sequenceMode ? safeSequenceFrame : selectedStartFrame + frame) / fps;
+      if (Math.abs(audio.currentTime - targetTime) > .12) audio.currentTime = targetTime;
+      void audio.play().catch(() => {
+        setPreviewAudioError("The project voiceover could not be played. Press Play again to enable audio.");
+      });
+      return;
+    }
+
+    const sceneAudio = sceneAudioRef.current;
+    if (sceneAudio && sceneAudioUrl) {
+      const targetTime = previewLocalFrame / fps;
+      if (Math.abs(sceneAudio.currentTime - targetTime) > .18) sceneAudio.currentTime = targetTime;
+      void sceneAudio.play().catch(() => {
+        setPreviewAudioError("The scene audio could not be played. Press Play again to enable audio.");
+      });
+    }
+  }, [sequenceMode, sequencePlaying, playing, masterVoiceoverUrl, sceneAudioUrl, previewScene?.id]);
 
   useEffect(() => {
-    if (sequenceFrameCount > 0 && sequenceFrame >= sequenceFrameCount - 1) {
-      setSequencePlaying(false);
-    }
-  }, [sequenceFrame, sequenceFrameCount]);
+    if (!sequencePlaying) return;
+    let animationFrame = 0;
+    let startTime = 0;
+    const baseFrame = safeSequenceFrame;
+    const lastFrame = Math.max(0, sequenceFrameCount - 1);
+    const tick = (now: number) => {
+      let nextFrame: number;
+      if (masterVoiceoverUrl && masterAudioRef.current) {
+        const audio = masterAudioRef.current;
+        nextFrame = Math.min(lastFrame, Math.floor(audio.currentTime * fps));
+        if (audio.ended || nextFrame >= lastFrame) {
+          setSequenceFrame(lastFrame);
+          setSequencePlaying(false);
+          return;
+        }
+      } else {
+        if (startTime === 0) startTime = now;
+        nextFrame = Math.min(lastFrame, baseFrame + Math.floor(((now - startTime) * fps) / 1000));
+        if (nextFrame >= lastFrame) {
+          setSequenceFrame(lastFrame);
+          setSequencePlaying(false);
+          return;
+        }
+      }
+      setSequenceFrame((current) => current === nextFrame ? current : nextFrame);
+      animationFrame = window.requestAnimationFrame(tick);
+    };
+    animationFrame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(animationFrame);
+  }, [sequencePlaying, masterVoiceoverUrl, fps, sequenceFrameCount]);
 
   useEffect(() => {
     if (!playing) return;
-    const timer = window.setInterval(() => {
-      setFrameIndex((current) => (current >= maxFrame ? 0 : current + 1));
-    }, Math.max(16, Math.round(1000 / fps)));
-    return () => window.clearInterval(timer);
-  }, [playing, maxFrame, fps]);
+    let animationFrame = 0;
+    let startTime = 0;
+    const baseFrame = frame;
+    const lastFrame = Math.max(0, maxFrame);
+    const tick = (now: number) => {
+      let nextFrame: number;
+      if (masterVoiceoverUrl && masterAudioRef.current) {
+        const globalFrame = Math.floor(masterAudioRef.current.currentTime * fps);
+        nextFrame = Math.max(0, Math.min(lastFrame, globalFrame - selectedStartFrame));
+        if (masterAudioRef.current.ended || globalFrame >= selectedStartFrame + lastFrame) {
+          setFrameIndex(lastFrame);
+          setPlaying(false);
+          return;
+        }
+      } else {
+        if (startTime === 0) startTime = now;
+        nextFrame = Math.min(lastFrame, baseFrame + Math.floor(((now - startTime) * fps) / 1000));
+        if (nextFrame >= lastFrame) {
+          setFrameIndex(lastFrame);
+          setPlaying(false);
+          return;
+        }
+      }
+      setFrameIndex((current) => current === nextFrame ? current : nextFrame);
+      animationFrame = window.requestAnimationFrame(tick);
+    };
+    animationFrame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(animationFrame);
+  }, [playing, masterVoiceoverUrl, fps, maxFrame, selectedStartFrame]);
+
+  useEffect(() => {
+    const video = backgroundVideoRef.current;
+    if (!video) return;
+    if (!previewShouldPlay) {
+      video.pause();
+      if (Number.isFinite(video.duration) && video.duration > 0) {
+        const targetTime = (previewLocalFrame / fps) % video.duration;
+        if (Math.abs(video.currentTime - targetTime) > .08) video.currentTime = targetTime;
+      }
+      return;
+    }
+    if (video.paused) {
+      const targetTime = Number.isFinite(video.duration) && video.duration > 0
+        ? (previewLocalFrame / fps) % video.duration
+        : previewLocalFrame / fps;
+      try { video.currentTime = targetTime; } catch { /* video metadata is not ready yet */ }
+      void video.play().catch(() => undefined);
+    }
+  }, [backgroundVideoUrl, previewScene?.id, previewShouldPlay]);
 
   const previewSource = useMemo(() => {
     if (!selectedScene || !previewScene) return null;
