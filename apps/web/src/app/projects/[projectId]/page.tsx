@@ -113,6 +113,7 @@ function toSceneInput(scene: ProjectScene): ProjectSceneInput {
     narration: scene.narration,
     visualType: scene.visualType,
     durationSeconds: scene.durationSeconds,
+    visualLayers: scene.visualLayers ?? [],
     assetIds: scene.assets
       .filter((assignment) => assignment.asset.type === "IMAGE" || assignment.asset.type === "VIDEO" || assignment.asset.type === "AUDIO")
       .map((assignment) => assignment.assetId),
@@ -363,8 +364,9 @@ export default function ProjectDetailsPage() {
     setTitleMotion((titleMotionMatch?.[1]?.toUpperCase() as TitleMotion | undefined) ?? "WORD_STAGGER");
     const motionAssetMatch = /ASSET_PRESET:\s*([a-z-]+)/i.exec(scene.visualBrief ?? "");
     setSelectedMotionAssetId((motionAssetMatch?.[1] as MotionAssetPresetId | undefined) ?? "");
+    const visualLayerAssetIds = new Set((scene.visualLayers ?? []).map((layer) => layer.assetId));
     setSelectedImageAssetId(
-      scene.assets.find((assignment) => assignment.asset.type === "IMAGE")?.assetId ?? "",
+      scene.assets.find((assignment) => assignment.asset.type === "IMAGE" && !visualLayerAssetIds.has(assignment.assetId))?.assetId ?? "",
     );
     setSelectedVideoAssetId(
       scene.assets.find((assignment) => assignment.asset.type === "VIDEO")?.assetId ?? "",
@@ -1330,7 +1332,7 @@ export default function ProjectDetailsPage() {
                   >
                     <option value="">No background image</option>
                     {assets.filter((asset) => asset.type === "IMAGE").map((asset) => (
-                      <option value={asset.id} key={asset.id}>{asset.originalName}</option>
+                      <option value={asset.id} key={asset.id} disabled={sceneVisualLayers.some((layer) => layer.assetId === asset.id)}>{asset.originalName}</option>
                     ))}
                   </select>
                   <span className="field-help">The selected image is placed behind the scene typography when rendering.</span>
