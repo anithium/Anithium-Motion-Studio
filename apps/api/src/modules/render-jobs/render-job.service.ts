@@ -73,11 +73,10 @@ export async function createProjectRenderJob(projectId: string) {
         where: {
           deletedAt: null,
           type: "AUDIO",
-          originalName: { startsWith: "project-voiceover-" },
         },
         orderBy: { createdAt: "desc" },
-        take: 1,
-        select: { storageKey: true, mimeType: true, durationSeconds: true },
+        take: 100,
+        select: { id: true, originalName: true, storageKey: true, mimeType: true, durationSeconds: true },
       },
       scenes: {
         orderBy: { position: "asc" },
@@ -102,7 +101,13 @@ export async function createProjectRenderJob(projectId: string) {
     throw new AppError(422, "PROJECT_HAS_NO_SCENES", "Add at least one scene before rendering this project.");
   }
 
-  const projectVoiceover = project.assets[0];
+  const projectVoiceover = project.assets.find((asset) => asset.originalName.startsWith("project-voiceover-"));
+  const backgroundMusic = project.backgroundMusicAssetId
+    ? project.assets.find((asset) => asset.id === project.backgroundMusicAssetId)
+    : undefined;
+  if (project.backgroundMusicAssetId && !backgroundMusic) {
+    throw new AppError(422, "BACKGROUND_MUSIC_NOT_FOUND", "The selected background music is no longer available. Choose another audio asset.");
+  }
   const originalFrames = project.scenes.map((scene) => Math.max(1, Math.round(scene.durationSeconds * project.fps)));
   let sceneFrames = originalFrames;
 
@@ -167,6 +172,15 @@ export async function createProjectRenderJob(projectId: string) {
         storageKey: projectVoiceover.storageKey,
         mimeType: projectVoiceover.mimeType as "audio/wav" | "audio/x-wav",
         ...(projectVoiceover.durationSeconds ? { durationSeconds: projectVoiceover.durationSeconds } : {}),
+      },
+    } : {}),
+    ...(backgroundMusic ? {
+      musicTrack: {
+        storageKey: backgroundMusic.storageKey,
+        mimeType: backgroundMusic.mimeType as "audio/mpeg" | "audio/wav" | "audio/x-wav" | "audio/aac" | "audio/mp4",
+        volume: project.backgroundMusicVolume,
+        fadeInSeconds: project.backgroundMusicFadeInSeconds,
+        fadeOutSeconds: project.backgroundMusicFadeOutSeconds,
       },
     } : {}),
     scenes,
