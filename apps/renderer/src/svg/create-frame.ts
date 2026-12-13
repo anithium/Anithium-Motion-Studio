@@ -1,6 +1,6 @@
 import type { RenderManifest, RenderScene } from "@anithium/shared";
 import { escapeXml } from "./escape.js";
-import { createBrandMark, createKineticHero, createKineticNarration, createMotionGraphicsBed, createPresenterCharacter, createSceneTransition } from "./reel-composition.js";
+import { createBrandMark, createKineticHero, createKineticNarration, createMotionGraphicsBed, createParticleField, createPresenterCharacter, createSceneTransition } from "./reel-composition.js";
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -242,6 +242,53 @@ export function getActiveScene(manifest: RenderManifest, frame: number) {
   };
 }
 
+
+function applySceneMaskReveal(
+  scene: RenderScene,
+  visualMarkup: string,
+  width: number,
+  height: number,
+  localFrame: number,
+  fps: number,
+): string {
+  const mode = /MASK_REVEAL:\\s*(CIRCLE|DIAGONAL|SPLIT|STRIPES)/i.exec(scene.visualDirection ?? "")?.[1]?.toUpperCase() ?? "NONE";
+  if (mode === "NONE") return visualMarkup;
+
+  const durationFrames = Math.max(1, Math.round(fps * .62));
+  if (localFrame >= durationFrames) return visualMarkup;
+  const rawProgress = clamp(localFrame / durationFrames, 0, 1);
+  const progress = 1 - Math.pow(1 - rawProgress, 3);
+  let maskShape = "";
+
+  if (mode === "CIRCLE") {
+    const radius = Math.hypot(width, height) * .5 * progress;
+    maskShape = '<circle cx="' + (width / 2) + '" cy="' + (height / 2) + '" r="' + radius.toFixed(1) + '"/>';
+  } else if (mode === "DIAGONAL") {
+    const topEdge = -width * .18 + width * 1.36 * progress;
+    const bottomEdge = topEdge + width * .18;
+    maskShape = '<polygon points="0,0 ' + topEdge.toFixed(1) + ',0 ' +
+      bottomEdge.toFixed(1) + ',' + height + ' 0,' + height + '"/>';
+  } else if (mode === "SPLIT") {
+    const revealWidth = width * progress;
+    maskShape = '<rect x="' + ((width - revealWidth) / 2).toFixed(1) + '" y="0" width="' +
+      revealWidth.toFixed(1) + '" height="' + height + '"/>';
+  } else if (mode === "STRIPES") {
+    const stripeCount = 12;
+    const stripeWidth = width / stripeCount;
+    maskShape = Array.from({ length: stripeCount }, (_, index) => {
+      const delay = index / stripeCount * .58;
+      const stripeProgress = clamp((rawProgress * 1.58 - delay) / .92, 0, 1);
+      const reveal = 1 - Math.pow(1 - stripeProgress, 3);
+      return '<rect x="' + (index * stripeWidth).toFixed(1) + '" y="0" width="' +
+        (stripeWidth * reveal).toFixed(1) + '" height="' + height + '"/>';
+    }).join("");
+  }
+
+  return '<defs><clipPath id="scene-entry-mask" clipPathUnits="userSpaceOnUse">' + maskShape + '</clipPath></defs>' +
+    '<g id="scene-mask-reveal" data-mask-reveal="' + mode + '" clip-path="url(#scene-entry-mask)">' +
+    visualMarkup + "</g>";
+}
+
 export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackgroundImage = false): string {
   const active = getActiveScene(manifest, frame);
   const { scene, sceneIndex, localFrame } = active;
@@ -293,6 +340,8 @@ export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackg
   const motionBed = themedScene.visualType === "KINETIC_TYPOGRAPHY" && !presenter
     ? createMotionGraphicsBed(themedScene, width, height, localFrame, fps)
     : "";
+  const particleField = createParticleField(themedScene, width, height, localFrame, fps);
+  const maskedVisual = applySceneMaskReveal(themedScene, visual + presenter, width, height, localFrame, fps);
 
   return '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height +
     '" viewBox="0 0 ' + width + " " + height + '">' +
@@ -308,10 +357,10 @@ export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackg
     '</radialGradient>' +
     '</defs>' +
     backdrop +
+    particleField +
     motionBed +
     createBrandMark(width, height, "#75C6B5") +
-    visual +
-    presenter +
+    maskedVisual +
     createCaptionVisual(themedScene, width, height, localFrame, fps) +
     createSceneTransition(themedScene, width, height, localFrame, fps) +
     "</svg>";
