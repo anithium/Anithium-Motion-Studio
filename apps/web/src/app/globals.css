@@ -667,3 +667,19 @@ html[data-theme="light"] .error-panel,html[data-theme="light"] .inline-error{col
   .motion-asset-library { padding: 12px; }
   .motion-asset-license { max-width: 130px; line-height: 1.45; }
 }
+
+.asset-source-fields {
+  display: grid;
+  grid-template-columns: minmax(170px,.8fr) minmax(210px,1fr) minmax(180px,1fr);
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #304454;
+  border-radius: 7px;
+  background: #142331;
+}
+.asset-source-fields .field-label {
+  min-width: 0;
+}
+.asset-source-fields select,.asset-source-fields input {
+  min-width: 0;
+}
