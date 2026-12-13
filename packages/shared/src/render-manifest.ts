@@ -128,7 +128,7 @@ export const renderManifestSchema = z.object({
     ...(manifest.musicTrack ? [manifest.musicTrack.storageKey] : []),
     ...(manifest.audioLayers ?? []).map((layer) => layer.storageKey),
   ]);
-  if (allAudioKeys.size > 33) {
+  if (allAudioKeys.size > 34) {
     context.addIssue({
       code: z.ZodIssueCode.custom,
       message: "A render can use up to twenty scene audio clips, one voiceover, one music track and twelve sound-effect layers.",
