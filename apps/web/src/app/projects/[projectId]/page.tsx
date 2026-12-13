@@ -19,6 +19,7 @@ import {
   type RenderJobSummary,
 } from "../../../lib/api/render-jobs";
 import {
+  autoAcquireProjectAssets,
   deleteProjectAsset,
   formatAssetSize,
   getAssetContentUrl,
@@ -70,7 +71,7 @@ function readable(value: string): string {
   return value.toLowerCase().replaceAll("_", " ");
 }
 
-function getAssetSourceDetails(asset: ProjectAsset): { license: string; sourceUrl?: string; attribution?: string } | null {
+function getAssetSourceDetails(asset: ProjectAsset): { license: string; sourceUrl?: string; attribution?: string; licenseUrl?: string } | null {
   const metadata = asset.metadata;
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
   const source = (metadata as Record<string, unknown>).source;
@@ -81,6 +82,7 @@ function getAssetSourceDetails(asset: ProjectAsset): { license: string; sourceUr
     license,
     ...(typeof values.sourceUrl === "string" ? { sourceUrl: values.sourceUrl } : {}),
     ...(typeof values.attribution === "string" ? { attribution: values.attribution } : {}),
+    ...(typeof values.licenseUrl === "string" ? { licenseUrl: values.licenseUrl } : {}),
   };
 }
 
@@ -88,9 +90,11 @@ function readableAssetLicense(value: string): string {
   const labels: Record<string, string> = {
     UNVERIFIED: "Licence not verified",
     ORIGINAL: "Original / owned",
+    PDM: "Public Domain Mark",
     CC0: "CC0",
     CC_BY: "CC BY",
     CC_BY_SA: "CC BY-SA",
+    OPENVERSE: "Openverse (see source licence)",
     PEXELS: "Pexels licence",
     PIXABAY: "Pixabay Content License",
     MIXKIT: "Mixkit Free License",
@@ -129,6 +133,8 @@ export default function ProjectDetailsPage() {
   const [assetsLoading, setAssetsLoading] = useState(true);
   const [uploadingAsset, setUploadingAsset] = useState(false);
   const [assetError, setAssetError] = useState<string | null>(null);
+  const [assetDiscoveryMessage, setAssetDiscoveryMessage] = useState<string | null>(null);
+  const [discoveringAssets, setDiscoveringAssets] = useState(false);
   const [assetLicense, setAssetLicense] = useState<AssetSourceMetadata["license"]>("UNVERIFIED");
   const [assetSourceUrl, setAssetSourceUrl] = useState("");
   const [assetAttribution, setAssetAttribution] = useState("");
@@ -550,6 +556,26 @@ export default function ProjectDetailsPage() {
     }
   }
 
+  async function handleAutoAssetDiscovery() {
+    if (discoveringAssets || project?.status === "ARCHIVED") return;
+    setDiscoveringAssets(true);
+    setAssetError(null);
+    setAssetDiscoveryMessage(null);
+    try {
+      const result = await autoAcquireProjectAssets(projectId);
+      const [latestAssets] = await Promise.all([listProjectAssets(projectId), refreshProject()]);
+      setAssets(latestAssets);
+      const skippedCount = result.skipped.length;
+      setAssetDiscoveryMessage(
+        result.message + (skippedCount > 0 ? " " + skippedCount + " scene(s) were left unchanged or did not need stock imagery." : ""),
+      );
+    } catch (cause) {
+      setAssetError(cause instanceof Error ? cause.message : "Automatic asset discovery failed.");
+    } finally {
+      setDiscoveringAssets(false);
+    }
+  }
+
   function addAudioLayer(assetId: string) {
     const asset = soundEffectAssets.find((candidate) => candidate.id === assetId);
     if (!asset || audioLayers.length >= 12) return;
@@ -797,6 +823,10 @@ export default function ProjectDetailsPage() {
       <section className="asset-panel">
         <div className="section-heading-row">
           <div><p className="overline">MEDIA LIBRARY</p><h2>Project assets <span>{assets.length.toString().padStart(2, "0")}</span></h2></div>
+          <div className="asset-header-actions">
+            <button className="primary-button asset-auto-button" type="button" onClick={() => void handleAutoAssetDiscovery()} disabled={discoveringAssets || project.status === "ARCHIVED" || project.scenes.length === 0}>
+              {discoveringAssets ? "Finding visuals…" : "✦ Auto-find visuals"}
+            </button>
           <label className={`primary-button upload-button${uploadingAsset ? " is-disabled" : ""}`}>
             {uploadingAsset ? "Uploading…" : "+ Upload asset"}
             <input
@@ -806,17 +836,20 @@ export default function ProjectDetailsPage() {
               onChange={(event) => void handleAssetUpload(event)}
             />
           </label>
+          </div>
         </div>
-        <p className="asset-intro">Upload approved images, video clips, audio and fonts for this project. Files are stored locally and validated before they are added to the library.</p>
+        <p className="asset-intro">Let AI find suitable visuals automatically, or upload your own images, video, audio and fonts. Discovered media is downloaded into this project and its source and licence are recorded.</p>
         <div className="asset-source-fields">
           <label className="field-label">
             Asset licence
             <select value={assetLicense} onChange={(event) => setAssetLicense(event.target.value as AssetSourceMetadata["license"])}>
               <option value="UNVERIFIED">Not verified yet</option>
               <option value="ORIGINAL">I created / own this asset</option>
+              <option value="PDM">Public Domain Mark</option>
               <option value="CC0">CC0</option>
               <option value="CC_BY">Creative Commons BY</option>
               <option value="CC_BY_SA">Creative Commons BY-SA</option>
+              <option value="OPENVERSE">Openverse (verify source licence)</option>
               <option value="PEXELS">Pexels licence</option>
               <option value="PIXABAY">Pixabay Content License</option>
               <option value="MIXKIT">Mixkit Free License</option>
@@ -846,8 +879,9 @@ export default function ProjectDetailsPage() {
             ))}
           </div>
         </div>
-        <p className="asset-results-count">Showing {filteredAssets.length} of {assets.length} uploaded assets</p>
+        <p className="asset-results-count">Showing {filteredAssets.length} of {assets.length} project assets</p>
         {assetError && <div className="inline-error">{assetError}</div>}
+        {assetDiscoveryMessage && <div className="inline-success">{assetDiscoveryMessage}</div>}
         {assetsLoading ? (
           <div className="asset-empty"><span className="loading-mark" /> Loading media library…</div>
         ) : filteredAssets.length ? (
@@ -873,7 +907,8 @@ export default function ProjectDetailsPage() {
                         <span className={source.license === "UNVERIFIED" ? "asset-card-license is-unverified" : "asset-card-license"}>
                           {source.license === "UNVERIFIED" ? "⚠ " : "✓ "}{readableAssetLicense(source.license)}
                         </span>
-                        {source.sourceUrl && <a className="asset-card-source" href={source.sourceUrl} target="_blank" rel="noreferrer">{source.sourceUrl}</a>}
+                        {source.sourceUrl && <a className="asset-card-source" href={source.sourceUrl} target="_blank" rel="noreferrer">View original source</a>}
+                        {source.licenseUrl && <a className="asset-card-source" href={source.licenseUrl} target="_blank" rel="noreferrer">View licence terms</a>}
                         {source.attribution && <span className="asset-card-source">Credit: {source.attribution}</span>}
                       </>
                     );
@@ -887,7 +922,7 @@ export default function ProjectDetailsPage() {
             ))}
           </div>
         ) : (
-          <div className="asset-empty">{assets.length ? "No assets match the selected search or filter." : "No media uploaded yet. Add images, clips, audio or fonts to build this project’s media library."}</div>
+          <div className="asset-empty">{assets.length ? "No assets match the selected search or filter." : "No media yet. Use Auto-find visuals to discover scene imagery, or upload your own assets."}</div>
         )}
       </section>
 
