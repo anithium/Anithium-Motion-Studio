@@ -87,6 +87,7 @@ export async function uploadProjectAsset(
   formData.append("license", sourceMetadata.license);
   if (sourceMetadata.sourceUrl) formData.append("sourceUrl", sourceMetadata.sourceUrl);
   if (sourceMetadata.attribution) formData.append("attribution", sourceMetadata.attribution);
+  if (sourceMetadata.licenseUrl) formData.append("licenseUrl", sourceMetadata.licenseUrl);
 
   const result = await apiRequest<{ data: ProjectAsset }>(
     `/projects/${encodeURIComponent(projectId)}/assets`,
