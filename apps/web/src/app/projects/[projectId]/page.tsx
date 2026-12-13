@@ -1021,7 +1021,7 @@ export default function ProjectDetailsPage() {
                     disabled={assetsLoading}
                   >
                     <option value="">No scene audio</option>
-                    {assets.filter((asset) => asset.type === "AUDIO" && !asset.originalName.startsWith("project-voiceover-")).map((asset) => (
+                    {assets.filter((asset) => asset.type === "AUDIO" && asset.id !== backgroundMusicAssetId && !asset.originalName.startsWith("project-voiceover-")).map((asset) => (
                       <option value={asset.id} key={asset.id}>{asset.originalName}</option>
                     ))}
                   </select>
