@@ -93,7 +93,8 @@ function AssetGlyph({ id }: { id: MotionAssetPresetId }) {
     return <svg viewBox="0 0 120 76" aria-hidden="true"><g {...common}><rect x="12" y="10" width="96" height="56" rx="6" stroke="#547080" strokeWidth="1.5"/><path d="M12 24H108" stroke="#547080"/><circle cx="21" cy="17" r="2" fill="#F17D78"/><circle cx="29" cy="17" r="2" fill="#F0B86D"/><path d="m23 37 6 5-6 5M35 47H69M23 55H52" stroke="#75C6B5" strokeWidth="2"/></g></svg>;
   }
   if (id === "data-bars") {
-    return <svg viewBox="0 0 120 76" aria-hidden="true"><g><path d="M12 62H108" stroke="#547080"/>{[24,40,56,72,88].map((x, i) => <rect key={x} x={x} y={58-[22,39,30,49,35][i]} width="9" height={[22,39,30,49,35][i]} rx="3" fill={i===3?"#F0B86D":"#75C6B5"} opacity=".86"/>)}</g></svg>;
+    const heights = [22, 39, 30, 49, 35] as const;
+    return <svg viewBox="0 0 120 76" aria-hidden="true"><g><path d="M12 62H108" stroke="#547080"/>{[24,40,56,72,88].map((x, i) => <rect key={x} x={x} y={58-(heights[i] ?? 20)} width="9" height={heights[i] ?? 20} rx="3" fill={i===3?"#F0B86D":"#75C6B5"} opacity=".86"/>)}</g></svg>;
   }
   if (id === "signal-wave") {
     return <svg viewBox="0 0 120 76" aria-hidden="true"><path d="M8 39H18L25 23 34 55 44 13 54 62 64 28 73 48 82 34 90 39H112" fill="none" stroke="#75C6B5" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/><circle cx="82" cy="34" r="4" fill="#F0B86D"/></svg>;
