@@ -362,3 +362,70 @@ test("keeps long hyphenated headline words intact instead of clipping or splitti
   assert.match(svg, />verification</);
   assert.doesNotMatch(svg, />Image-backe</);
 });
+
+test("renders each selected original motion asset as its own animated composition", () => {
+  const presets = [
+    "network-pulse",
+    "node-constellation",
+    "data-bars",
+    "signal-wave",
+    "orbit-rings",
+    "radar-sweep",
+    "shield-scan",
+    "terminal-window",
+    "flow-arrows",
+    "metric-ring",
+    "grid-reveal",
+    "geometric-stack",
+  ] as const;
+
+  for (const preset of presets) {
+    const presetManifest = renderManifestSchema.parse({
+      version: 1,
+      width: 1080,
+      height: 1920,
+      fps: 30,
+      scenes: [{
+        id: "asset-" + preset,
+        visualType: "KINETIC_TYPOGRAPHY",
+        headline: "A CLEAR VISUAL STORY",
+        visualDirection: "MOTION_STYLE: TECH_EXPLAINER. MOTION_INTENSITY: DYNAMIC. ASSET_PRESET: " + preset + ".",
+        durationFrames: 120,
+      }],
+    });
+    const first = createFrameSvg(presetManifest, 12);
+    const later = createFrameSvg(presetManifest, 36);
+    assert.match(first, new RegExp('data-asset-preset="' + preset + '"'), preset + " should be selected.");
+    assert.notEqual(first, later, preset + " should animate between frames.");
+  }
+});
+
+test("keeps a scene-specific asset selection separate from the default motion style", () => {
+  const firstManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{
+      id: "asset-network",
+      visualType: "KINETIC_TYPOGRAPHY",
+      headline: "Network security",
+      visualDirection: "MOTION_STYLE: TECH_EXPLAINER. ASSET_PRESET: network-pulse.",
+      durationFrames: 90,
+    }],
+  });
+  const secondManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{
+      id: "asset-shield",
+      visualType: "KINETIC_TYPOGRAPHY",
+      headline: "Network security",
+      visualDirection: "MOTION_STYLE: TECH_EXPLAINER. ASSET_PRESET: shield-scan.",
+      durationFrames: 90,
+    }],
+  });
+  assert.notEqual(createFrameSvg(firstManifest, 24), createFrameSvg(secondManifest, 24));
+});
