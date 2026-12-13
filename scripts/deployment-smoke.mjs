@@ -5,7 +5,7 @@ const workspacePassword = process.env.MOTION_STUDIO_WORKSPACE_PASSWORD;
 if (!workspacePassword) {
   throw new Error("MOTION_STUDIO_WORKSPACE_PASSWORD is required. Add it as a GitHub Actions secret.");
 }
-if (!apiBase.pathname.replace(/\\/+$/, "").endsWith("/api/v1")) {
+if (!apiBase.pathname.replace(/\/+$/, "").endsWith("/api/v1")) {
   throw new Error("MOTION_STUDIO_API_URL must include the /api/v1 path.");
 }
 
@@ -23,7 +23,7 @@ function requireUrl(name) {
 }
 
 function apiUrl(path) {
-  return new URL(path.replace(/^\\/+/, ""), apiBase.toString().replace(/\\/+$/, "") + "/");
+  return new URL(path.replace(/^\/+//, ""), apiBase.toString().replace(/\/+$/, "") + "/");
 }
 
 async function request(url, options = {}) {
