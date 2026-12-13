@@ -71,7 +71,7 @@ function readable(value: string): string {
   return value.toLowerCase().replaceAll("_", " ");
 }
 
-function getAssetSourceDetails(asset: ProjectAsset): { license: string; sourceUrl?: string; attribution?: string; licenseUrl?: string } | null {
+function getAssetSourceDetails(asset: ProjectAsset): { license: string; sourceUrl?: string; attribution?: string; licenseUrl?: string; provider?: string; model?: string } | null {
   const metadata = asset.metadata;
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
   const source = (metadata as Record<string, unknown>).source;
@@ -83,6 +83,8 @@ function getAssetSourceDetails(asset: ProjectAsset): { license: string; sourceUr
     ...(typeof values.sourceUrl === "string" ? { sourceUrl: values.sourceUrl } : {}),
     ...(typeof values.attribution === "string" ? { attribution: values.attribution } : {}),
     ...(typeof values.licenseUrl === "string" ? { licenseUrl: values.licenseUrl } : {}),
+    ...(typeof values.provider === "string" ? { provider: values.provider } : {}),
+    ...(typeof values.model === "string" ? { model: values.model } : {}),
   };
 }
 
@@ -90,6 +92,7 @@ function readableAssetLicense(value: string): string {
   const labels: Record<string, string> = {
     UNVERIFIED: "Licence not verified",
     ORIGINAL: "Original / owned",
+    AI_GENERATED: "AI-generated visual",
     PDM: "Public Domain Mark",
     CC0: "CC0",
     CC_BY: "CC BY",
@@ -825,7 +828,7 @@ export default function ProjectDetailsPage() {
           <div><p className="overline">MEDIA LIBRARY</p><h2>Project assets <span>{assets.length.toString().padStart(2, "0")}</span></h2></div>
           <div className="asset-header-actions">
             <button className="primary-button asset-auto-button" type="button" onClick={() => void handleAutoAssetDiscovery()} disabled={discoveringAssets || project.status === "ARCHIVED" || project.scenes.length === 0}>
-              {discoveringAssets ? "Finding visuals…" : "✦ Auto-find visuals"}
+              {discoveringAssets ? "Creating visuals…" : "✦ Auto-create visuals"}
             </button>
           <label className={`primary-button upload-button${uploadingAsset ? " is-disabled" : ""}`}>
             {uploadingAsset ? "Uploading…" : "+ Upload asset"}
@@ -838,7 +841,7 @@ export default function ProjectDetailsPage() {
           </label>
           </div>
         </div>
-        <p className="asset-intro">Let AI find suitable visuals automatically, or upload your own images, video, audio and fonts. Discovered media is downloaded into this project and its source and licence are recorded.</p>
+        <p className="asset-intro">AI can generate custom scene visuals or find commercially usable licensed imagery automatically. Your own uploads remain optional, and every acquired asset is saved with its source or generation details.</p>
         <div className="asset-source-fields">
           <label className="field-label">
             Asset licence
@@ -909,6 +912,7 @@ export default function ProjectDetailsPage() {
                         </span>
                         {source.sourceUrl && <a className="asset-card-source" href={source.sourceUrl} target="_blank" rel="noreferrer">View original source</a>}
                         {source.licenseUrl && <a className="asset-card-source" href={source.licenseUrl} target="_blank" rel="noreferrer">View licence terms</a>}
+                        {source.provider && <span className="asset-card-source">Provider: {source.provider}{source.model ? " · " + source.model : ""}</span>}
                         {source.attribution && <span className="asset-card-source">Credit: {source.attribution}</span>}
                       </>
                     );
