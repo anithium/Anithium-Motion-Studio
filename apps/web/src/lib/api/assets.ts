@@ -13,6 +13,7 @@ export type ProjectAsset = {
   width: number | null;
   height: number | null;
   durationSeconds: number | null;
+  metadata: Record<string, unknown> | null;
   createdAt: string;
 };
 
@@ -50,9 +51,22 @@ export async function listProjectAssets(projectId: string): Promise<ProjectAsset
   return result.data;
 }
 
-export async function uploadProjectAsset(projectId: string, file: File): Promise<ProjectAsset> {
+export type AssetSourceMetadata = {
+  license: "UNVERIFIED" | "ORIGINAL" | "CC0" | "CC_BY" | "CC_BY_SA" | "PEXELS" | "PIXABAY" | "MIXKIT" | "OTHER_PERMISSION";
+  sourceUrl?: string;
+  attribution?: string;
+};
+
+export async function uploadProjectAsset(
+  projectId: string,
+  file: File,
+  sourceMetadata: AssetSourceMetadata = { license: "UNVERIFIED" },
+): Promise<ProjectAsset> {
   const formData = new FormData();
   formData.append("file", file);
+  formData.append("license", sourceMetadata.license);
+  if (sourceMetadata.sourceUrl) formData.append("sourceUrl", sourceMetadata.sourceUrl);
+  if (sourceMetadata.attribution) formData.append("attribution", sourceMetadata.attribution);
 
   const result = await apiRequest<{ data: ProjectAsset }>(
     `/projects/${encodeURIComponent(projectId)}/assets`,
