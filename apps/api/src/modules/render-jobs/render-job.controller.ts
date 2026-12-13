@@ -73,3 +73,9 @@ export const previewRenderJob: RequestHandler = async (request, response, next) 
     if (error && !response.headersSent) next(error);
   });
 };
+
+export const cancelRenderJob: RequestHandler = async (request, response) => {
+  const renderJobId = parseId(request.params.renderJobId, "render job ID");
+  const job = await renderJobService.cancelRenderJob(renderJobId);
+  response.status(200).json({ data: job });
+};
