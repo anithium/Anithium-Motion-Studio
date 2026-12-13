@@ -78,3 +78,13 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
           pnpm --filter @anithium/renderer render:sample
+
+      - name: Render and validate script-driven kinetic reel QA export
+        run: |
+          pnpm --filter @anithium/renderer render:qa
+          output="apps/renderer/renders/qa-cybersecurity-reel.mp4"
+          test -s "$output"
+          duration="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$output")"
+          awk -v duration="$duration" 'BEGIN { if (duration < 29 || duration > 31) exit 1 }'
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 "$output" | grep -q h264
+          ffmpeg -hide_banner -loglevel error -i "$output" -f null -
