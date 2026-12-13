@@ -724,7 +724,7 @@ export function createMotionGraphicsBed(scene: RenderScene, width: number, heigh
 
 export function createSceneTransition(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
   const direction = scene.visualDirection ?? "";
-  const transition = /SCENE_TRANSITION:\\s*([A-Z_]+)/i.exec(direction)?.[1]?.toUpperCase() ?? "CUT";
+  const transition = /SCENE_TRANSITION:\s*([A-Z_]+)/i.exec(direction)?.[1]?.toUpperCase() ?? "CUT";
   if (transition === "CUT") return "";
 
   const durationFrames = Math.max(1, Math.round(fps * .45));
