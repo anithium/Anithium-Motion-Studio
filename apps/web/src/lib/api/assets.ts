@@ -1,4 +1,5 @@
 import { notifyWorkspaceAuthExpired } from "./authorization";
+import type { ProjectVisualLayerInput } from "@anithium/shared";
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
 
@@ -74,6 +75,28 @@ export type AutoAssetDiscoveryResult = {
 export async function autoAcquireProjectAssets(projectId: string): Promise<AutoAssetDiscoveryResult> {
   const result = await apiRequest<{ data: AutoAssetDiscoveryResult }>(
     `/projects/${encodeURIComponent(projectId)}/auto-assets`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
+  );
+  return result.data;
+}
+
+export type AutoVisualLayerGenerationResult = {
+  added: Array<{
+    sceneId: string;
+    sceneTitle: string;
+    asset: ProjectAsset;
+    layer: ProjectVisualLayerInput;
+  }>;
+  skipped: Array<{ sceneId: string; sceneTitle: string; reason: string }>;
+  generatedCount: number;
+  provider: string;
+  message: string;
+  limitPerRun: number;
+};
+
+export async function autoGenerateProjectVisualLayers(projectId: string): Promise<AutoVisualLayerGenerationResult> {
+  const result = await apiRequest<{ data: AutoVisualLayerGenerationResult }>(
+    `/projects/${encodeURIComponent(projectId)}/auto-visual-layers`,
     { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
   );
   return result.data;
