@@ -288,3 +288,139 @@ test("renders one project-wide voiceover continuously across all scenes", async 
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
 });
+
+test("mixes a looped background music track with the continuous project voiceover", async () => {
+  const temporaryDirectory = await mkdtemp(join(tmpdir(), "anithium-render-music-mix-test-"));
+  const voicePath = join(temporaryDirectory, "voice.wav");
+  const musicPath = join(temporaryDirectory, "music.wav");
+  const outputPath = join(temporaryDirectory, "music-mix.mp4");
+
+  async function createTone(path: string, frequency: number) {
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn("ffmpeg", [
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", `sine=frequency=${frequency}:duration=0.2`,
+        "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", path,
+      ], { stdio: ["ignore", "ignore", "pipe"] });
+      let stderr = "";
+      child.stderr?.setEncoding("utf8");
+      child.stderr?.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-4000); });
+      child.on("error", reject);
+      child.on("close", (code) => {
+        if (code === 0) resolve();
+        else reject(new Error("Unable to create audio fixture: " + stderr));
+      });
+    });
+  }
+
+  try {
+    await createTone(voicePath, 440);
+    await createTone(musicPath, 220);
+    const voiceBuffer = await readFile(voicePath);
+    const musicBuffer = await readFile(musicPath);
+    const manifest = renderManifestSchema.parse({
+      version: 1,
+      width: 360,
+      height: 640,
+      fps: 12,
+      voiceoverTrack: {
+        storageKey: "audios/voice.wav",
+        mimeType: "audio/wav",
+      },
+      musicTrack: {
+        storageKey: "audios/music.wav",
+        mimeType: "audio/wav",
+        volume: 0.12,
+        fadeInSeconds: 0.08,
+        fadeOutSeconds: 0.12,
+      },
+      scenes: [
+        { id: "music-scene-one", headline: "VOICE + MUSIC", durationFrames: 3 },
+        { id: "music-scene-two", headline: "SYNCED TO VIDEO", durationFrames: 3 },
+      ],
+    });
+
+    const result = await renderVideo(manifest, {
+      outputPath,
+      concurrency: 1,
+      audioAssetBuffers: {
+        "audios/voice.wav": voiceBuffer,
+        "audios/music.wav": musicBuffer,
+      },
+    });
+    assert.equal(result.totalFrames, 6);
+    assert.ok((await stat(result.outputPath)).size > 0);
+
+    const audioProbe = await new Promise<string>((resolve, reject) => {
+      const child = spawn("ffprobe", [
+        "-v", "error",
+        "-select_streams", "a:0",
+        "-show_entries", "stream=codec_type,codec_name",
+        "-of", "csv=p=0",
+        outputPath,
+      ], { stdio: ["ignore", "pipe", "pipe"] });
+      let stdout = "";
+      let stderr = "";
+      child.stdout?.setEncoding("utf8");
+      child.stderr?.setEncoding("utf8");
+      child.stdout?.on("data", (chunk: string) => { stdout += chunk; });
+      child.stderr?.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-4000); });
+      child.on("error", reject);
+      child.on("close", (code) => {
+        if (code === 0) resolve(stdout.trim());
+        else reject(new Error("FFprobe could not inspect mixed audio: " + stderr));
+      });
+    });
+    assert.match(audioProbe, /^aac,audio$/);
+  } finally {
+    await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
+test("allows a background music track without a voiceover track", async () => {
+  const temporaryDirectory = await mkdtemp(join(tmpdir(), "anithium-render-music-only-test-"));
+  const musicPath = join(temporaryDirectory, "music.wav");
+  const outputPath = join(temporaryDirectory, "music-only.mp4");
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn("ffmpeg", [
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", "sine=frequency=330:duration=0.2",
+        "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", musicPath,
+      ], { stdio: ["ignore", "ignore", "pipe"] });
+      let stderr = "";
+      child.stderr?.setEncoding("utf8");
+      child.stderr?.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-4000); });
+      child.on("error", reject);
+      child.on("close", (code) => {
+        if (code === 0) resolve();
+        else reject(new Error("Unable to create music fixture: " + stderr));
+      });
+    });
+
+    const manifest = renderManifestSchema.parse({
+      version: 1,
+      width: 360,
+      height: 640,
+      fps: 12,
+      musicTrack: {
+        storageKey: "audios/music-only.wav",
+        mimeType: "audio/wav",
+        volume: 0.2,
+        fadeInSeconds: 0,
+        fadeOutSeconds: 0.1,
+      },
+      scenes: [{ id: "music-only-scene", headline: "MUSIC BED", durationFrames: 6 }],
+    });
+    const result = await renderVideo(manifest, {
+      outputPath,
+      concurrency: 1,
+      audioAssetBuffers: { "audios/music-only.wav": await readFile(musicPath) },
+    });
+    assert.equal(result.totalFrames, 6);
+    assert.ok((await stat(result.outputPath)).size > 0);
+  } finally {
+    await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+});
