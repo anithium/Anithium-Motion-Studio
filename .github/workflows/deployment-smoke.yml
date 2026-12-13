@@ -1,0 +1,29 @@
+name: Production smoke check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Verify live frontend, API, database, worker and workspace access
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      MOTION_STUDIO_WEB_URL: ${{ secrets.MOTION_STUDIO_WEB_URL }}
+      MOTION_STUDIO_API_URL: ${{ secrets.MOTION_STUDIO_API_URL }}
+      MOTION_STUDIO_WORKSPACE_PASSWORD: ${{ secrets.MOTION_STUDIO_WORKSPACE_PASSWORD }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Run production smoke checks
+        run: node scripts/deployment-smoke.mjs
