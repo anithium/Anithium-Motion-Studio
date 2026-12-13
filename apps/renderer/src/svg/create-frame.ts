@@ -1,6 +1,6 @@
 import type { RenderManifest, RenderScene } from "@anithium/shared";
 import { escapeXml } from "./escape.js";
-import { createBrandMark, createKineticHero, createKineticNarration, createMotionGraphicsBed, createPresenterCharacter } from "./reel-composition.js";
+import { createBrandMark, createKineticHero, createKineticNarration, createMotionGraphicsBed, createPresenterCharacter, createSceneTransition } from "./reel-composition.js";
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -313,5 +313,6 @@ export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackg
     visual +
     presenter +
     createCaptionVisual(themedScene, width, height, localFrame, fps) +
+    createSceneTransition(themedScene, width, height, localFrame, fps) +
     "</svg>";
 }
