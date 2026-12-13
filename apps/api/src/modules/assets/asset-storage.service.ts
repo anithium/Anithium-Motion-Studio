@@ -75,6 +75,7 @@ function toAssetResponse(asset: {
   width: number | null;
   height: number | null;
   durationSeconds: number | null;
+  metadata: Prisma.JsonValue | null;
   createdAt: Date;
 }) {
   return {
@@ -173,7 +174,17 @@ export function inspectPcmWav(audioBuffer: Buffer): WavAudioInfo {
   return { sampleRate, channels, bitsPerSample, dataBytes, durationSeconds };
 }
 
-export async function createProjectAsset(projectId: string, file: Express.Multer.File) {
+export type AssetSourceMetadata = {
+  license: "UNVERIFIED" | "ORIGINAL" | "CC0" | "CC_BY" | "CC_BY_SA" | "PEXELS" | "PIXABAY" | "MIXKIT" | "OTHER_PERMISSION";
+  sourceUrl?: string;
+  attribution?: string;
+};
+
+export async function createProjectAsset(
+  projectId: string,
+  file: Express.Multer.File,
+  sourceMetadata: AssetSourceMetadata = { license: "UNVERIFIED" },
+) {
   const specification = supportedAssetTypes[file.mimetype];
 
   if (!specification) {
@@ -216,6 +227,13 @@ export async function createProjectAsset(projectId: string, file: Express.Multer
         mimeType: file.mimetype,
         sizeBytes: BigInt(file.size),
         checksumSha256,
+        metadata: {
+          source: {
+            license: sourceMetadata.license,
+            ...(sourceMetadata.sourceUrl ? { sourceUrl: sourceMetadata.sourceUrl } : {}),
+            ...(sourceMetadata.attribution ? { attribution: sourceMetadata.attribution } : {}),
+          },
+        },
       },
     });
 
