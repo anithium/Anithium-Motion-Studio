@@ -545,3 +545,50 @@ test("uses a bounded narration-timing fallback when word alignment is unavailabl
   assert.match(speakingFrame, /data-speaking="true"/);
   assert.match(restFrame, /data-speaking="false"/);
 });
+
+
+test("reveals masked visuals with circle, diagonal, split and stripe masks", () => {
+  const masks = ["CIRCLE", "DIAGONAL", "SPLIT", "STRIPES"] as const;
+  for (const mask of masks) {
+    const manifest = renderManifestSchema.parse({
+      version: 1,
+      width: 1080,
+      height: 1920,
+      fps: 30,
+      scenes: [{
+        id: "mask-" + mask.toLowerCase(),
+        visualType: "KINETIC_TYPOGRAPHY",
+        headline: "REVEAL THE IDEA",
+        visualDirection: "MASK_REVEAL: " + mask + ".",
+        durationFrames: 90,
+      }],
+    });
+    const entryFrame = createFrameSvg(manifest, 4);
+    const settledFrame = createFrameSvg(manifest, 30);
+    assert.match(entryFrame, new RegExp('data-mask-reveal="' + mask + '"'));
+    assert.notEqual(entryFrame, settledFrame, mask + " should animate the reveal.");
+    assert.doesNotMatch(settledFrame, /id="scene-mask-reveal"/);
+  }
+});
+
+test("animates deterministic particle fields without changing the selected mode", () => {
+  const manifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{
+      id: "particle-field-security",
+      visualType: "KINETIC_TYPOGRAPHY",
+      headline: "SECURE EVERY LAYER",
+      visualDirection: "PARTICLE_MODE: DIGITAL.",
+      durationFrames: 90,
+    }],
+  });
+  const first = createFrameSvg(manifest, 6);
+  const sameFrameAgain = createFrameSvg(manifest, 6);
+  const nextFrame = createFrameSvg(manifest, 18);
+  assert.match(first, /data-particle-mode="DIGITAL"/);
+  assert.equal(first, sameFrameAgain, "Particle placement must be deterministic for the same frame.");
+  assert.notEqual(first, nextFrame, "Particle positions must move across frames.");
+});
