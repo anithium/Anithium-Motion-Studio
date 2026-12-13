@@ -163,6 +163,9 @@ export default function ProjectDetailsPage() {
   const projectVoiceoverAsset = assets.find((asset) =>
     asset.type === "AUDIO" && asset.originalName.startsWith("project-voiceover-"),
   ) ?? null;
+  const backgroundMusicAsset = assets.find((asset) =>
+    asset.id === backgroundMusicAssetId && asset.type === "AUDIO",
+  ) ?? null;
   const filteredAssets = useMemo(() => {
     const query = assetSearch.trim().toLowerCase();
     return assets.filter((asset) => {
@@ -690,6 +693,10 @@ export default function ProjectDetailsPage() {
         fps={project.fps}
         masterVoiceoverUrl={projectVoiceoverAsset ? getAssetContentUrl(projectVoiceoverAsset.id) : null}
         masterVoiceoverDurationSeconds={projectVoiceoverAsset?.durationSeconds ?? null}
+        masterMusicUrl={backgroundMusicAsset ? getAssetContentUrl(backgroundMusicAsset.id) : null}
+        masterMusicVolume={backgroundMusicVolume}
+        masterMusicFadeInSeconds={backgroundMusicFadeInSeconds}
+        masterMusicFadeOutSeconds={backgroundMusicFadeOutSeconds}
         onEditScene={openEditSceneForm}
         onReorderScenes={handleTimelineReorder}
         disabled={saving || project.status === "ARCHIVED"}
