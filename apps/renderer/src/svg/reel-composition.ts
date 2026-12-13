@@ -712,3 +712,62 @@ export function createMotionGraphicsBed(scene: RenderScene, width: number, heigh
     '<circle cx="' + (x + lineLength * draw).toFixed(1) + '" cy="' + y.toFixed(1) +
     '" r="7" fill="' + amber + '"/></g>';
 }
+
+export function createSceneTransition(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
+  const direction = scene.visualDirection ?? "";
+  const transition = /SCENE_TRANSITION:\\s*([A-Z_]+)/i.exec(direction)?.[1]?.toUpperCase() ?? "CUT";
+  if (transition === "CUT") return "";
+
+  const durationFrames = Math.max(1, Math.round(fps * .45));
+  const progress = easeOut(localFrame / durationFrames);
+  const remaining = 1 - progress;
+  const accent = scene.accentColor ?? "#75C6B5";
+  const seed = hashSceneSeed(scene.id + "|transition|" + transition);
+
+  if (transition === "WIPE") {
+    const x = width * progress;
+    const coverWidth = width * remaining;
+    return '<g id="scene-transition" data-transition="WIPE"><rect x="' + x.toFixed(1) +
+      '" y="0" width="' + coverWidth.toFixed(1) + '" height="' + height +
+      '" fill="#101B27"/><path d="M' + x.toFixed(1) + " 0 V" + height +
+      '" stroke="' + accent + '" stroke-width="' + Math.max(3, width * .008).toFixed(1) +
+      '" stroke-opacity="' + remaining.toFixed(2) + '"/></g>';
+  }
+
+  if (transition === "ZOOM") {
+    const radius = Math.min(width, height) * (.08 + progress * .82);
+    return '<g id="scene-transition" data-transition="ZOOM">' +
+      '<rect width="' + width + '" height="' + height + '" fill="#101B27" opacity="' + (remaining * .76).toFixed(3) + '"/>' +
+      '<circle cx="' + (width / 2) + '" cy="' + (height / 2) + '" r="' + radius.toFixed(1) +
+      '" fill="none" stroke="' + accent + '" stroke-width="' + Math.max(3, width * .006).toFixed(1) +
+      '" stroke-opacity="' + (remaining * .8).toFixed(3) + '"/></g>';
+  }
+
+  if (transition === "GLITCH") {
+    const bands = Array.from({ length: 8 }, (_, index) => {
+      const random = createSeededRandom(seed ^ (index * 0x9e3779b9));
+      const bandHeight = height * (.012 + random() * .026);
+      const y = (height / 8) * index + (random() - .5) * bandHeight;
+      const shift = (random() - .5) * width * .16 * remaining;
+      const bandWidth = width * (.48 + random() * .52);
+      const colour = index % 3 === 0 ? "#F17D78" : index % 3 === 1 ? accent : "#F4F6F7";
+      return '<rect x="' + shift.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bandWidth.toFixed(1) +
+        '" height="' + bandHeight.toFixed(1) + '" fill="' + colour + '" opacity="' + (remaining * .32).toFixed(3) + '"/>';
+    }).join("");
+    return '<g id="scene-transition" data-transition="GLITCH">' + bands + "</g>";
+  }
+
+  if (transition === "LIGHT_SWEEP") {
+    const x = -width * .5 + width * 2 * progress;
+    const skew = width * .24;
+    const opacity = Math.sin(progress * Math.PI) * .3;
+    return '<g id="scene-transition" data-transition="LIGHT_SWEEP"><path d="M' + x.toFixed(1) + " 0 L" +
+      (x + skew).toFixed(1) + " 0 L" + (x - skew).toFixed(1) + " " + height + " L" +
+      (x - skew * 2).toFixed(1) + " " + height + ' Z" fill="' + accent + '" opacity="' + opacity.toFixed(3) + '"/>' +
+      '<path d="M' + (x + skew * .12).toFixed(1) + " 0 L" + (x - skew * .88).toFixed(1) + " " + height +
+      '" stroke="#F4F6F7" stroke-width="' + Math.max(2, width * .004).toFixed(1) + '" stroke-opacity="' +
+      (opacity * .65).toFixed(3) + '"/></g>';
+  }
+
+  return "";
+}
