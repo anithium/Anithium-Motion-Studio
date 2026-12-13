@@ -65,6 +65,26 @@ export const renderManifestSchema = z.object({
     fadeInSeconds: z.number().min(0).max(10).default(1.5),
     fadeOutSeconds: z.number().min(0).max(10).default(2),
   }).optional(),
+  audioLayers: z.array(z.object({
+    id: z.string().min(1).max(64),
+    storageKey: z.string().min(1).max(500).refine((key) => !key.startsWith("/") && !key.includes("..") && !key.includes("\\\\"), {
+      message: "Audio layer storage keys must be relative and may not contain traversal segments.",
+    }),
+    mimeType: z.enum(["audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac", "audio/mp4"]),
+    kind: z.enum(["SFX", "AMBIENCE"]).default("SFX"),
+    startSeconds: z.number().min(0).max(180),
+    durationSeconds: z.number().positive().max(180),
+    volume: z.number().min(0).max(1),
+    fadeInSeconds: z.number().min(0).max(10).default(0),
+    fadeOutSeconds: z.number().min(0).max(10).default(0),
+  }).superRefine((layer, context) => {
+    if (layer.fadeInSeconds + layer.fadeOutSeconds > layer.durationSeconds) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ["fadeOutSeconds"], message: "Audio fades cannot exceed the layer duration." });
+    }
+    if (layer.startSeconds + layer.durationSeconds > 180) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ["durationSeconds"], message: "Audio layers must finish within the three-minute render limit." });
+    }
+  })).max(12).optional(),
   scenes: z.array(renderSceneSchema).min(1).max(120),
 }).superRefine((manifest, context) => {
   if (manifest.width % 2 !== 0 || manifest.height % 2 !== 0) {
@@ -99,6 +119,19 @@ export const renderManifestSchema = z.object({
     context.addIssue({
       code: z.ZodIssueCode.custom,
       message: "A render can use no more than twenty distinct scene audio clips.",
+    });
+  }
+
+  const allAudioKeys = new Set([
+    ...audioAssetKeys,
+    ...(manifest.voiceoverTrack ? [manifest.voiceoverTrack.storageKey] : []),
+    ...(manifest.musicTrack ? [manifest.musicTrack.storageKey] : []),
+    ...(manifest.audioLayers ?? []).map((layer) => layer.storageKey),
+  ]);
+  if (allAudioKeys.size > 33) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "A render can use up to twenty scene audio clips, one voiceover, one music track and twelve sound-effect layers.",
     });
   }
 
