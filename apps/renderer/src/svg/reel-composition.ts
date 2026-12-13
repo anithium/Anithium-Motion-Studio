@@ -368,6 +368,7 @@ export function createPresenterCharacter(
     : /[ouw]/.test(currentCharacter) ? "ROUND"
     : /[bmp]/.test(currentCharacter) ? "CLOSED"
     : "NARROW";
+  const mouthOpen = speaking && viseme !== "REST" && viseme !== "CLOSED";
   const mouthMarkup = viseme === "OPEN"
     ? '<ellipse cx="143" cy="187" rx="9" ry="11" fill="#773E48"/><path d="M135 187 Q143 198 151 187" fill="none" stroke="#F08A86" stroke-width="2"/>'
     : viseme === "ROUND"
