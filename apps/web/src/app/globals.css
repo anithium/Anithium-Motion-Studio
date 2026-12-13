@@ -975,3 +975,23 @@ html[data-theme="light"] .error-panel,html[data-theme="light"] .inline-error{col
   font-size: 9px;
   line-height: 1.45;
 }
+
+.scene-motion-controls {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 12px;
+}
+.scene-motion-controls .field-label {
+  min-width: 0;
+  padding: 11px;
+  border: 1px solid #304454;
+  border-radius: 6px;
+  background: #142331;
+}
+.scene-motion-controls .field-label select {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 520px) {
+  .scene-motion-controls { grid-template-columns: 1fr; }
+}
