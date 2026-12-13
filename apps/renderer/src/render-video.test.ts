@@ -425,3 +425,102 @@ test("allows a background music track without a voiceover track", async () => {
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
 });
+
+
+test("mixes multiple independently timed SFX layers with the continuous voiceover", async () => {
+  const temporaryDirectory = await mkdtemp(join(tmpdir(), "anithium-render-sfx-layers-test-"));
+  const voicePath = join(temporaryDirectory, "voice.wav");
+  const effectPath = join(temporaryDirectory, "effect.wav");
+  const outputPath = join(temporaryDirectory, "sfx-layers.mp4");
+
+  async function createTone(path: string, frequency: number, duration: number) {
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn("ffmpeg", [
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", `sine=frequency=${frequency}:duration=${duration}`,
+        "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", path,
+      ], { stdio: ["ignore", "ignore", "pipe"] });
+      let stderr = "";
+      child.stderr?.setEncoding("utf8");
+      child.stderr?.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-4000); });
+      child.on("error", reject);
+      child.on("close", (code) => {
+        if (code === 0) resolve();
+        else reject(new Error("Unable to create SFX fixture: " + stderr));
+      });
+    });
+  }
+
+  try {
+    await createTone(voicePath, 440, 0.5);
+    await createTone(effectPath, 880, 0.18);
+    const manifest = renderManifestSchema.parse({
+      version: 1,
+      width: 360,
+      height: 640,
+      fps: 12,
+      voiceoverTrack: { storageKey: "audio/voice.wav", mimeType: "audio/wav" },
+      audioLayers: [
+        {
+          id: "intro-impact",
+          storageKey: "audio/effect.wav",
+          mimeType: "audio/wav",
+          kind: "SFX",
+          startSeconds: 0.05,
+          durationSeconds: 0.18,
+          volume: 0.72,
+          fadeInSeconds: 0.02,
+          fadeOutSeconds: 0.04,
+        },
+        {
+          id: "transition-whoosh",
+          storageKey: "audio/effect.wav",
+          mimeType: "audio/wav",
+          kind: "SFX",
+          startSeconds: 0.28,
+          durationSeconds: 0.2,
+          volume: 0.36,
+          fadeInSeconds: 0.04,
+          fadeOutSeconds: 0.06,
+        },
+      ],
+      scenes: [{ id: "sound-design-scene", headline: "SOUND DESIGN", durationFrames: 6 }],
+    });
+    const result = await renderVideo(manifest, {
+      outputPath,
+      concurrency: 1,
+      audioAssetBuffers: {
+        "audio/voice.wav": await readFile(voicePath),
+        "audio/effect.wav": await readFile(effectPath),
+      },
+    });
+    assert.equal(result.totalFrames, 6);
+    assert.ok((await stat(result.outputPath)).size > 0);
+
+    const audioProbe = await new Promise<string>((resolve, reject) => {
+      const child = spawn("ffprobe", [
+        "-v", "error",
+        "-select_streams", "a:0",
+        "-show_entries", "stream=codec_type,codec_name,duration",
+        "-of", "csv=p=0",
+        outputPath,
+      ], { stdio: ["ignore", "pipe", "pipe"] });
+      let stdout = "";
+      let stderr = "";
+      child.stdout?.setEncoding("utf8");
+      child.stderr?.setEncoding("utf8");
+      child.stdout?.on("data", (chunk: string) => { stdout += chunk; });
+      child.stderr?.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-4000); });
+      child.on("error", reject);
+      child.on("close", (code) => {
+        if (code === 0) resolve(stdout.trim());
+        else reject(new Error("FFprobe could not inspect SFX mix: " + stderr));
+      });
+    });
+    assert.match(audioProbe, /audio/);
+    assert.match(audioProbe, /aac/);
+    assert.match(audioProbe, /0\.500/);
+  } finally {
+    await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+});
