@@ -75,7 +75,6 @@ export async function createProjectRenderJob(projectId: string) {
           type: "AUDIO",
         },
         orderBy: { createdAt: "desc" },
-        take: 100,
         select: { id: true, originalName: true, storageKey: true, mimeType: true, durationSeconds: true },
       },
       scenes: {
