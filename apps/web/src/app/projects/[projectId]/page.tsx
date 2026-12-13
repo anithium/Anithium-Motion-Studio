@@ -20,6 +20,7 @@ import {
 } from "../../../lib/api/render-jobs";
 import {
   autoAcquireProjectAssets,
+  autoGenerateProjectAudio,
   autoGenerateProjectVisualLayers,
   deleteProjectAsset,
   formatAssetSize,
@@ -140,6 +141,7 @@ export default function ProjectDetailsPage() {
   const [assetError, setAssetError] = useState<string | null>(null);
   const [assetDiscoveryMessage, setAssetDiscoveryMessage] = useState<string | null>(null);
   const [discoveringAssets, setDiscoveringAssets] = useState(false);
+  const [generatingProjectAudio, setGeneratingProjectAudio] = useState(false);
   const [assetLicense, setAssetLicense] = useState<AssetSourceMetadata["license"]>("UNVERIFIED");
   const [assetSourceUrl, setAssetSourceUrl] = useState("");
   const [assetAttribution, setAssetAttribution] = useState("");
@@ -183,6 +185,7 @@ export default function ProjectDetailsPage() {
   const [audioLayers, setAudioLayers] = useState<ProjectAudioLayerInput[]>([]);
   const [savingAudioSettings, setSavingAudioSettings] = useState(false);
   const [audioSettingsError, setAudioSettingsError] = useState<string | null>(null);
+  const [audioAutomationMessage, setAudioAutomationMessage] = useState<string | null>(null);
 
   const hasActiveRender = renderJobs.some((job) => job.status === "QUEUED" || job.status === "RENDERING");
   const projectVoiceoverAsset = assets.find((asset) =>
@@ -670,6 +673,23 @@ export default function ProjectDetailsPage() {
     }
   }
 
+  async function handleAutoAudioGeneration() {
+    if (generatingProjectAudio || project?.status === "ARCHIVED" || !project?.scenes.length) return;
+    setGeneratingProjectAudio(true);
+    setAudioSettingsError(null);
+    setAudioAutomationMessage(null);
+    try {
+      const result = await autoGenerateProjectAudio(projectId);
+      const [latestAssets] = await Promise.all([listProjectAssets(projectId), refreshProject()]);
+      setAssets(latestAssets);
+      setAudioAutomationMessage(result.message);
+    } catch (cause) {
+      setAudioSettingsError(cause instanceof Error ? cause.message : "Automatic audio generation failed.");
+    } finally {
+      setGeneratingProjectAudio(false);
+    }
+  }
+
   function addAudioLayer(assetId: string) {
     const asset = soundEffectAssets.find((candidate) => candidate.id === assetId);
     if (!asset || audioLayers.length >= 12) return;
@@ -774,6 +794,18 @@ export default function ProjectDetailsPage() {
       } catch (cause) {
         automationNotes.push(
           "Automatic foreground stickers were unavailable; the reel will continue without them. " +
+          (cause instanceof Error ? cause.message : ""),
+        );
+      }
+
+      // Generate an original instrumental bed and scene-timed procedural effects.
+      // Existing music and audio layers are preserved by the audio service.
+      try {
+        const audio = await autoGenerateProjectAudio(projectId);
+        automationNotes.push(audio.message);
+      } catch (cause) {
+        automationNotes.push(
+          "Automatic music and sound effects were unavailable; existing audio was preserved. " +
           (cause instanceof Error ? cause.message : ""),
         );
       }
@@ -967,7 +999,7 @@ export default function ProjectDetailsPage() {
           </label>
           </div>
         </div>
-        <p className="asset-intro">AI can generate custom scene visuals or find commercially usable licensed imagery automatically. Your own uploads remain optional, and every acquired asset is saved with its source or generation details.</p>
+        <p className="asset-intro">AI can create scene visuals, transparent foreground elements and original audio, or find commercially usable licensed imagery automatically. Manual uploads remain optional, and each acquired asset is saved with its source or generation details.</p>
         <div className="asset-source-fields">
           <label className="field-label">
             Asset licence
@@ -1059,9 +1091,20 @@ export default function ProjectDetailsPage() {
       <section className="audio-studio-panel">
         <div className="section-heading-row">
           <div><p className="overline">AUDIO MIXER</p><h2>Music & sound effects <span>{String(audioLayers.length + (backgroundMusicAssetId ? 1 : 0)).padStart(2, "0")}</span></h2></div>
-          <span className="audio-track-status">{backgroundMusicAssetId ? "TRACK SELECTED" : "NO MUSIC TRACK"}</span>
+          <div className="asset-header-actions">
+            <button
+              className="primary-button asset-auto-button"
+              type="button"
+              onClick={() => void handleAutoAudioGeneration()}
+              disabled={generatingProjectAudio || savingAudioSettings || saving || project.status === "ARCHIVED" || project.scenes.length === 0}
+            >
+              {generatingProjectAudio ? "Creating audio…" : "✦ Auto-create music & SFX"}
+            </button>
+            <span className="audio-track-status">{backgroundMusicAssetId ? "TRACK SELECTED" : "NO MUSIC TRACK"}</span>
+          </div>
         </div>
-        <p className="asset-intro">Add a separate music bed beneath the project voiceover. The renderer loops it to the exact reel duration and applies the selected fades.</p>
+        <p className="asset-intro">Create an original instrumental music bed and timed sound effects automatically. Adjust the mix below; manual audio uploads are optional.</p>
+        {audioAutomationMessage && <div className="inline-success">{audioAutomationMessage}</div>}
         <form onSubmit={handleBackgroundMusicSave}>
           <div className="audio-studio-fields">
             <label className="field-label audio-track-select">
@@ -1072,7 +1115,7 @@ export default function ProjectDetailsPage() {
                   <option value={asset.id} key={asset.id}>{asset.originalName}</option>
                 ))}
               </select>
-              <span className="field-help">Upload a licensed MP3, WAV, AAC or M4A track in Project assets.</span>
+              <span className="field-help">Use Auto-create music & SFX above for an original soundtrack, or choose an audio asset from the library.</span>
             </label>
             <label className="field-label audio-range-field">
               <span>Music volume <strong>{Math.round(backgroundMusicVolume * 100)}%</strong></span>
@@ -1111,7 +1154,7 @@ export default function ProjectDetailsPage() {
             </div>
             <p className="field-help">Place short impacts, whooshes, clicks and ambient beds at exact times on the reel timeline. Use separate uploaded audio assets for each layer.</p>
             {audioLayers.length === 0 ? (
-              <div className="audio-layer-empty">No sound effects yet. Upload a licensed audio clip, then add it as a layer.</div>
+              <div className="audio-layer-empty">No sound effects yet. Use Auto-create music & SFX to add original timed effects, or upload your own clips.</div>
             ) : (
               <div className="audio-layer-list">
                 {audioLayers.map((layer, index) => {
