@@ -34,16 +34,16 @@ test("selects the active scene for a render frame", () => {
 test("renders image-backed scenes with a transparent composition base and readable overlay", () => {
   const svg = createFrameSvg(manifest, 0, true);
 
-  assert.equal(svg.includes('<rect width="100%" height="100%" fill="#08090b"/>'), false);
-  assert.equal(svg.includes('fill-opacity=".46"'), true);
+  assert.equal(svg.includes('fill="url(#reel-base)"'), false);
+  assert.equal(svg.includes('fill-opacity=".70"'), true);
   assert.equal(svg.includes("Image-backed scene"), true);
 });
 
 test("keeps the dark branded background when the scene has no image", () => {
   const svg = createFrameSvg(manifest, 60, false);
 
-  assert.equal(svg.includes('<rect width="100%" height="100%" fill="#08090b"/>'), true);
-  assert.equal(svg.includes('fill-opacity=".46"'), false);
+  assert.match(svg, /fill="url\(#reel-base\)"/);
+  assert.equal(svg.includes('fill-opacity=".70"'), false);
 });
 
 test("escapes user-provided text before adding it to SVG markup", () => {
@@ -111,6 +111,35 @@ function renderScene(visualType: "KINETIC_TYPOGRAPHY" | "ANIMATED_INTERFACE" | "
   return createFrameSvg(typedManifest, 32);
 }
 
+
+test("uses only the Anithium monogram and never places brand text in the reel header", () => {
+  const svg = createFrameSvg(manifest, 60);
+  assert.match(svg, /id="anithium-monogram"/);
+  assert.doesNotMatch(svg, /ANITHIUM \/ MOTION SYSTEM/);
+  assert.doesNotMatch(svg, /ANITHIUM \/ MOTION STUDIO/);
+});
+
+test("animates an original side presenter with the narration", () => {
+  const presenterManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{
+      id: "presenter-scene",
+      visualType: "KINETIC_TYPOGRAPHY",
+      headline: "AI AGENT DATA BREACH",
+      narration: "Excessive permissions can lead to unauthorized access.",
+      durationFrames: 150,
+    }],
+  });
+  const first = createFrameSvg(presenterManifest, 1);
+  const later = createFrameSvg(presenterManifest, 24);
+  assert.match(first, /id="anime-presenter"/);
+  assert.match(first, /data-speaking=/);
+  assert.notEqual(first, later);
+});
+
 test("uses a dedicated animated interface composition", () => {
   assert.match(renderScene("ANIMATED_INTERFACE"), /id="visual-animated-interface"/);
 });
@@ -176,7 +205,7 @@ test("escapes special characters in animated interface copy", () => {
 });
 
 
-test("renders narration as timed auto-captions in scene frames", () => {
+test("renders narration as word-by-word kinetic typography in the middle safe area", () => {
   const captionManifest = renderManifestSchema.parse({
     version: 1,
     width: 1080,
@@ -184,18 +213,19 @@ test("renders narration as timed auto-captions in scene frames", () => {
     fps: 30,
     scenes: [{
       id: "caption-scene",
-      headline: "CAPTION TEST",
+      headline: "KINETIC TYPE TEST",
       narration: "The first caption explains the problem. The second caption reveals the solution. The final caption gives the key takeaway.",
       durationFrames: 150,
     }],
   });
 
   const firstFrame = createFrameSvg(captionManifest, 0);
-  const lastFrame = createFrameSvg(captionManifest, 149);
-  assert.match(firstFrame, /id="auto-captions"/);
-  assert.match(firstFrame, /The first caption explains/);
-  assert.match(lastFrame, /The final caption gives/);
-  assert.notEqual(firstFrame, lastFrame);
+  const laterFrame = createFrameSvg(captionManifest, 149);
+  assert.match(firstFrame, /id="kinetic-narration"/);
+  assert.match(firstFrame, /data-word-count="1"/);
+  assert.doesNotMatch(firstFrame, /id="auto-captions"/);
+  assert.match(laterFrame, /takeaway/);
+  assert.notEqual(firstFrame, laterFrame);
 });
 
 test("escapes narration before adding it to caption SVG markup", () => {
@@ -214,8 +244,8 @@ test("escapes narration before adding it to caption SVG markup", () => {
   const svg = createFrameSvg(captionManifest, 0);
 
   assert.doesNotMatch(svg, /<script>/);
-  assert.match(svg, /&lt;script&gt;/);
-  assert.match(svg, /&amp; keep this text safe/);
+  assert.match(svg, /&lt;script&gt;alert\('unsafe'\)&lt;\/script&gt;/);
+  assert.match(svg, /&amp;/);
 });
 
 test("does not draw an empty caption box when narration is blank", () => {
@@ -233,7 +263,7 @@ test("does not draw an empty caption box when narration is blank", () => {
 test("uses one large primary headline hierarchy across visual types", () => {
   for (const visualType of ["KINETIC_TYPOGRAPHY", "ANIMATED_INTERFACE", "DIAGRAM", "OBJECT_ANIMATION", "IMAGE", "VIDEO"] as const) {
     const svg = renderScene(visualType);
-    assert.match(svg, /font-size="64"/, visualType + " should render a dominant 64px headline.");
+    assert.match(svg, /font-size="(?:64|81)"/, visualType + " should render a dominant headline.");
   }
 });
 
@@ -259,7 +289,7 @@ test("uses actual caption timestamps when speech alignment is available", () => 
   const firstCaption = createFrameSvg(timedManifest, 12);
   const secondCaption = createFrameSvg(timedManifest, 36);
   assert.doesNotMatch(beforeSpeech, /id="auto-captions"/);
-  assert.match(firstCaption, /The first line/);
-  assert.doesNotMatch(firstCaption, /The second line/);
-  assert.match(secondCaption, /The second line/);
+  assert.match(firstCaption, />The</);
+  assert.doesNotMatch(firstCaption, /second/);
+  assert.match(secondCaption, /second/);
 });
