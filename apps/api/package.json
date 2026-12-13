@@ -14,7 +14,7 @@
     "db:migrate:dev": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "test": "tsx --test src/modules/projects/project.service.test.ts src/modules/assets/file-signature.test.ts src/modules/assets/asset-storage.service.test.ts src/modules/storyboard/storyboard.service.test.ts src/modules/speech/speech.service.test.ts src/modules/assets/asset.controller.test.ts src/modules/render-jobs/render-job.service.test.ts src/modules/render-jobs/voiceover-alignment.service.test.ts src/modules/ai/providers/gemini.provider.test.ts src/workers/render-worker-lease.test.ts src/modules/auth/auth-security.test.ts src/middleware/rate-limit.test.ts"
+    "test": "tsx --test src/modules/projects/project.service.test.ts src/modules/assets/file-signature.test.ts src/modules/assets/asset-storage.service.test.ts src/modules/assets/openverse.provider.test.ts src/modules/assets/auto-asset-planner.test.ts src/modules/storyboard/storyboard.service.test.ts src/modules/speech/speech.service.test.ts src/modules/assets/asset.controller.test.ts src/modules/render-jobs/render-job.service.test.ts src/modules/render-jobs/voiceover-alignment.service.test.ts src/modules/ai/providers/gemini.provider.test.ts src/workers/render-worker-lease.test.ts src/modules/auth/auth-security.test.ts src/middleware/rate-limit.test.ts"
   },
   "dependencies": {
     "@anithium/renderer": "workspace:*",
