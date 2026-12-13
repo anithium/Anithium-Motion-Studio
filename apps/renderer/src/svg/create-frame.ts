@@ -1,6 +1,6 @@
 import type { RenderManifest, RenderScene } from "@anithium/shared";
 import { escapeXml } from "./escape.js";
-import { createBrandMark, createKineticHero, createKineticNarration, createPresenterCharacter } from "./reel-composition.js";
+import { createBrandMark, createKineticHero, createKineticNarration, createMotionGraphicsBed, createPresenterCharacter } from "./reel-composition.js";
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -59,7 +59,7 @@ function createKineticVisual(scene: RenderScene, width: number, height: number, 
 }
 
 function createInterfaceVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
-  const accent = scene.accentColor ?? "#3DE0EE";
+  const accent = scene.accentColor ?? "#75C6B5";
   const x = Math.round(width * 0.09);
   const y = Math.round(height * 0.26);
   const w = Math.round(width * 0.82);
@@ -98,7 +98,7 @@ function createInterfaceVisual(scene: RenderScene, width: number, height: number
 }
 
 function createDiagramVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
-  const accent = scene.accentColor ?? "#3DE0EE";
+  const accent = scene.accentColor ?? "#75C6B5";
   const centerY = Math.round(height * 0.49);
   const left = Math.round(width * 0.15);
   const right = Math.round(width * 0.85);
@@ -139,9 +139,9 @@ function createDiagramVisual(scene: RenderScene, width: number, height: number, 
 }
 
 function createObjectVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
-  const accent = scene.accentColor ?? "#3DE0EE";
+  const accent = scene.accentColor ?? "#75C6B5";
   const cx = Math.round(width * 0.5);
-  const cy = Math.round(height * 0.49);
+  const cy = Math.round(height * 0.40);
   const radius = Math.round(Math.min(width, height) * 0.14);
   const angle = ((localFrame / Math.max(1, fps * 5)) * 360).toFixed(2);
   const drift = Math.sin((localFrame / Math.max(1, fps)) * 1.7) * 18;
@@ -175,13 +175,13 @@ function createObjectVisual(scene: RenderScene, width: number, height: number, l
     '" fill="none" stroke="' + accent + '" stroke-opacity=".75" stroke-width="2"/>' +
     '<circle cx="' + cx + '" cy="' + cy + '" r="' + Math.round(radius * 0.19) + '" fill="' + accent + '"/>' +
     "</g></g>" +
-    primaryHeadline(scene.headline, cx, Math.round(height * 0.60), width, "middle") +
-    text(cx, Math.round(height * 0.64), body, { fill: "#9ba6b2", size: 18, anchor: "middle", spacing: 1 }) +
+    primaryHeadline(scene.headline, cx, Math.round(height * 0.53), width, "middle") +
+    text(cx, Math.round(height * 0.59), body, { fill: "#9ba6b2", size: 18, anchor: "middle", spacing: 1 }) +
     "</g>";
 }
 
 function createImageVisual(scene: RenderScene, width: number, height: number): string {
-  const accent = scene.accentColor ?? "#3DE0EE";
+  const accent = scene.accentColor ?? "#75C6B5";
   return '<g id="visual-image-frame">' +
     text(80, Math.round(height * 0.25), "VISUAL / ASSET FRAME", { fill: accent, size: 18, spacing: 5 }) +
     primaryHeadline(scene.headline, 80, Math.round(height * 0.34), width, "start") +
@@ -190,7 +190,7 @@ function createImageVisual(scene: RenderScene, width: number, height: number): s
 }
 
 function createVideoVisual(scene: RenderScene, width: number, height: number): string {
-  const accent = scene.accentColor ?? "#3DE0EE";
+  const accent = scene.accentColor ?? "#75C6B5";
   const titleY = Math.round(height * 0.42);
   return '<g id="visual-video-overlay">' +
     '<rect x="56" y="' + Math.round(height * 0.28) + '" width="' + (width - 112) +
@@ -231,8 +231,8 @@ export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackg
   const active = getActiveScene(manifest, frame);
   const { scene, sceneIndex, localFrame } = active;
   const { width, height, fps } = manifest;
-  const accent = !scene.accentColor || scene.accentColor.toLowerCase() === "#9db9d5"
-    ? "#3DE0EE"
+  const accent = !scene.accentColor || scene.accentColor.toLowerCase() === "#75C6B5"
+    ? "#75C6B5"
     : scene.accentColor;
   const themedScene: RenderScene = { ...scene, accentColor: accent };
 
@@ -264,7 +264,7 @@ export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackg
   }
 
   const backdrop = (hasBackgroundImage
-    ? '<rect width="100%" height="100%" fill="#07111B" fill-opacity=".70"/>'
+    ? '<rect width="100%" height="100%" fill="#101B27" fill-opacity=".70"/>'
     : '<rect width="100%" height="100%" fill="url(#reel-base)"/>') +
     '<rect width="100%" height="100%" fill="url(#reel-cyan-glow)"/>' +
     '<rect width="100%" height="100%" fill="url(#reel-coral-glow)"/>' +
@@ -272,27 +272,31 @@ export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackg
     " L" + Math.round(width * 0.96) + " " + Math.round(height * 0.12) +
     " M" + Math.round(width * 0.71) + " " + Math.round(height * 0.29) +
     " L" + Math.round(width * 0.99) + " " + Math.round(height * 0.17) +
-    '" fill="none" stroke="#3DE0EE" stroke-opacity=".13" stroke-width="2"/>';
+    '" fill="none" stroke="#75C6B5" stroke-opacity=".13" stroke-width="2"/>';
 
-  const presenter = themedScene.visualType === "KINETIC_TYPOGRAPHY" && themedScene.narration?.trim()
+  const presenter = themedScene.visualType === "KINETIC_TYPOGRAPHY" &&
+    /PRESENTER_MODE:\\s*ANIME_HOST/i.test(themedScene.visualDirection ?? "") &&
+    themedScene.narration?.trim()
     ? createPresenterCharacter(width, height, localFrame, fps)
     : "";
+  const motionBed = createMotionGraphicsBed(themedScene, width, height, localFrame, fps);
 
   return '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height +
     '" viewBox="0 0 ' + width + " " + height + '">' +
     '<defs>' +
     '<linearGradient id="reel-base" x1="0" y1="0" x2="1" y2="1">' +
-    '<stop offset="0%" stop-color="#07111B"/><stop offset="58%" stop-color="#0A1B2A"/><stop offset="100%" stop-color="#08131F"/>' +
+    '<stop offset="0%" stop-color="#101B27"/><stop offset="58%" stop-color="#182838"/><stop offset="100%" stop-color="#101B27"/>' +
     '</linearGradient>' +
     '<radialGradient id="reel-cyan-glow" cx="78%" cy="39%" r="62%">' +
-    '<stop offset="0%" stop-color="#17647A" stop-opacity=".38"/><stop offset="100%" stop-color="#07111B" stop-opacity="0"/>' +
+    '<stop offset="0%" stop-color="#2D615E" stop-opacity=".38"/><stop offset="100%" stop-color="#101B27" stop-opacity="0"/>' +
     '</radialGradient>' +
     '<radialGradient id="reel-coral-glow" cx="12%" cy="66%" r="48%">' +
-    '<stop offset="0%" stop-color="#7C2E36" stop-opacity=".17"/><stop offset="100%" stop-color="#07111B" stop-opacity="0"/>' +
+    '<stop offset="0%" stop-color="#5C3B42" stop-opacity=".17"/><stop offset="100%" stop-color="#101B27" stop-opacity="0"/>' +
     '</radialGradient>' +
     '</defs>' +
     backdrop +
-    createBrandMark(width, height) +
+    motionBed +
+    createBrandMark(width, height, "#75C6B5") +
     visual +
     presenter +
     createCaptionVisual(themedScene, width, height, localFrame, fps) +
