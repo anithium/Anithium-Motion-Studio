@@ -175,10 +175,12 @@ export function inspectPcmWav(audioBuffer: Buffer): WavAudioInfo {
 }
 
 export type AssetSourceMetadata = {
-  license: "UNVERIFIED" | "ORIGINAL" | "PDM" | "CC0" | "CC_BY" | "CC_BY_SA" | "OPENVERSE" | "PEXELS" | "PIXABAY" | "MIXKIT" | "OTHER_PERMISSION";
+  license: "UNVERIFIED" | "ORIGINAL" | "AI_GENERATED" | "PDM" | "CC0" | "CC_BY" | "CC_BY_SA" | "OPENVERSE" | "PEXELS" | "PIXABAY" | "MIXKIT" | "OTHER_PERMISSION";
   sourceUrl?: string;
   attribution?: string;
   licenseUrl?: string;
+  provider?: string;
+  model?: string;
 };
 
 export async function createProjectAsset(
@@ -298,6 +300,8 @@ export async function createProjectAssetFromBuffer(
             ...(sourceMetadata.sourceUrl ? { sourceUrl: sourceMetadata.sourceUrl } : {}),
             ...(sourceMetadata.attribution ? { attribution: sourceMetadata.attribution } : {}),
             ...(sourceMetadata.licenseUrl ? { licenseUrl: sourceMetadata.licenseUrl } : {}),
+            ...(sourceMetadata.provider ? { provider: sourceMetadata.provider } : {}),
+            ...(sourceMetadata.model ? { model: sourceMetadata.model } : {}),
           },
         },
       },
