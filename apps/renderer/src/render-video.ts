@@ -13,57 +13,23 @@ type RenderOptions = {
   assetBuffers?: Readonly<Record<string, Buffer>>;
   videoAssetBuffers?: Readonly<Record<string, Buffer>>;
   audioAssetBuffers?: Readonly<Record<string, Buffer>>;
-  signal?: AbortSignal;
 };
 
-function createRenderAbortError(): Error {
-  const error = new Error("Render cancelled by user.");
-  error.name = "AbortError";
-  return error;
-}
-
-function throwIfRenderAborted(signal?: AbortSignal): void {
-  if (!signal?.aborted) return;
-  throw createRenderAbortError();
-}
-
-function runFfmpeg(args: string[], signal?: AbortSignal): Promise<void> {
+function runFfmpeg(args: string[]): Promise<void> {
   return new Promise((resolvePromise, reject) => {
-    if (signal?.aborted) {
-      reject(createRenderAbortError());
-      return;
-    }
-
     const child = spawn("ffmpeg", args, { stdio: ["ignore", "ignore", "pipe"] });
     let errorOutput = "";
-    let abortRequested = false;
 
-    const onAbort = () => {
-      abortRequested = true;
-      child.kill("SIGTERM");
-    };
-    signal?.addEventListener("abort", onAbort, { once: true });
-
-    const cleanup = () => signal?.removeEventListener("abort", onAbort);
     child.stderr?.setEncoding("utf8");
     child.stderr?.on("data", (chunk: string) => {
       errorOutput = (errorOutput + chunk).slice(-8000);
     });
     child.on("error", (error) => {
-      cleanup();
-      reject(abortRequested || signal?.aborted
-        ? createRenderAbortError()
-        : new Error(`Unable to start FFmpeg. Install FFmpeg and ensure it is on PATH. ${error.message}`));
+      reject(new Error(`Unable to start FFmpeg. Install FFmpeg and ensure it is on PATH. ${error.message}`));
     });
     child.on("close", (code) => {
-      cleanup();
-      if (abortRequested || signal?.aborted) {
-        reject(createRenderAbortError());
-      } else if (code === 0) {
-        resolvePromise();
-      } else {
-        reject(new Error(`FFmpeg exited with code ${code}. ${errorOutput}`));
-      }
+      if (code === 0) resolvePromise();
+      else reject(new Error(`FFmpeg exited with code ${code}. ${errorOutput}`));
     });
   });
 }
@@ -83,7 +49,6 @@ async function createSceneAudioTrack(
   manifest: RenderManifest,
   audioAssetBuffers: Readonly<Record<string, Buffer>> | undefined,
   frameDirectory: string,
-  signal?: AbortSignal,
 ): Promise<string | undefined> {
   if (!manifest.scenes.some((scene) => scene.audioAsset)) return undefined;
 
@@ -91,7 +56,6 @@ async function createSceneAudioTrack(
   const sourcePaths = new Map<string, string>();
 
   for (const [sceneIndex, scene] of manifest.scenes.entries()) {
-    throwIfRenderAborted(signal);
     const durationSeconds = (scene.durationFrames / manifest.fps).toFixed(6);
     const segmentPath = join(frameDirectory, `audio-scene-${sceneIndex}.wav`);
 
@@ -118,7 +82,7 @@ async function createSceneAudioTrack(
         "-ar", "48000",
         "-c:a", "pcm_s16le",
         segmentPath,
-      ], signal);
+      ]);
     } else {
       await runFfmpeg([
         "-hide_banner", "-loglevel", "error", "-y",
@@ -127,7 +91,7 @@ async function createSceneAudioTrack(
         "-t", durationSeconds,
         "-c:a", "pcm_s16le",
         segmentPath,
-      ], signal);
+      ]);
     }
 
     segmentPaths.push(segmentPath);
@@ -145,7 +109,7 @@ async function createSceneAudioTrack(
     "-i", concatListPath,
     "-c:a", "pcm_s16le",
     audioTrackPath,
-  ], signal);
+  ]);
 
   return audioTrackPath;
 }
@@ -154,7 +118,6 @@ async function createProjectVoiceoverTrack(
   manifest: RenderManifest,
   audioAssetBuffers: Readonly<Record<string, Buffer>> | undefined,
   frameDirectory: string,
-  signal?: AbortSignal,
 ): Promise<string | undefined> {
   if (!manifest.voiceoverTrack) return undefined;
 
@@ -166,7 +129,6 @@ async function createProjectVoiceoverTrack(
 
   const sourcePath = join(frameDirectory, "project-voiceover-source" + audioFileExtension(mimeType));
   const outputPath = join(frameDirectory, "project-voiceover-track.wav");
-  throwIfRenderAborted(signal);
   await writeFile(sourcePath, buffer, { flag: "wx" });
   const durationSeconds = (
     manifest.scenes.reduce((sum, scene) => sum + scene.durationFrames, 0) / manifest.fps
@@ -181,7 +143,7 @@ async function createProjectVoiceoverTrack(
     "-ar", "48000",
     "-c:a", "pcm_s16le",
     outputPath,
-  ], signal);
+  ]);
   return outputPath;
 }
 
@@ -201,14 +163,12 @@ export async function renderVideo(
   const concurrency = Math.max(1, Math.min(16, options.concurrency ?? 4));
 
   try {
-    throwIfRenderAborted(options.signal);
     await mkdir(dirname(outputPath), { recursive: true });
 
     const videoFrameDirectories = new Map<string, string>();
     const videoSourcePaths = new Map<string, string>();
 
     for (const [sceneIndex, scene] of manifest.scenes.entries()) {
-      throwIfRenderAborted(options.signal);
       if (!scene.videoAsset) continue;
 
       const storageKey = scene.videoAsset.storageKey;
@@ -236,12 +196,11 @@ export async function renderVideo(
         "-frames:v", String(scene.durationFrames),
         "-start_number", "0",
         join(sceneVideoDirectory, "frame-%06d.png"),
-      ], options.signal);
+      ]);
       videoFrameDirectories.set(scene.id, sceneVideoDirectory);
     }
 
     for (let batchStart = 0; batchStart < totalFrames; batchStart += concurrency) {
-      throwIfRenderAborted(options.signal);
       const batchEnd = Math.min(totalFrames, batchStart + concurrency);
       const tasks: Promise<unknown>[] = [];
 
@@ -273,14 +232,13 @@ export async function renderVideo(
       }
 
       await Promise.all(tasks);
-      throwIfRenderAborted(options.signal);
       await options.onProgress?.(batchEnd, totalFrames);
     }
 
     // Prefer the one continuous project narration when present. Per-scene audio remains supported for older projects.
     const audioTrackPath = manifest.voiceoverTrack
-      ? await createProjectVoiceoverTrack(manifest, options.audioAssetBuffers, frameDirectory, options.signal)
-      : await createSceneAudioTrack(manifest, options.audioAssetBuffers, frameDirectory, options.signal);
+      ? await createProjectVoiceoverTrack(manifest, options.audioAssetBuffers, frameDirectory)
+      : await createSceneAudioTrack(manifest, options.audioAssetBuffers, frameDirectory);
     const ffmpegArgs = [
       "-hide_banner", "-loglevel", "error", "-y",
       "-framerate", String(manifest.fps),
@@ -303,13 +261,10 @@ export async function renderVideo(
     }
 
     ffmpegArgs.push("-movflags", "+faststart", outputPath);
-    throwIfRenderAborted(options.signal);
-    await runFfmpeg(ffmpegArgs, options.signal);
+    await runFfmpeg(ffmpegArgs);
 
     return { outputPath, totalFrames };
   } catch (error) {
-    if (options.signal?.aborted) throw createRenderAbortError();
-    if (error instanceof Error && error.name === "AbortError") throw error;
     throw new Error(`Video render failed for ${basename(outputPath)}: ${error instanceof Error ? error.message : String(error)}`);
   } finally {
     await rm(frameDirectory, { recursive: true, force: true });
