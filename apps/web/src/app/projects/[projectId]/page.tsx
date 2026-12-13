@@ -37,6 +37,8 @@ import { generateProjectVoiceover } from "../../../lib/api/speech";
 
 type SceneTransition = "CUT" | "WIPE" | "ZOOM" | "GLITCH" | "LIGHT_SWEEP";
 type TitleMotion = "WORD_STAGGER" | "TYPE_ON" | "POP_BURST" | "ROTATE_IN" | "FLIP_UP" | "SLIDE_UP";
+type MaskReveal = "NONE" | "CIRCLE" | "DIAGONAL" | "SPLIT" | "STRIPES";
+type ParticleMode = "NONE" | "DUST" | "DIGITAL" | "SPARKS";
 
 const visualTypes: Array<{ value: ProjectSceneInput["visualType"]; label: string }> = [
   { value: "KINETIC_TYPOGRAPHY", label: "Kinetic typography" },
@@ -151,6 +153,8 @@ export default function ProjectDetailsPage() {
   const [sceneAccentColor, setSceneAccentColor] = useState("#75C6B5");
   const [sceneTransition, setSceneTransition] = useState<SceneTransition>("CUT");
   const [scenePresenterEnabled, setScenePresenterEnabled] = useState(false);
+  const [sceneMaskReveal, setSceneMaskReveal] = useState<MaskReveal>("NONE");
+  const [particleMode, setParticleMode] = useState<ParticleMode>("NONE");
   const [titleMotion, setTitleMotion] = useState<TitleMotion>("WORD_STAGGER");
   const [selectedMotionAssetId, setSelectedMotionAssetId] = useState<MotionAssetPresetId | "">("");
   const [assetSearch, setAssetSearch] = useState("");
@@ -299,6 +303,8 @@ export default function ProjectDetailsPage() {
     setSceneAccentColor("#75C6B5");
     setSceneTransition("CUT");
     setScenePresenterEnabled(false);
+    setSceneMaskReveal("NONE");
+    setParticleMode("NONE");
     setTitleMotion("WORD_STAGGER");
     setSelectedMotionAssetId("");
     setSelectedImageAssetId("");
@@ -323,8 +329,14 @@ export default function ProjectDetailsPage() {
       .replace(/SCENE_TRANSITION:\s*(CUT|WIPE|ZOOM|GLITCH|LIGHT_SWEEP)/ig, "")
       .replace(/TITLE_MOTION:\s*(WORD_STAGGER|TYPE_ON|POP_BURST|ROTATE_IN|FLIP_UP|SLIDE_UP)/ig, "")
       .replace(/PRESENTER_MODE:\s*ANIME_HOST/ig, "")
+      .replace(/MASK_REVEAL:\s*(CIRCLE|DIAGONAL|SPLIT|STRIPES)/ig, "")
+      .replace(/PARTICLE_MODE:\s*(DUST|DIGITAL|SPARKS)/ig, "")
       .trim());
     setScenePresenterEnabled(/PRESENTER_MODE:\s*ANIME_HOST/i.test(scene.visualBrief ?? ""));
+    const maskMatch = /MASK_REVEAL:\s*(CIRCLE|DIAGONAL|SPLIT|STRIPES)/i.exec(scene.visualBrief ?? "");
+    setSceneMaskReveal((maskMatch?.[1]?.toUpperCase() as MaskReveal | undefined) ?? "NONE");
+    const particleMatch = /PARTICLE_MODE:\s*(DUST|DIGITAL|SPARKS)/i.exec(scene.visualBrief ?? "");
+    setParticleMode((particleMatch?.[1]?.toUpperCase() as ParticleMode | undefined) ?? "NONE");
     setSceneVisualType(scene.visualType);
     setSceneDuration(scene.durationSeconds);
     setSceneAccentColor(scene.accentColor ?? "#75C6B5");
@@ -431,11 +443,15 @@ export default function ProjectDetailsPage() {
           .replace(/SCENE_TRANSITION:\s*(CUT|WIPE|ZOOM|GLITCH|LIGHT_SWEEP)/ig, "")
           .replace(/TITLE_MOTION:\s*(WORD_STAGGER|TYPE_ON|POP_BURST|ROTATE_IN|FLIP_UP|SLIDE_UP)/ig, "")
           .replace(/PRESENTER_MODE:\s*ANIME_HOST/ig, "")
+          .replace(/MASK_REVEAL:\s*(CIRCLE|DIAGONAL|SPLIT|STRIPES)/ig, "")
+          .replace(/PARTICLE_MODE:\s*(DUST|DIGITAL|SPARKS)/ig, "")
           .trim(),
         selectedMotionAssetId ? "ASSET_PRESET: " + selectedMotionAssetId : "",
         sceneTransition !== "CUT" ? "SCENE_TRANSITION: " + sceneTransition : "",
         titleMotion !== "WORD_STAGGER" ? "TITLE_MOTION: " + titleMotion : "",
         scenePresenterEnabled ? "PRESENTER_MODE: ANIME_HOST" : "",
+        sceneMaskReveal !== "NONE" ? "MASK_REVEAL: " + sceneMaskReveal : "",
+        particleMode !== "NONE" ? "PARTICLE_MODE: " + particleMode : "",
       ].filter(Boolean).join("\n\n").slice(0, 3000),
       visualType: sceneVisualType,
       durationSeconds: sceneDuration,
@@ -1131,6 +1147,29 @@ export default function ProjectDetailsPage() {
                   />
                   <span><strong>Show anime presenter</strong><small>Use speech-timed mouth poses and hand gestures alongside the animated typography.</small></span>
                 </label>
+                <div className="scene-motion-controls full-field">
+                  <label className="field-label">
+                    Visual mask reveal
+                    <select value={sceneMaskReveal} onChange={(event) => setSceneMaskReveal(event.target.value as MaskReveal)} disabled={saving || project.status === "ARCHIVED"}>
+                      <option value="NONE">No mask</option>
+                      <option value="CIRCLE">Circular reveal</option>
+                      <option value="DIAGONAL">Diagonal wipe mask</option>
+                      <option value="SPLIT">Centre split reveal</option>
+                      <option value="STRIPES">Animated stripes</option>
+                    </select>
+                    <span className="field-help">Reveals the main visual over 0.62 seconds.</span>
+                  </label>
+                  <label className="field-label">
+                    Particle field
+                    <select value={particleMode} onChange={(event) => setParticleMode(event.target.value as ParticleMode)} disabled={saving || project.status === "ARCHIVED"}>
+                      <option value="NONE">No particles</option>
+                      <option value="DUST">Ambient dust</option>
+                      <option value="DIGITAL">Digital signals</option>
+                      <option value="SPARKS">Soft spark bursts</option>
+                    </select>
+                    <span className="field-help">Subtle motion texture behind the text, never over the main copy.</span>
+                  </label>
+                </div>
                 <label className="field-label">
                   Headline animation
                   <select value={titleMotion} onChange={(event) => setTitleMotion(event.target.value as TitleMotion)} disabled={saving || project.status === "ARCHIVED"}>
