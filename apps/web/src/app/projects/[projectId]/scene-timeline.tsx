@@ -15,6 +15,10 @@ type SceneTimelineProps = {
   onReorderScenes: (sceneIds: string[]) => Promise<boolean>;
   masterVoiceoverUrl?: string | null;
   masterVoiceoverDurationSeconds?: number | null;
+  masterMusicUrl?: string | null;
+  masterMusicVolume?: number;
+  masterMusicFadeInSeconds?: number;
+  masterMusicFadeOutSeconds?: number;
   disabled?: boolean;
 };
 
@@ -102,6 +106,10 @@ export function SceneTimeline({
   onReorderScenes,
   masterVoiceoverUrl = null,
   masterVoiceoverDurationSeconds = null,
+  masterMusicUrl = null,
+  masterMusicVolume = 0.16,
+  masterMusicFadeInSeconds = 1.5,
+  masterMusicFadeOutSeconds = 2,
   disabled = false,
 }: SceneTimelineProps) {
   const [selectedSceneId, setSelectedSceneId] = useState(scenes[0]?.id ?? "");
@@ -114,6 +122,7 @@ export function SceneTimeline({
   const [dropTargetSceneId, setDropTargetSceneId] = useState<string | null>(null);
   const [reordering, setReordering] = useState(false);
   const masterAudioRef = useRef<HTMLAudioElement>(null);
+  const masterMusicRef = useRef<HTMLAudioElement>(null);
   const sceneAudioRef = useRef<HTMLAudioElement>(null);
   const backgroundVideoRef = useRef<HTMLVideoElement>(null);
   const [previewAudioError, setPreviewAudioError] = useState<string | null>(null);
@@ -181,6 +190,7 @@ export function SceneTimeline({
     : null;
   const previewLocalFrame = sequenceMode ? sequencePosition?.localFrame ?? 0 : frame;
   const previewShouldPlay = sequenceMode ? sequencePlaying : playing;
+  const previewGlobalSeconds = (sequenceMode ? safeSequenceFrame : selectedStartFrame + frame) / fps;
 
   function clearDragState() {
     setDraggedSceneId(null);
@@ -274,6 +284,42 @@ export function SceneTimeline({
       });
     }
   }, [sequenceMode, sequencePlaying, playing, masterVoiceoverUrl, sceneAudioUrl, previewScene?.id]);
+
+  useEffect(() => {
+    const audio = masterMusicRef.current;
+    if (!audio || !masterMusicUrl || masterMusicVolume <= 0) {
+      audio?.pause();
+      return;
+    }
+
+    const fadeInMultiplier = masterMusicFadeInSeconds > 0
+      ? Math.min(1, previewGlobalSeconds / masterMusicFadeInSeconds)
+      : 1;
+    const remainingSeconds = Math.max(0, totalDuration - previewGlobalSeconds);
+    const fadeOutMultiplier = masterMusicFadeOutSeconds > 0
+      ? Math.min(1, remainingSeconds / masterMusicFadeOutSeconds)
+      : 1;
+    audio.volume = Math.max(0, Math.min(1, masterMusicVolume * fadeInMultiplier * fadeOutMultiplier));
+
+    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      const target = previewGlobalSeconds % audio.duration;
+      if (Math.abs(audio.currentTime - target) > .35 && !previewShouldPlay) audio.currentTime = target;
+    }
+
+    if (previewShouldPlay) {
+      void audio.play().catch(() => setPreviewAudioError("The background music could not be played in preview. Check the selected audio asset."));
+    } else {
+      audio.pause();
+    }
+  }, [
+    masterMusicUrl,
+    masterMusicVolume,
+    masterMusicFadeInSeconds,
+    masterMusicFadeOutSeconds,
+    previewShouldPlay,
+    previewGlobalSeconds,
+    totalDuration,
+  ]);
 
   useEffect(() => {
     if (!sequencePlaying) return;
@@ -453,6 +499,7 @@ export function SceneTimeline({
           </div>
 
           <audio ref={masterAudioRef} src={masterVoiceoverUrl ?? undefined} preload="auto" crossOrigin="use-credentials" />
+          <audio ref={masterMusicRef} src={masterMusicUrl ?? undefined} preload="auto" loop crossOrigin="use-credentials" />
           <audio ref={sceneAudioRef} key={sceneAudioUrl ?? "no-scene-audio"} src={sceneAudioUrl ?? undefined} preload="auto" crossOrigin="use-credentials" />
           {previewAudioError && <p className="timeline-help">{previewAudioError}</p>}
           <div className="scene-preview-controls">
@@ -465,6 +512,7 @@ export function SceneTimeline({
                 setPlaying(false);
                 setSequencePlaying(false);
                 masterAudioRef.current?.pause();
+                masterMusicRef.current?.pause();
                 sceneAudioRef.current?.pause();
                 if (sequenceMode) {
                   setSequenceFrame(0);
@@ -481,6 +529,7 @@ export function SceneTimeline({
                   if (!sequencePlaying && safeSequenceFrame >= sequenceFrameCount - 1) setSequenceFrame(0);
                   if (sequencePlaying) {
                     masterAudioRef.current?.pause();
+                    masterMusicRef.current?.pause();
                     sceneAudioRef.current?.pause();
                   } else if (masterVoiceoverUrl && masterAudioRef.current) {
                     const startFrame = safeSequenceFrame >= sequenceFrameCount - 1 ? 0 : safeSequenceFrame;
@@ -496,6 +545,7 @@ export function SceneTimeline({
                 setSequenceMode(false);
                 if (playing) {
                   masterAudioRef.current?.pause();
+                  masterMusicRef.current?.pause();
                   sceneAudioRef.current?.pause();
                 } else if (masterVoiceoverUrl && masterAudioRef.current) {
                   masterAudioRef.current.currentTime = (selectedStartFrame + frame) / fps;
