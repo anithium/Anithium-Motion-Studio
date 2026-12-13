@@ -123,9 +123,12 @@ async function loadAudioAssets(manifest: RenderManifest): Promise<Record<string,
   if (manifest.voiceoverTrack) {
     audioAssets.set(manifest.voiceoverTrack.storageKey, manifest.voiceoverTrack.mimeType);
   }
+  if (manifest.musicTrack) {
+    audioAssets.set(manifest.musicTrack.storageKey, manifest.musicTrack.mimeType);
+  }
 
-  if (audioAssets.size > 20) {
-    throw new Error("A render may use no more than twenty distinct scene audio clips.");
+  if (audioAssets.size > 21) {
+    throw new Error("A render may use no more than twenty scene audio clips plus one background music track.");
   }
 
   const buffers: Record<string, Buffer> = Object.create(null) as Record<string, Buffer>;
