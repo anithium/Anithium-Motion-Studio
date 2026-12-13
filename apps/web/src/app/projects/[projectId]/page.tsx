@@ -150,6 +150,7 @@ export default function ProjectDetailsPage() {
   const [sceneDuration, setSceneDuration] = useState(5);
   const [sceneAccentColor, setSceneAccentColor] = useState("#75C6B5");
   const [sceneTransition, setSceneTransition] = useState<SceneTransition>("CUT");
+  const [scenePresenterEnabled, setScenePresenterEnabled] = useState(false);
   const [titleMotion, setTitleMotion] = useState<TitleMotion>("WORD_STAGGER");
   const [selectedMotionAssetId, setSelectedMotionAssetId] = useState<MotionAssetPresetId | "">("");
   const [assetSearch, setAssetSearch] = useState("");
@@ -297,6 +298,7 @@ export default function ProjectDetailsPage() {
     setSceneDuration(5);
     setSceneAccentColor("#75C6B5");
     setSceneTransition("CUT");
+    setScenePresenterEnabled(false);
     setTitleMotion("WORD_STAGGER");
     setSelectedMotionAssetId("");
     setSelectedImageAssetId("");
@@ -320,7 +322,9 @@ export default function ProjectDetailsPage() {
       .replace(/ASSET_PRESET:\s*[a-z-]+/ig, "")
       .replace(/SCENE_TRANSITION:\s*(CUT|WIPE|ZOOM|GLITCH|LIGHT_SWEEP)/ig, "")
       .replace(/TITLE_MOTION:\s*(WORD_STAGGER|TYPE_ON|POP_BURST|ROTATE_IN|FLIP_UP|SLIDE_UP)/ig, "")
+      .replace(/PRESENTER_MODE:\s*ANIME_HOST/ig, "")
       .trim());
+    setScenePresenterEnabled(/PRESENTER_MODE:\s*ANIME_HOST/i.test(scene.visualBrief ?? ""));
     setSceneVisualType(scene.visualType);
     setSceneDuration(scene.durationSeconds);
     setSceneAccentColor(scene.accentColor ?? "#75C6B5");
@@ -426,10 +430,12 @@ export default function ProjectDetailsPage() {
           .replace(/ASSET_PRESET:\s*[a-z-]+/ig, "")
           .replace(/SCENE_TRANSITION:\s*(CUT|WIPE|ZOOM|GLITCH|LIGHT_SWEEP)/ig, "")
           .replace(/TITLE_MOTION:\s*(WORD_STAGGER|TYPE_ON|POP_BURST|ROTATE_IN|FLIP_UP|SLIDE_UP)/ig, "")
+          .replace(/PRESENTER_MODE:\s*ANIME_HOST/ig, "")
           .trim(),
         selectedMotionAssetId ? "ASSET_PRESET: " + selectedMotionAssetId : "",
         sceneTransition !== "CUT" ? "SCENE_TRANSITION: " + sceneTransition : "",
         titleMotion !== "WORD_STAGGER" ? "TITLE_MOTION: " + titleMotion : "",
+        scenePresenterEnabled ? "PRESENTER_MODE: ANIME_HOST" : "",
       ].filter(Boolean).join("\n\n").slice(0, 3000),
       visualType: sceneVisualType,
       durationSeconds: sceneDuration,
@@ -1115,6 +1121,15 @@ export default function ProjectDetailsPage() {
                     <option value="LIGHT_SWEEP">Light sweep</option>
                   </select>
                   <span className="field-help">A short 0.45-second transition at the start of this scene.</span>
+                </label>
+                <label className="field-label full-field scene-presenter-toggle">
+                  <input
+                    type="checkbox"
+                    checked={scenePresenterEnabled}
+                    onChange={(event) => setScenePresenterEnabled(event.target.checked)}
+                    disabled={saving || project.status === "ARCHIVED"}
+                  />
+                  <span><strong>Show anime presenter</strong><small>Use speech-timed mouth poses and hand gestures alongside the animated typography.</small></span>
                 </label>
                 <label className="field-label">
                   Headline animation
