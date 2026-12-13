@@ -184,8 +184,11 @@ export default function ProjectDetailsPage() {
     !asset.originalName.startsWith("project-voiceover-") &&
     !reservedAudioAssetIds.has(asset.id),
   );
-  const audioLayerAssetIds = new Set(audioLayers.map((layer) => layer.assetId));
-  const availableSoundEffectAssets = soundEffectAssets.filter((asset) => !audioLayerAssetIds.has(asset.id));
+  const availableSoundEffectAssets = soundEffectAssets;
+  const audioLayerPreviews = useMemo(() => audioLayers.flatMap((layer) => {
+    const asset = assets.find((candidate) => candidate.id === layer.assetId);
+    return asset ? [{ ...layer, url: getAssetContentUrl(asset.id) }] : [];
+  }), [audioLayers, assets]);
   const filteredAssets = useMemo(() => {
     const query = assetSearch.trim().toLowerCase();
     return assets.filter((asset) => {
@@ -763,6 +766,7 @@ export default function ProjectDetailsPage() {
         masterMusicVolume={backgroundMusicVolume}
         masterMusicFadeInSeconds={backgroundMusicFadeInSeconds}
         masterMusicFadeOutSeconds={backgroundMusicFadeOutSeconds}
+        masterAudioLayers={audioLayerPreviews}
         onEditScene={openEditSceneForm}
         onReorderScenes={handleTimelineReorder}
         disabled={saving || project.status === "ARCHIVED"}
