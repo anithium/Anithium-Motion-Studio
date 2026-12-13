@@ -78,8 +78,9 @@ export function buildGeminiInteractionBody(request: AiGenerationRequest): Record
     response_format: {
       type: "image",
       mime_type: "image/png",
-      aspect_ratio: request.aspectRatio,
-      image_size: "1K",
+      ...(request.transparentBackground ? { background: "transparent" } : {}),
+      aspect_ratio: request.transparentBackground ? "1:1" : request.aspectRatio,
+      image_size: request.transparentBackground ? "2K" : "1K",
     },
   };
 }
