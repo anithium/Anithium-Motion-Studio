@@ -582,12 +582,13 @@ export function createMotionGraphicsBed(scene: RenderScene, width: number, heigh
       const size = scale * .075;
       const layers = [0, 1, 2].map((index) => {
         const offset = index * size * .52;
-        const points: Array<[number, number]> = [
+        const vertices: Array<[number, number]> = [
           [x, y - size * .48 - offset],
           [x + size * .62, y - size * .12 - offset],
           [x, y + size * .24 - offset],
           [x - size * .62, y - size * .12 - offset],
-        ].map((point) => point[0].toFixed(1) + "," + point[1].toFixed(1)).join(" ");
+        ];
+        const points = vertices.map((point) => point[0].toFixed(1) + "," + point[1].toFixed(1)).join(" ");
         return '<polygon points="' + points + '" fill="' + (index === 1 ? amber : teal) +
           '" fill-opacity="' + (.3 + index * .2) + '" stroke="' + paper + '" stroke-opacity=".7" stroke-width="2"/>';
       }).join("");
