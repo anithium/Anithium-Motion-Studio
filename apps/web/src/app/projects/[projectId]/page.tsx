@@ -152,6 +152,12 @@ export default function ProjectDetailsPage() {
   const [selectedImageAssetId, setSelectedImageAssetId] = useState("");
   const [selectedVideoAssetId, setSelectedVideoAssetId] = useState("");
   const [selectedAudioAssetId, setSelectedAudioAssetId] = useState("");
+  const [backgroundMusicAssetId, setBackgroundMusicAssetId] = useState("");
+  const [backgroundMusicVolume, setBackgroundMusicVolume] = useState(0.16);
+  const [backgroundMusicFadeInSeconds, setBackgroundMusicFadeInSeconds] = useState(1.5);
+  const [backgroundMusicFadeOutSeconds, setBackgroundMusicFadeOutSeconds] = useState(2);
+  const [savingAudioSettings, setSavingAudioSettings] = useState(false);
+  const [audioSettingsError, setAudioSettingsError] = useState<string | null>(null);
 
   const hasActiveRender = renderJobs.some((job) => job.status === "QUEUED" || job.status === "RENDERING");
   const projectVoiceoverAsset = assets.find((asset) =>
@@ -213,11 +219,19 @@ export default function ProjectDetailsPage() {
     };
   }, [projectId, hasActiveRender]);
 
+  function syncProjectAudioSettings(data: ProjectDetails) {
+    setBackgroundMusicAssetId(data.backgroundMusicAssetId ?? "");
+    setBackgroundMusicVolume(data.backgroundMusicVolume ?? 0.16);
+    setBackgroundMusicFadeInSeconds(data.backgroundMusicFadeInSeconds ?? 1.5);
+    setBackgroundMusicFadeOutSeconds(data.backgroundMusicFadeOutSeconds ?? 2);
+  }
+
   async function refreshProject(signal?: AbortSignal) {
     const data = await getProject(projectId, signal);
     setProject(data);
     setProjectTitle(data.title);
     setProjectDescription(data.description ?? "");
+    syncProjectAudioSettings(data);
     setError(null);
   }
 
@@ -230,6 +244,7 @@ export default function ProjectDetailsPage() {
         setProject(data);
         setProjectTitle(data.title);
         setProjectDescription(data.description ?? "");
+        syncProjectAudioSettings(data);
         setError(null);
       })
       .catch((cause: unknown) => {
@@ -467,6 +482,26 @@ export default function ProjectDetailsPage() {
       setAssetError(cause instanceof Error ? cause.message : "Unable to upload this file.");
     } finally {
       setUploadingAsset(false);
+    }
+  }
+
+  async function handleBackgroundMusicSave(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingAudioSettings(true);
+    setAudioSettingsError(null);
+    try {
+      await updateProject(projectId, {
+        expectedVersion: project?.versions[0]?.version ?? 1,
+        backgroundMusicAssetId: backgroundMusicAssetId || null,
+        backgroundMusicVolume,
+        backgroundMusicFadeInSeconds,
+        backgroundMusicFadeOutSeconds,
+      });
+      await refreshProject();
+    } catch (cause) {
+      setAudioSettingsError(cause instanceof Error ? cause.message : "Unable to save audio settings.");
+    } finally {
+      setSavingAudioSettings(false);
     }
   }
 
@@ -755,6 +790,54 @@ export default function ProjectDetailsPage() {
         ) : (
           <div className="asset-empty">{assets.length ? "No assets match the selected search or filter." : "No media uploaded yet. Add images, clips, audio or fonts to build this project’s media library."}</div>
         )}
+      </section>
+
+      <section className="audio-studio-panel">
+        <div className="section-heading-row">
+          <div><p className="overline">AUDIO MIXER</p><h2>Background music <span>01</span></h2></div>
+          <span className="audio-track-status">{backgroundMusicAssetId ? "TRACK SELECTED" : "NO MUSIC TRACK"}</span>
+        </div>
+        <p className="asset-intro">Add a separate music bed beneath the project voiceover. The renderer loops it to the exact reel duration and applies the selected fades.</p>
+        <form onSubmit={handleBackgroundMusicSave}>
+          <div className="audio-studio-fields">
+            <label className="field-label audio-track-select">
+              Music track
+              <select value={backgroundMusicAssetId} onChange={(event) => setBackgroundMusicAssetId(event.target.value)} disabled={assetsLoading || savingAudioSettings}>
+                <option value="">No background music</option>
+                {assets.filter((asset) => asset.type === "AUDIO" && !asset.originalName.startsWith("project-voiceover-")).map((asset) => (
+                  <option value={asset.id} key={asset.id}>{asset.originalName}</option>
+                ))}
+              </select>
+              <span className="field-help">Upload a licensed MP3, WAV, AAC or M4A track in Project assets.</span>
+            </label>
+            <label className="field-label audio-range-field">
+              <span>Music volume <strong>{Math.round(backgroundMusicVolume * 100)}%</strong></span>
+              <input type="range" min="0" max="0.5" step="0.01" value={backgroundMusicVolume} onChange={(event) => setBackgroundMusicVolume(Number(event.target.value))} disabled={savingAudioSettings || !backgroundMusicAssetId} />
+              <span className="field-help">Kept low by default so the narration stays clear.</span>
+            </label>
+            <label className="field-label">
+              Fade in (seconds)
+              <input type="number" min="0" max="10" step="0.25" value={backgroundMusicFadeInSeconds} onChange={(event) => setBackgroundMusicFadeInSeconds(Number(event.target.value))} disabled={savingAudioSettings || !backgroundMusicAssetId} />
+            </label>
+            <label className="field-label">
+              Fade out (seconds)
+              <input type="number" min="0" max="10" step="0.25" value={backgroundMusicFadeOutSeconds} onChange={(event) => setBackgroundMusicFadeOutSeconds(Number(event.target.value))} disabled={savingAudioSettings || !backgroundMusicAssetId} />
+            </label>
+          </div>
+          {audioSettingsError && <div className="inline-error">{audioSettingsError}</div>}
+          <div className="form-actions">
+            <button className="secondary-button" type="button" disabled={savingAudioSettings} onClick={() => {
+              setBackgroundMusicAssetId(project.backgroundMusicAssetId ?? "");
+              setBackgroundMusicVolume(project.backgroundMusicVolume ?? 0.16);
+              setBackgroundMusicFadeInSeconds(project.backgroundMusicFadeInSeconds ?? 1.5);
+              setBackgroundMusicFadeOutSeconds(project.backgroundMusicFadeOutSeconds ?? 2);
+              setAudioSettingsError(null);
+            }}>Reset</button>
+            <button className="primary-button" type="submit" disabled={savingAudioSettings || saving || project.status === "ARCHIVED"}>
+              {savingAudioSettings ? "Saving mix…" : "Save audio mix"}
+            </button>
+          </div>
+        </form>
       </section>
 
       <section className="render-panel">
