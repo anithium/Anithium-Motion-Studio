@@ -2,6 +2,7 @@ import { prisma } from "../../infrastructure/database/prisma.js";
 import { AppError } from "../../errors/app-error.js";
 import { createProjectAssetFromBuffer, removeStoredAssetFiles } from "./asset-storage.service.js";
 import { planSceneVisualAssets } from "./auto-asset-planner.js";
+import { generateSceneImage } from "./gemini-image-generation.js";
 import { downloadOpenverseImage, searchOpenverseImages } from "./openverse.provider.js";
 
 type AcquiredSceneAsset = {
@@ -22,12 +23,18 @@ type SkippedScene = { sceneId: string; sceneTitle: string; reason: string };
 
 const searchCache = new Map<string, { expiresAt: number; results: Awaited<ReturnType<typeof searchOpenverseImages>> }>();
 const SEARCH_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const SEARCH_CACHE_MAX_ENTRIES = 200;
+const MAX_GENERATED_IMAGES_PER_RUN = 4;
 
 async function searchCached(query: string) {
   const key = query.trim().toLowerCase().replace(/\s+/g, " ");
   const cached = searchCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.results;
   const results = await searchOpenverseImages(query);
+  if (searchCache.size >= SEARCH_CACHE_MAX_ENTRIES) {
+    const oldestKey = searchCache.keys().next().value;
+    if (oldestKey) searchCache.delete(oldestKey);
+  }
   searchCache.set(key, { expiresAt: Date.now() + SEARCH_CACHE_TTL_MS, results });
   return results;
 }
@@ -42,6 +49,11 @@ function imageExtension(mimeType: string): string {
 function createAssetFilename(title: string, mimeType: string): string {
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "discovered-visual";
   return slug + "-openverse" + imageExtension(mimeType);
+}
+
+function createGeneratedAssetFilename(title: string, mimeType: string): string {
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "generated-visual";
+  return slug + "-gemini" + imageExtension(mimeType);
 }
 
 async function removeUnattachedAssets(assetIds: string[]) {
@@ -122,6 +134,8 @@ export async function autoDiscoverProjectAssets(projectId: string) {
   const planByScene = new Map(plans.map((plan) => [plan.sceneId, plan]));
   const acquired: AcquiredSceneAsset[] = [];
   const usedCandidateIds = new Set<string>();
+  const providersUsed = new Set<string>();
+  let generatedCount = 0;
 
   for (const scene of eligibleScenes) {
     const plan = planByScene.get(scene.id);
@@ -134,61 +148,109 @@ export async function autoDiscoverProjectAssets(projectId: string) {
       continue;
     }
 
-    try {
-      const candidates = await searchCached(plan.searchQuery);
-      let acquiredForScene = false;
-      for (const candidate of candidates) {
-        if (usedCandidateIds.has(candidate.id)) continue;
-        try {
-          const downloaded = await downloadOpenverseImage(candidate.mediaUrl);
-          const asset = await createProjectAssetFromBuffer(
-            projectId,
-            createAssetFilename(candidate.title, downloaded.mimeType),
-            downloaded.mimeType,
-            downloaded.buffer,
-            {
-              license: candidate.license,
-              sourceUrl: candidate.sourceUrl,
-              licenseUrl: candidate.licenseUrl,
-              attribution: candidate.creator + " — " + candidate.title + " (via Openverse)",
-            },
-          );
-          usedCandidateIds.add(candidate.id);
-          acquired.push({
-            sceneId: scene.id,
-            sceneTitle: scene.title,
-            assetId: asset.id,
-            asset: {
-              id: asset.id,
-              originalName: asset.originalName,
-              type: asset.type,
-              mimeType: asset.mimeType,
-              sizeBytes: asset.sizeBytes,
-              metadata: asset.metadata,
-            },
-          });
-          acquiredForScene = true;
-          break;
-        } catch (error) {
-          console.warn("Unable to acquire Openverse image for scene " + scene.id + ":", error);
-        }
-      }
+    let acquiredForScene = false;
 
-      if (!acquiredForScene) {
-        skipped.push({
+    if (plan.assetMode === "GENERATE" && generatedCount < MAX_GENERATED_IMAGES_PER_RUN) {
+      try {
+        const generated = await generateSceneImage({
+          id: scene.id,
+          title: scene.title,
+          headline: scene.headline,
+          body: scene.body,
+          narration: scene.narration,
+          visualType: scene.visualType,
+          visualBrief: scene.visualBrief,
+          durationSeconds: scene.durationSeconds,
+        }, project.aspectRatio as "9:16" | "16:9" | "1:1");
+        const asset = await createProjectAssetFromBuffer(
+          projectId,
+          createGeneratedAssetFilename(scene.title, generated.mimeType),
+          generated.mimeType,
+          generated.buffer,
+          {
+            license: "AI_GENERATED",
+            provider: "Google Gemini",
+            model: generated.model,
+            attribution: "AI-generated scene visual. Generated with Google Gemini; no third-party stock image source.",
+          },
+        );
+        generatedCount += 1;
+        providersUsed.add("Gemini");
+        acquired.push({
           sceneId: scene.id,
           sceneTitle: scene.title,
-          reason: "No suitable, downloadable commercial-use image was found. Native motion graphics remain available for this scene.",
+          assetId: asset.id,
+          asset: {
+            id: asset.id,
+            originalName: asset.originalName,
+            type: asset.type,
+            mimeType: asset.mimeType,
+            sizeBytes: asset.sizeBytes,
+            metadata: asset.metadata,
+          },
         });
+        acquiredForScene = true;
+      } catch (error) {
+        console.warn("Gemini image generation failed for scene " + scene.id + "; trying licensed discovery:", error);
       }
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : "The media search failed.";
-      skipped.push({ sceneId: scene.id, sceneTitle: scene.title, reason });
+    }
+
+    if (!acquiredForScene) {
+      try {
+        const candidates = await searchCached(plan.searchQuery);
+        for (const candidate of candidates) {
+          if (usedCandidateIds.has(candidate.id)) continue;
+          try {
+            const downloaded = await downloadOpenverseImage(candidate.mediaUrl);
+            const asset = await createProjectAssetFromBuffer(
+              projectId,
+              createAssetFilename(candidate.title, downloaded.mimeType),
+              downloaded.mimeType,
+              downloaded.buffer,
+              {
+                license: candidate.license,
+                sourceUrl: candidate.sourceUrl,
+                licenseUrl: candidate.licenseUrl,
+                attribution: candidate.creator + " — " + candidate.title + " (via Openverse)",
+              },
+            );
+            usedCandidateIds.add(candidate.id);
+            providersUsed.add("Openverse");
+            acquired.push({
+              sceneId: scene.id,
+              sceneTitle: scene.title,
+              assetId: asset.id,
+              asset: {
+                id: asset.id,
+                originalName: asset.originalName,
+                type: asset.type,
+                mimeType: asset.mimeType,
+                sizeBytes: asset.sizeBytes,
+                metadata: asset.metadata,
+              },
+            });
+            acquiredForScene = true;
+            break;
+          } catch (error) {
+            console.warn("Unable to acquire Openverse image for scene " + scene.id + ":", error);
+          }
+        }
+      } catch (error) {
+        console.warn("Openverse discovery failed for scene " + scene.id + ":", error);
+      }
+    }
+
+    if (!acquiredForScene) {
+      skipped.push({
+        sceneId: scene.id,
+        sceneTitle: scene.title,
+        reason: "No generated or licensed visual could be acquired. Native motion graphics remain available for this scene.",
+      });
     }
   }
 
   if (acquired.length === 0) {
-    return { added: [], skipped, provider: "Openverse", message: "No new visuals were added." };
+    return { added: [], skipped, provider: "Gemini + Openverse", message: "No new visuals were added." };
   }
 
   let attachedIds: string[];
@@ -283,7 +345,10 @@ export async function autoDiscoverProjectAssets(projectId: string) {
   return {
     added,
     skipped,
-    provider: "Openverse",
-    message: added.length + " scene visual" + (added.length === 1 ? " was" : "s were") + " added.",
+    provider: [...providersUsed].join(" + ") || "Auto Asset Engine",
+    generatedCount,
+    discoveredCount: added.length - generatedCount,
+    message: added.length + " scene visual" + (added.length === 1 ? " was" : "s were") +
+      " added (" + generatedCount + " AI-generated, " + (added.length - generatedCount) + " licensed).",
   };
 }
