@@ -360,16 +360,24 @@ export function SceneTimeline({
   const previewSource = useMemo(() => {
     if (!selectedScene || !previewScene) return null;
 
-    const toRenderScene = (scene: ProjectScene) => ({
-      id: scene.id,
-      visualType: scene.visualType,
-      kicker: scene.kicker ?? "ANITHIUM / MOTION STUDIO",
-      headline: scene.headline?.trim() || scene.title,
-      ...(scene.body ? { body: scene.body } : {}),
-      ...(scene.narration.trim() ? { narration: scene.narration } : {}),
-      durationFrames: getSceneDurationFrames(scene, fps),
-      ...(scene.accentColor ? { accentColor: scene.accentColor } : {}),
-    });
+    const toRenderScene = (scene: ProjectScene) => {
+      const sceneIndex = scenes.findIndex((item) => item.id === scene.id);
+      const durationFrames = sceneFrameDurations[sceneIndex] ?? getSceneDurationFrames(scene, fps);
+      return {
+        id: scene.id,
+        visualType: scene.visualType,
+        kicker: scene.kicker ?? "TECHNOLOGY / EXPLAINED",
+        headline: scene.headline?.trim() || scene.title,
+        ...(scene.body ? { body: scene.body } : {}),
+        ...(scene.narration.trim() ? {
+          narration: scene.narration,
+          captionSegments: buildPreviewCaptionSegments(scene.narration, durationFrames / fps),
+        } : {}),
+        ...(scene.visualBrief ? { visualDirection: scene.visualBrief } : {}),
+        durationFrames,
+        ...(scene.accentColor ? { accentColor: scene.accentColor } : {}),
+      };
+    };
 
     const manifest: RenderManifest = {
       version: 1,
@@ -381,7 +389,7 @@ export function SceneTimeline({
 
     const svg = createFrameSvg(manifest, sequenceMode ? safeSequenceFrame : frame, Boolean(backgroundImageUrl || backgroundVideoUrl));
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  }, [scenes, selectedScene, previewScene, width, height, fps, sequenceMode, safeSequenceFrame, frame, backgroundImageUrl, backgroundVideoUrl]);
+  }, [scenes, selectedScene, previewScene, sceneFrameDurations, width, height, fps, sequenceMode, safeSequenceFrame, frame, backgroundImageUrl, backgroundVideoUrl]);
 
   if (scenes.length === 0 || !selectedScene) {
     return (
