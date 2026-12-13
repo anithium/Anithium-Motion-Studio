@@ -445,7 +445,11 @@ test("persists background music settings and includes the track in render manife
     assert.equal(updated.backgroundMusicFadeOutSeconds, 2);
 
     const job = await createProjectRenderJob(projectId);
-    const manifest = renderManifestSchema.parse(job.manifest);
+    const storedJob = await prisma.renderJob.findUniqueOrThrow({
+      where: { id: job.id },
+      select: { manifest: true },
+    });
+    const manifest = renderManifestSchema.parse(storedJob.manifest);
     assert.deepEqual(manifest.musicTrack, {
       storageKey,
       mimeType: "audio/wav",
