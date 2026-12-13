@@ -117,13 +117,31 @@ test("uses the supplied official Anithium logo without changing its geometry", (
   const svg = createFrameSvg(manifest, 60);
   assert.match(svg, /id="anithium-official-logo"/);
   assert.match(svg, /M 540 389 L 618 524/);
-  assert.match(svg, /fill="#3DE0EE"/);
+  assert.match(svg, /fill="#75C6B5"/);
+  assert.match(svg, /transform="translate\(76 288\) scale\(0\.0864\)"/);
   assert.doesNotMatch(svg, /id="anithium-monogram"/);
   assert.doesNotMatch(svg, /ANITHIUM \/ MOTION SYSTEM/);
   assert.doesNotMatch(svg, /ANITHIUM \/ MOTION STUDIO/);
 });
 
-test("animates an original side presenter with the narration", () => {
+test("keeps the presenter disabled for graphics-only reels by default", () => {
+  const graphicsOnly = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{
+      id: "graphics-only-scene",
+      visualType: "KINETIC_TYPOGRAPHY",
+      headline: "MOTION GRAPHICS FIRST",
+      narration: "Typography and motion should lead this visual story.",
+      durationFrames: 150,
+    }],
+  });
+  assert.doesNotMatch(createFrameSvg(graphicsOnly, 24), /id="anime-presenter"/);
+});
+
+test("renders the optional anime host inside its reserved side zone", () => {
   const presenterManifest = renderManifestSchema.parse({
     version: 1,
     width: 1080,
@@ -134,6 +152,7 @@ test("animates an original side presenter with the narration", () => {
       visualType: "KINETIC_TYPOGRAPHY",
       headline: "AI AGENT DATA BREACH",
       narration: "Excessive permissions can lead to unauthorized access.",
+      visualDirection: "MOTION_STYLE: KINETIC_EDITORIAL. MOTION_INTENSITY: DYNAMIC. PRESENTER_MODE: ANIME_HOST.",
       durationFrames: 150,
     }],
   });
@@ -141,7 +160,30 @@ test("animates an original side presenter with the narration", () => {
   const later = createFrameSvg(presenterManifest, 24);
   assert.match(first, /id="anime-presenter"/);
   assert.match(first, /data-speaking=/);
+  assert.match(first, /width="529" height="3"/);
   assert.notEqual(first, later);
+});
+
+test("builds a reusable motion bed for all selected motion styles", () => {
+  for (const style of ["KINETIC_EDITORIAL", "TECH_EXPLAINER", "DATA_STORY", "ABSTRACT_TECH"]) {
+    const styled = renderManifestSchema.parse({
+      version: 1,
+      width: 1080,
+      height: 1920,
+      fps: 30,
+      scenes: [{
+        id: "motion-" + style.toLowerCase(),
+        visualType: "KINETIC_TYPOGRAPHY",
+        headline: "A CLEAR VISUAL STORY",
+        visualDirection: "MOTION_STYLE: " + style + ". MOTION_INTENSITY: DYNAMIC.",
+        durationFrames: 90,
+      }],
+    });
+    const first = createFrameSvg(styled, 1);
+    const later = createFrameSvg(styled, 24);
+    assert.match(first, /id="motion-graphics-bed"/, style + " should have a motion graphic bed.");
+    assert.notEqual(first, later, style + " should animate over time.");
+  }
 });
 
 test("uses a dedicated animated interface composition", () => {
@@ -267,7 +309,7 @@ test("does not draw an empty caption box when narration is blank", () => {
 test("uses one large primary headline hierarchy across visual types", () => {
   for (const visualType of ["KINETIC_TYPOGRAPHY", "ANIMATED_INTERFACE", "DIAGRAM", "OBJECT_ANIMATION", "IMAGE", "VIDEO"] as const) {
     const svg = renderScene(visualType);
-    assert.match(svg, /font-size="(?:64|81)"/, visualType + " should render a dominant headline.");
+    assert.match(svg, /font-size="(?:64|73|81)"/, visualType + " should render a dominant headline.");
   }
 });
 
