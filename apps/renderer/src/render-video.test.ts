@@ -334,7 +334,7 @@ test("terminates an active FFmpeg video extraction when the render is cancelled"
       }],
     });
     const controller = new AbortController();
-    const cancellationTimer = setTimeout(() => controller.abort(), 500);
+    const cancellationTimer = setTimeout(() => controller.abort(), 75);
 
     try {
       await assert.rejects(
