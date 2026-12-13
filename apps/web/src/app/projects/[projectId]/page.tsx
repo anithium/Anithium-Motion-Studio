@@ -25,6 +25,7 @@ import {
   getAssetDownloadUrl,
   listProjectAssets,
   uploadProjectAsset,
+  type AssetSourceMetadata,
   type ProjectAsset,
 } from "../../../lib/api/assets";
 import { SceneTimeline } from "./scene-timeline";
@@ -64,6 +65,35 @@ function readable(value: string): string {
   return value.toLowerCase().replaceAll("_", " ");
 }
 
+function getAssetSourceDetails(asset: ProjectAsset): { license: string; sourceUrl?: string; attribution?: string } | null {
+  const metadata = asset.metadata;
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
+  const source = (metadata as Record<string, unknown>).source;
+  if (!source || typeof source !== "object" || Array.isArray(source)) return null;
+  const values = source as Record<string, unknown>;
+  const license = typeof values.license === "string" ? values.license : "UNVERIFIED";
+  return {
+    license,
+    ...(typeof values.sourceUrl === "string" ? { sourceUrl: values.sourceUrl } : {}),
+    ...(typeof values.attribution === "string" ? { attribution: values.attribution } : {}),
+  };
+}
+
+function readableAssetLicense(value: string): string {
+  const labels: Record<string, string> = {
+    UNVERIFIED: "Licence not verified",
+    ORIGINAL: "Original / owned",
+    CC0: "CC0",
+    CC_BY: "CC BY",
+    CC_BY_SA: "CC BY-SA",
+    PEXELS: "Pexels licence",
+    PIXABAY: "Pixabay Content License",
+    MIXKIT: "Mixkit Free License",
+    OTHER_PERMISSION: "Other permission",
+  };
+  return labels[value] ?? "Licence not verified";
+}
+
 function toSceneInput(scene: ProjectScene): ProjectSceneInput {
   return {
     title: scene.title,
@@ -94,6 +124,9 @@ export default function ProjectDetailsPage() {
   const [assetsLoading, setAssetsLoading] = useState(true);
   const [uploadingAsset, setUploadingAsset] = useState(false);
   const [assetError, setAssetError] = useState<string | null>(null);
+  const [assetLicense, setAssetLicense] = useState<AssetSourceMetadata["license"]>("UNVERIFIED");
+  const [assetSourceUrl, setAssetSourceUrl] = useState("");
+  const [assetAttribution, setAssetAttribution] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -420,8 +453,15 @@ export default function ProjectDetailsPage() {
     setUploadingAsset(true);
     setAssetError(null);
     try {
-      const asset = await uploadProjectAsset(projectId, file);
+      const asset = await uploadProjectAsset(projectId, file, {
+        license: assetLicense,
+        ...(assetSourceUrl.trim() ? { sourceUrl: assetSourceUrl.trim() } : {}),
+        ...(assetAttribution.trim() ? { attribution: assetAttribution.trim() } : {}),
+      });
       setAssets((current) => [asset, ...current]);
+      setAssetLicense("UNVERIFIED");
+      setAssetSourceUrl("");
+      setAssetAttribution("");
       input.value = "";
     } catch (cause) {
       setAssetError(cause instanceof Error ? cause.message : "Unable to upload this file.");
@@ -634,6 +674,31 @@ export default function ProjectDetailsPage() {
           </label>
         </div>
         <p className="asset-intro">Upload approved images, video clips, audio and fonts for this project. Files are stored locally and validated before they are added to the library.</p>
+        <div className="asset-source-fields">
+          <label className="field-label">
+            Asset licence
+            <select value={assetLicense} onChange={(event) => setAssetLicense(event.target.value as AssetSourceMetadata["license"])}>
+              <option value="UNVERIFIED">Not verified yet</option>
+              <option value="ORIGINAL">I created / own this asset</option>
+              <option value="CC0">CC0</option>
+              <option value="CC_BY">Creative Commons BY</option>
+              <option value="CC_BY_SA">Creative Commons BY-SA</option>
+              <option value="PEXELS">Pexels licence</option>
+              <option value="PIXABAY">Pixabay Content License</option>
+              <option value="MIXKIT">Mixkit Free License</option>
+              <option value="OTHER_PERMISSION">Other permission</option>
+            </select>
+          </label>
+          <label className="field-label">
+            Source URL <span className="optional-label">OPTIONAL</span>
+            <input type="url" maxLength={500} value={assetSourceUrl} onChange={(event) => setAssetSourceUrl(event.target.value)} placeholder="https://source-of-the-asset.example" />
+          </label>
+          <label className="field-label">
+            Attribution <span className="optional-label">OPTIONAL</span>
+            <input maxLength={300} value={assetAttribution} onChange={(event) => setAssetAttribution(event.target.value)} placeholder="Creator name or required credit" />
+          </label>
+        </div>
+        <p className="field-help">Record the licence before using third-party assets commercially. Uploading a file does not grant usage rights.</p>
         <div className="asset-library-tools">
           <label className="asset-search-field">
             <span aria-hidden="true">⌕</span>
@@ -666,6 +731,19 @@ export default function ProjectDetailsPage() {
                 <div className="asset-card-body">
                   <strong title={asset.originalName}>{asset.originalName}</strong>
                   <span>{formatAssetSize(asset.sizeBytes)} · {asset.mimeType}</span>
+                  {(() => {
+                    const source = getAssetSourceDetails(asset);
+                    if (!source) return null;
+                    return (
+                      <>
+                        <span className={source.license === "UNVERIFIED" ? "asset-card-license is-unverified" : "asset-card-license"}>
+                          {source.license === "UNVERIFIED" ? "⚠ " : "✓ "}{readableAssetLicense(source.license)}
+                        </span>
+                        {source.sourceUrl && <a className="asset-card-source" href={source.sourceUrl} target="_blank" rel="noreferrer">{source.sourceUrl}</a>}
+                        {source.attribution && <span className="asset-card-source">Credit: {source.attribution}</span>}
+                      </>
+                    );
+                  })()}
                   <div className="asset-card-actions">
                     <a className="text-action" href={getAssetDownloadUrl(asset.id)}>Download</a>
                     <button className="text-action danger-text-action" type="button" onClick={() => void handleAssetDelete(asset)}>Delete</button>
