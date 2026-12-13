@@ -163,7 +163,7 @@ export default function ProjectDetailsPage() {
   const projectVoiceoverAsset = assets.find((asset) =>
     asset.type === "AUDIO" && asset.originalName.startsWith("project-voiceover-"),
   ) ?? null;
-  const sceneAudioAssetIds = new Set(project.scenes.flatMap((scene) =>
+  const sceneAudioAssetIds = new Set((project?.scenes ?? []).flatMap((scene) =>
     scene.assets.filter((assignment) => assignment.asset.type === "AUDIO").map((assignment) => assignment.assetId),
   ));
   const backgroundMusicAssets = assets.filter((asset) =>
