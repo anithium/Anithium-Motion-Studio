@@ -30,6 +30,10 @@ const envSchema = z.object({
   GEMINI_IMAGE_MODEL: z.string().trim().min(1).default("gemini-nano-banana-3"),
   GEMINI_API_TIMEOUT_MS: z.coerce.number().int().min(10000).max(180000).default(90000),
   GEMINI_IMAGE_TIMEOUT_MS: z.coerce.number().int().min(10000).max(300000).default(180000),
+  GOOGLE_CLOUD_PROJECT_ID: z.string().trim().default(""),
+  GOOGLE_APPLICATION_CREDENTIALS: z.string().trim().default(""),
+  LYRIA_MUSIC_MODEL: z.string().trim().min(1).default("lyria-3-pro-preview"),
+  LYRIA_MUSIC_TIMEOUT_MS: z.coerce.number().int().min(10000).max(300000).default(180000),
 });
 
 const parsed = envSchema.safeParse(process.env);
