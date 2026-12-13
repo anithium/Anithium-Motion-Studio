@@ -27,7 +27,9 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().default(""),
   GEMINI_MODEL: z.string().trim().min(1).default("gemini-3.5-flash-lite"),
   GEMINI_TTS_MODEL: z.string().trim().min(1).default("gemini-3.8-flash-lite-tts"),
+  GEMINI_IMAGE_MODEL: z.string().trim().min(1).default("gemini-nano-banana-3"),
   GEMINI_API_TIMEOUT_MS: z.coerce.number().int().min(10000).max(180000).default(90000),
+  GEMINI_IMAGE_TIMEOUT_MS: z.coerce.number().int().min(10000).max(300000).default(180000),
 });
 
 const parsed = envSchema.safeParse(process.env);
