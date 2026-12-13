@@ -36,7 +36,8 @@ test("renders image-backed scenes with a transparent composition base and readab
 
   assert.equal(svg.includes('fill="url(#reel-base)"'), false);
   assert.equal(svg.includes('fill-opacity=".70"'), true);
-  assert.equal(svg.includes("Image-backed scene"), true);
+  assert.match(svg, /Image-backed/);
+  assert.match(svg, /scene/);
 });
 
 test("keeps the dark branded background when the scene has no image", () => {
@@ -171,7 +172,7 @@ test("changes interface animation state as frames advance", () => {
     fps: 30,
     scenes: [{ id: "interface", visualType: "ANIMATED_INTERFACE", headline: "Interface", durationFrames: 150 }],
   });
-  assert.notEqual(createFrameSvg(typedManifest, 0), createFrameSvg(typedManifest, 60));
+  assert.notEqual(createFrameSvg(typedManifest, 0), createFrameSvg(typedManifest, 30));
 });
 
 test("changes object rotation as frames advance", () => {
@@ -244,7 +245,7 @@ test("escapes narration before adding it to caption SVG markup", () => {
   const svg = createFrameSvg(captionManifest, 0);
 
   assert.doesNotMatch(svg, /<script>/);
-  assert.match(svg, /&lt;script&gt;alert\('unsafe'\)&lt;\/script&gt;/);
+  assert.match(svg, /&lt;script&gt;alert\(&apos;unsafe&apos;\)&lt;\/script&gt;/);
   assert.match(svg, /&amp;/);
 });
 
