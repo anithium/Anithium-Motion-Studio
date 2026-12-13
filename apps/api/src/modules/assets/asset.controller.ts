@@ -49,7 +49,8 @@ export const uploadProjectAsset: RequestHandler = async (request, response) => {
   }
 
   try {
-    const sourceMetadata = parseAssetSourceMetadata(request.body);\n    const asset = await assetService.createProjectAsset(projectId, request.file, sourceMetadata);
+    const sourceMetadata = parseAssetSourceMetadata(request.body);
+    const asset = await assetService.createProjectAsset(projectId, request.file, sourceMetadata);
     response.status(201).json({ data: asset });
   } finally {
     // The storage service moves successful files into permanent media storage.
