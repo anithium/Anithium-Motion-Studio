@@ -252,10 +252,17 @@ async function claimNextJob(): Promise<ClaimedRenderJob | null> {
   return job;
 }
 
-function startRenderWorkerHeartbeat(job: ClaimedRenderJob): () => void {
+const RENDER_CANCELLATION_POLL_INTERVAL_MS = 1_000;
+
+function startRenderWorkerHeartbeat(
+  job: ClaimedRenderJob,
+  abortController: AbortController,
+): () => void {
   let updateInFlight = false;
-  const timer = setInterval(() => {
-    if (updateInFlight) return;
+  let cancellationCheckInFlight = false;
+
+  const heartbeatTimer = setInterval(() => {
+    if (updateInFlight || abortController.signal.aborted) return;
     updateInFlight = true;
     void prisma.renderJob.updateMany({
       where: { id: job.id, status: "RENDERING", workerLeaseId: job.leaseId },
@@ -270,15 +277,47 @@ function startRenderWorkerHeartbeat(job: ClaimedRenderJob): () => void {
       updateInFlight = false;
     });
   }, RENDER_WORKER_HEARTBEAT_INTERVAL_MS);
-  timer.unref();
-  return () => clearInterval(timer);
+
+  // Keep cancellation responsive without making the regular lease heartbeat
+  // unnecessarily chatty. The API marks the job CANCELLED; this worker then
+  // aborts FFmpeg and stops generating additional frames.
+  const cancellationTimer = setInterval(() => {
+    if (cancellationCheckInFlight || abortController.signal.aborted) return;
+    cancellationCheckInFlight = true;
+    void prisma.renderJob.findUnique({
+      where: { id: job.id },
+      select: { status: true, workerLeaseId: true },
+    }).then((current) => {
+      if (current?.status === "CANCELLED" && current.workerLeaseId === job.leaseId) {
+        const cancellation = new Error("Render cancelled by user.");
+        cancellation.name = "AbortError";
+        abortController.abort(cancellation);
+      } else if (!current || current.workerLeaseId !== job.leaseId || current.status !== "RENDERING") {
+        const leaseLost = new Error("Render worker lease is no longer active.");
+        leaseLost.name = "AbortError";
+        abortController.abort(leaseLost);
+      }
+    }).catch((error: unknown) => {
+      console.error("Render cancellation check failed for " + job.id + ":", error);
+    }).finally(() => {
+      cancellationCheckInFlight = false;
+    });
+  }, RENDER_CANCELLATION_POLL_INTERVAL_MS);
+
+  heartbeatTimer.unref();
+  cancellationTimer.unref();
+  return () => {
+    clearInterval(heartbeatTimer);
+    clearInterval(cancellationTimer);
+  };
 }
 
 async function processJob(job: ClaimedRenderJob): Promise<void> {
   const outputKey = renderAttemptStorageKey(job.id, job.leaseId);
   const outputPath = resolve(outputDirectory, outputKey);
   let lastReportedProgress = -1;
-  const stopHeartbeat = startRenderWorkerHeartbeat(job);
+  const abortController = new AbortController();
+  const stopHeartbeat = startRenderWorkerHeartbeat(job, abortController);
 
   try {
     const manifest = renderManifestSchema.parse(job.manifest);
@@ -296,6 +335,7 @@ async function processJob(job: ClaimedRenderJob): Promise<void> {
           command: env.WHISPER_CPP_PATH,
           modelPath: env.WHISPER_MODEL_PATH,
           threads: env.WHISPER_THREADS,
+          signal: abortController.signal,
         })
       : manifest;
 
@@ -305,6 +345,7 @@ async function processJob(job: ClaimedRenderJob): Promise<void> {
       assetBuffers,
       videoAssetBuffers,
       audioAssetBuffers,
+      signal: abortController.signal,
       onProgress: async (completed, total) => {
         const progress = Math.min(99, Math.floor((completed / total) * 100));
         if (progress >= lastReportedProgress + 2) {
@@ -340,6 +381,15 @@ async function processJob(job: ClaimedRenderJob): Promise<void> {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     await rm(outputPath, { force: true }).catch(() => undefined);
+
+    if (abortController.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
+      await prisma.renderJob.updateMany({
+        where: { id: job.id, status: "CANCELLED", workerLeaseId: job.leaseId },
+        data: { workerLeaseId: null, updatedAt: new Date() },
+      });
+      console.info("Render job " + job.id + " stopped after cancellation or lease loss.");
+      return;
+    }
 
     const failed = await prisma.renderJob.updateMany({
       where: { id: job.id, status: "RENDERING", workerLeaseId: job.leaseId },
