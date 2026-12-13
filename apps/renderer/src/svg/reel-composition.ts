@@ -73,7 +73,7 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
   const kicker = /ANITHIUM|MOTION SYSTEM|MOTION STUDIO/i.test(rawKicker) ? "TECHNOLOGY / EXPLAINED" : rawKicker;
   const words = scene.headline.trim().replace(/\s+/g, " ").split(" ").filter(Boolean);
   const titleX = Math.round(width * 0.08);
-  const hostMode = /PRESENTER_MODE:\\s*ANIME_HOST/i.test(scene.visualDirection ?? "");
+  const hostMode = /PRESENTER_MODE:\s*ANIME_HOST/i.test(scene.visualDirection ?? "");
   const titleMaxWidth = Math.round(width * (hostMode ? 0.52 : 0.84));
   let fontSize = clamp(Math.round(width * 0.068), 30, 76);
 
@@ -104,6 +104,10 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
 
   const lineHeight = Math.round(fontSize * 1.12);
   const titleY = Math.round(height * 0.305);
+  const direction = scene.visualDirection?.toUpperCase() ?? "";
+  const speed = direction.includes("MOTION_INTENSITY: CALM") ? 1.35
+    : direction.includes("MOTION_INTENSITY: HIGH_ENERGY") ? 0.72
+    : 1;
   let wordIndex = 0;
   let titleMarkup = "";
 
@@ -112,8 +116,8 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
     let cursorX = titleX;
     const baseline = titleY + lineIndex * lineHeight;
     for (const word of currentLine) {
-      const delay = wordIndex * Math.max(3, Math.round(fps * 0.105));
-      const reveal = easeOut((localFrame - delay) / Math.max(5, Math.round(fps * 0.24)));
+      const delay = wordIndex * Math.max(3, Math.round(fps * 0.105 * speed));
+      const reveal = easeOut((localFrame - delay) / Math.max(5, Math.round(fps * 0.24 * speed)));
       const offsetY = (1 - reveal) * fontSize * 0.34;
       const scale = 0.94 + 0.06 * reveal;
       const isWarning = /BREACH|RISK|DANGER|ALERT|EXPOSED|ATTACK|LEAK|VULNERABLE|HACK|THREAT/i.test(word);
@@ -154,7 +158,7 @@ export function createKineticNarration(scene: RenderScene, width: number, height
   const narration = scene.narration?.trim();
   if (!narration) return "";
   const fontSize = clamp(Math.round(width * 0.033), 25, 38);
-  const hostMode = /PRESENTER_MODE:\\s*ANIME_HOST/i.test(scene.visualDirection ?? "");
+  const hostMode = /PRESENTER_MODE:\s*ANIME_HOST/i.test(scene.visualDirection ?? "");
   const captionWidth = hostMode ? 0.49 : 0.84;
   const maxChars = clamp(Math.floor((width * captionWidth) / (fontSize * 0.55)), 16, hostMode ? 26 : 42);
   let segmentText = "";
@@ -257,13 +261,13 @@ export function createPresenterCharacter(width: number, height: number, localFra
   return '<g id="anime-presenter" data-speaking="' + (mouthOpen ? "true" : "false") +
     '" opacity="' + enter.toFixed(3) + '" transform="translate(' + x + " " + y + ') scale(' + (0.78 + 0.04 * enter).toFixed(3) + ')">' +
     '<ellipse cx="144" cy="520" rx="85" ry="12" fill="#02080D" opacity=".45"/>' +
-    '<path d="M80 250 Q94 222 119 218 L167 218 Q196 225 211 256 L233 429 Q221 471 188 480 L91 480 Q59 465 58 429 Z" fill="#102E43" stroke="#3DE0EE" stroke-width="4"/>' +
-    '<path d="M120 224 L144 270 L169 224 L157 322 L132 322 Z" fill="#EAF4F7"/>' +
-    '<path d="M132 274 L144 305 L156 274" fill="none" stroke="#FF735C" stroke-width="5" stroke-linecap="round"/>' +
+    '<path d="M80 250 Q94 222 119 218 L167 218 Q196 225 211 256 L233 429 Q221 471 188 480 L91 480 Q59 465 58 429 Z" fill="#102E43" stroke="#75C6B5" stroke-width="4"/>' +
+    '<path d="M120 224 L144 270 L169 224 L157 322 L132 322 Z" fill="#F4F6F7"/>' +
+    '<path d="M132 274 L144 305 L156 274" fill="none" stroke="#F17D78" stroke-width="5" stroke-linecap="round"/>' +
     '<path d="M99 243 L76 279 L61 390 Q62 416 84 416 L108 324" fill="#153D55" stroke="#3B9BB1" stroke-width="4" stroke-linejoin="round"/>' +
     '<circle cx="78" cy="410" r="18" fill="#E7AA8D"/>' +
     '<g transform="rotate(' + armAngle.toFixed(2) + ' 203 267)">' +
-    '<path d="M188 247 Q214 239 228 262 L255 350 Q264 371 246 382 Q226 389 216 367 L190 301" fill="#153D55" stroke="#3DE0EE" stroke-width="4" stroke-linejoin="round"/>' +
+    '<path d="M188 247 Q214 239 228 262 L255 350 Q264 371 246 382 Q226 389 216 367 L190 301" fill="#153D55" stroke="#75C6B5" stroke-width="4" stroke-linejoin="round"/>' +
     '<path d="M243 372 Q254 365 266 376 L276 392 Q278 405 265 410 L245 401 Q233 391 243 372 Z" fill="#E7AA8D" stroke="#B97868" stroke-width="2"/>' +
     '</g>' +
     '<path d="M119 461 L117 509 L99 514 Q91 521 102 526 L145 526 L153 514 L154 463" fill="#132D42"/>' +
@@ -273,14 +277,14 @@ export function createPresenterCharacter(width: number, height: number, localFra
     '<ellipse cx="69" cy="153" rx="12" ry="19" fill="#E8AE91"/><ellipse cx="211" cy="153" rx="12" ry="19" fill="#E8AE91"/>' +
     '<path d="M67 125 Q48 82 69 46 Q83 17 120 12 Q158 -3 190 18 Q224 38 220 87 L213 119 Q201 89 177 76 Q152 91 116 88 Q93 91 76 108 Z" fill="#0B1927"/>' +
     '<path d="M76 91 Q58 47 95 22 L112 12 L105 55 Q130 46 145 20 L149 58 Q175 47 183 24 Q213 44 216 79 L208 111 Q193 89 176 84 Q152 101 119 94 L101 111 L92 88 Z" fill="#10283A"/>' +
-    '<path d="M94 78 Q106 55 124 50 M151 54 Q171 50 186 67" fill="none" stroke="#3DE0EE" stroke-opacity=".8" stroke-width="4" stroke-linecap="round"/>' +
+    '<path d="M94 78 Q106 55 124 50 M151 54 Q171 50 186 67" fill="none" stroke="#75C6B5" stroke-opacity=".8" stroke-width="4" stroke-linecap="round"/>' +
     '<path d="M101 121 Q113 112 128 120 M157 120 Q173 112 185 121" fill="none" stroke="#263E50" stroke-width="5" stroke-linecap="round"/>' +
     eyesMarkup +
     '<path d="M138 158 Q144 164 150 158" fill="none" stroke="#C88973" stroke-width="2" stroke-linecap="round"/>' +
     '<ellipse cx="99" cy="174" rx="13" ry="5" fill="#E98788" opacity=".27"/><ellipse cx="190" cy="174" rx="13" ry="5" fill="#E98788" opacity=".27"/>' +
     mouthMarkup +
     '<path d="M105 215 Q143 234 181 214" fill="none" stroke="#D08D79" stroke-width="2" opacity=".65"/>' +
-    '<path d="M220 140 Q240 130 231 116 M229 154 Q252 144 242 129" fill="none" stroke="#3DE0EE" stroke-width="4" stroke-linecap="round" opacity="' +
+    '<path d="M220 140 Q240 130 231 116 M229 154 Q252 144 242 129" fill="none" stroke="#75C6B5" stroke-width="4" stroke-linecap="round" opacity="' +
     (mouthOpen ? ".9" : ".28") + '"/>' +
     "</g>";
 }
