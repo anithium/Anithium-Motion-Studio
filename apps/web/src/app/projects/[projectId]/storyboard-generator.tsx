@@ -25,6 +25,10 @@ const motionStyleOptions: Array<{ value: GenerateStoryboardInput["motionStyle"];
   { value: "DATA_STORY", label: "Data story", description: "Counters, charts, bars and visual comparisons" },
   { value: "ABSTRACT_TECH", label: "Abstract technology", description: "Geometric forms, particles and dimensional movement" },
 ];
+const presenterModeOptions: Array<{ value: GenerateStoryboardInput["presenterMode"]; label: string }> = [
+  { value: "NONE", label: "No character · graphics only" },
+  { value: "ANIME_HOST", label: "Optional 2D animated host" },
+];
 const motionIntensityOptions: Array<{ value: GenerateStoryboardInput["motionIntensity"]; label: string }> = [
   { value: "CALM", label: "Calm · polished" },
   { value: "DYNAMIC", label: "Dynamic · balanced" },
@@ -83,6 +87,7 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, onProd
   const [tone, setTone] = useState<GenerateStoryboardInput["tone"]>("PROFESSIONAL");
   const [motionStyle, setMotionStyle] = useState<GenerateStoryboardInput["motionStyle"]>("KINETIC_EDITORIAL");
   const [motionIntensity, setMotionIntensity] = useState<GenerateStoryboardInput["motionIntensity"]>("DYNAMIC");
+  const [presenterMode, setPresenterMode] = useState<GenerateStoryboardInput["presenterMode"]>("NONE");
   const [callToAction, setCallToAction] = useState("Follow ANITHIUM for practical technology insights.");
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -104,7 +109,7 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, onProd
         sourceType,
         topic: sourceType === "TOPIC" ? topic : "",
         sourceScript: sourceType === "SCRIPT" ? sourceScript : "",
-        objective, audience, platform, targetDurationSeconds, language, tone, motionStyle, motionIntensity, callToAction,
+        objective, audience, platform, targetDurationSeconds, language, tone, motionStyle, motionIntensity, presenterMode, callToAction,
       };
       const result = await generateStoryboard(projectId, input);
       setStoryboard(result.storyboard);
@@ -135,7 +140,7 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, onProd
       visualType: scene.visualType,
       visualBrief: [
         scene.visualBrief.trim(),
-        "MOTION_STYLE: " + motionStyle + ". MOTION_INTENSITY: " + motionIntensity + ".",
+        "MOTION_STYLE: " + motionStyle + ". MOTION_INTENSITY: " + motionIntensity + ". PRESENTER_MODE: " + presenterMode + ".",
         "BRAND_PALETTE: Midnight Navy #101B27, Slate Blue #182838, Soft White #F4F6F7, Calm Teal #75C6B5, Warm Amber #F0B86D, Soft Coral #F17D78. Use teal as the primary visual accent, amber for positive/highlight moments and coral only for warnings.",
         "LAYOUT_RULES: Official Anithium mark small in the top-left corner. Keep all primary text and visuals inside the 14%-65% vertical safe region and 7%-93% horizontal safe region. One headline hierarchy, no overlapping text, no subtitle cards, and leave the bottom 35% quiet for Instagram controls.",
       ].join("\n\n"),
@@ -246,6 +251,11 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, onProd
           <label className="field-label">Motion intensity
             <select value={motionIntensity} onChange={(event) => setMotionIntensity(event.target.value as GenerateStoryboardInput["motionIntensity"])}>
               {motionIntensityOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+          <label className="field-label">Presenter
+            <select value={presenterMode} onChange={(event) => setPresenterMode(event.target.value as GenerateStoryboardInput["presenterMode"])}>
+              {presenterModeOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
             </select>
           </label>
           <label className="field-label">Language
