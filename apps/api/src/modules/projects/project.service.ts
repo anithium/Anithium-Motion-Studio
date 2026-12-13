@@ -169,8 +169,8 @@ export async function createProject(input: CreateProjectInput) {
 
 export async function updateProject(projectId: string, input: UpdateProjectInput) {
   return prisma.$transaction(async (transaction) => {
-    const lockedProject = await transaction.$queryRaw<Array<{ id: string }>>`
-      SELECT "id"
+    const lockedProject = await transaction.$queryRaw<Array<{ id: string; backgroundMusicAssetId: string | null }>>`
+      SELECT "id", "backgroundMusicAssetId"
       FROM "Project"
       WHERE "id" = ${projectId} AND "archivedAt" IS NULL
       FOR UPDATE
@@ -196,6 +196,17 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
     }
 
     if (input.scenes !== undefined) {
+      const activeMusicAssetId = input.backgroundMusicAssetId === undefined
+        ? lockedProject[0]?.backgroundMusicAssetId ?? null
+        : input.backgroundMusicAssetId;
+      if (activeMusicAssetId && input.scenes.some((scene) => scene.assetIds.includes(activeMusicAssetId))) {
+        throw new AppError(
+          400,
+          "BACKGROUND_MUSIC_ASSET_IN_USE",
+          "The background music track must remain separate from scene audio. Choose another scene audio asset or clear the music track first.",
+        );
+      }
+
       const currentNarrationRows = await transaction.scene.findMany({
         where: { projectId },
         orderBy: { position: "asc" },
