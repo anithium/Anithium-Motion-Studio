@@ -137,6 +137,7 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
   const coral = "#F17D78";
   const paper = "#F4F6F7";
   const direction = scene.visualDirection?.toUpperCase() ?? "";
+  const titleMotion = /TITLE_MOTION:\s*(WORD_STAGGER|TYPE_ON|POP_BURST|ROTATE_IN|FLIP_UP|SLIDE_UP)/i.exec(direction)?.[1]?.toUpperCase() ?? "WORD_STAGGER";
   const style = direction.includes("MOTION_STYLE: TECH_EXPLAINER") ? "TECH_EXPLAINER"
     : direction.includes("MOTION_STYLE: DATA_STORY") ? "DATA_STORY"
     : direction.includes("MOTION_STYLE: ABSTRACT_TECH") ? "ABSTRACT_TECH"
@@ -177,9 +178,16 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
       const delay = wordIndex * Math.max(3, Math.round(fps * .12 * speed));
       const progress = clamp((localFrame - delay) / Math.max(5, Math.round(fps * .28 * speed)), 0, 1);
       const reveal = easeOut(progress);
-      const rotationStart = (random() - .5) * 12;
-      const offsetY = (1 - reveal) * fontSize * .48;
-      const pop = .82 + .18 * reveal + .07 * Math.sin(progress * Math.PI);
+      const rotationStart = (random() - .5) * (titleMotion === "ROTATE_IN" ? 64 : titleMotion === "POP_BURST" ? 24 : 12);
+      const offsetMultiplier = titleMotion === "SLIDE_UP" ? .95 : .48;
+      const offsetY = (1 - reveal) * fontSize * offsetMultiplier;
+      const pop = titleMotion === "POP_BURST"
+        ? .62 + .38 * reveal + .24 * Math.sin(progress * Math.PI)
+        : .82 + .18 * reveal + .07 * Math.sin(progress * Math.PI);
+      const flipScaleY = titleMotion === "FLIP_UP" ? Math.max(.06, reveal) : 1;
+      const visibleWord = titleMotion === "TYPE_ON"
+        ? Array.from(word).slice(0, Math.max(1, Math.ceil(word.length * reveal))).join("")
+        : word;
       const isWarning = /BREACH|RISK|DANGER|ALERT|EXPOSED|ATTACK|LEAK|VULNERABLE|HACK|THREAT/i.test(word);
       const isEmphasis = isWarning || wordIndex === words.length - 1;
       const fill = isWarning ? coral : isEmphasis ? accent : paper;
@@ -190,9 +198,10 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
         : "";
       const rotate = rotationStart * (1 - reveal);
       titleMarkup += '<g opacity="' + reveal.toFixed(3) + '" transform="translate(' + cursorX.toFixed(1) + " " +
-        (baseline + offsetY).toFixed(1) + ') rotate(' + rotate.toFixed(2) + ') scale(' + pop.toFixed(3) + ')">' +
+        (baseline + offsetY).toFixed(1) + ') rotate(' + rotate.toFixed(2) + ') scale(' + pop.toFixed(3) + " " +
+        (pop * flipScaleY).toFixed(3) + ')">' +
         '<text x="0" y="0" fill="' + fill + '" font-family="Arial,Helvetica,sans-serif" font-size="' +
-        fontSize + '" font-weight="800" letter-spacing="-1.1"' + textLength + '>' + escapeXml(word) + "</text></g>";
+        fontSize + '" font-weight="800" letter-spacing="-1.1"' + textLength + '>' + escapeXml(visibleWord) + "</text></g>";
       cursorX += wordWidth + fontSize * .28;
       wordIndex += 1;
     }
@@ -209,7 +218,7 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
   const ruleEnd = titleX + ruleWidth;
   const ruleStart = titleX;
 
-  return '<g id="visual-kinetic-typography" data-motion-style="' + style + '" data-layout-side="' + (visualOnRight ? "left" : "right") + '">' +
+  return '<g id="visual-kinetic-typography" data-motion-style="' + style + '" data-title-motion="' + titleMotion + '" data-layout-side="' + (visualOnRight ? "left" : "right") + '">' +
     '<text x="' + titleX + '" y="' + labelY + '" fill="' + accent +
     '" font-family="Arial,Helvetica,sans-serif" font-size="' + Math.max(13, Math.round(width * .015)) +
     '" font-weight="700" letter-spacing="2.6">' + escapeXml(kickerLabel) + "</text>" +
