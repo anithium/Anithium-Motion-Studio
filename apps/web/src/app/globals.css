@@ -166,6 +166,10 @@ a{color:inherit}
 .render-progress-track{height:4px;background:#252d37;margin:13px 0 9px;overflow:hidden}
 .render-progress-track span{display:block;height:100%;background:#9db9d5;transition:width .25s ease}
 .render-job-bottom{font-size:9px;color:#84909d}
+.render-job-actions{display:flex;align-items:center;gap:12px}
+.render-cancel-button{color:#e0a1a5!important;border-bottom:1px solid rgba(224,161,165,.28)}
+.render-cancel-button:hover{color:#ffb8bc!important}
+.render-cancel-button:disabled{opacity:.55;cursor:wait}
 .render-job-error{margin:10px 0 0;color:#d99b9f;font-size:10px;line-height:1.5}
 .render-empty{padding:18px;border:1px dashed #303844;color:#8b96a2;font-size:10px;line-height:1.6}
 @media(max-width:680px){.render-panel{padding:14px}.render-job-bottom{align-items:flex-start;flex-direction:column}}
