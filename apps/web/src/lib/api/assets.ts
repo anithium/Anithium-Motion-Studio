@@ -52,10 +52,30 @@ export async function listProjectAssets(projectId: string): Promise<ProjectAsset
 }
 
 export type AssetSourceMetadata = {
-  license: "UNVERIFIED" | "ORIGINAL" | "CC0" | "CC_BY" | "CC_BY_SA" | "PEXELS" | "PIXABAY" | "MIXKIT" | "OTHER_PERMISSION";
+  license: "UNVERIFIED" | "ORIGINAL" | "PDM" | "CC0" | "CC_BY" | "CC_BY_SA" | "OPENVERSE" | "PEXELS" | "PIXABAY" | "MIXKIT" | "OTHER_PERMISSION";
   sourceUrl?: string;
   attribution?: string;
+  licenseUrl?: string;
 };
+
+export type AutoAssetDiscoveryResult = {
+  added: Array<{
+    sceneId: string;
+    sceneTitle: string;
+    asset: ProjectAsset;
+  }>;
+  skipped: Array<{ sceneId: string; sceneTitle: string; reason: string }>;
+  provider: string;
+  message: string;
+};
+
+export async function autoAcquireProjectAssets(projectId: string): Promise<AutoAssetDiscoveryResult> {
+  const result = await apiRequest<{ data: AutoAssetDiscoveryResult }>(
+    `/projects/${encodeURIComponent(projectId)}/auto-assets`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
+  );
+  return result.data;
+}
 
 export async function uploadProjectAsset(
   projectId: string,
