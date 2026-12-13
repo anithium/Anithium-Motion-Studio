@@ -262,6 +262,26 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
       }
     }
 
+    if (input.backgroundMusicAssetId !== undefined && input.backgroundMusicAssetId !== null) {
+      const musicAsset = await transaction.mediaAsset.findFirst({
+        where: {
+          id: input.backgroundMusicAssetId,
+          projectId,
+          deletedAt: null,
+          type: "AUDIO",
+          NOT: { originalName: { startsWith: "project-voiceover-" } },
+        },
+        select: { id: true },
+      });
+      if (!musicAsset) {
+        throw new AppError(
+          400,
+          "BACKGROUND_MUSIC_ASSET_INVALID",
+          "Choose an active audio asset from this project's media library for background music.",
+        );
+      }
+    }
+
     const projectData: Prisma.ProjectUpdateInput = {
       ...(input.title === undefined ? {} : { title: input.title }),
       ...(input.description === undefined ? {} : { description: input.description }),
@@ -270,6 +290,10 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
         ...getCanvasSize(input.aspectRatio),
       }),
       ...(input.status === undefined ? {} : { status: input.status }),
+      ...(input.backgroundMusicAssetId === undefined ? {} : { backgroundMusicAssetId: input.backgroundMusicAssetId }),
+      ...(input.backgroundMusicVolume === undefined ? {} : { backgroundMusicVolume: input.backgroundMusicVolume }),
+      ...(input.backgroundMusicFadeInSeconds === undefined ? {} : { backgroundMusicFadeInSeconds: input.backgroundMusicFadeInSeconds }),
+      ...(input.backgroundMusicFadeOutSeconds === undefined ? {} : { backgroundMusicFadeOutSeconds: input.backgroundMusicFadeOutSeconds }),
       ...(input.scenes === undefined
         ? {}
         : { scenes: { deleteMany: {}, create: sceneCreateData(input.scenes) } }),
