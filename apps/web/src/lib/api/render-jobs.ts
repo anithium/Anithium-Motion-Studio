@@ -71,3 +71,11 @@ export function getRenderDownloadUrl(renderJobId: string): string {
 export function getRenderPreviewUrl(renderJobId: string): string {
   return `${API_BASE_URL}/render-jobs/${encodeURIComponent(renderJobId)}/preview`;
 }
+
+export async function cancelProjectRenderJob(renderJobId: string): Promise<RenderJobSummary> {
+  const result = await apiRequest<{ data: RenderJobSummary }>(
+    `/render-jobs/${encodeURIComponent(renderJobId)}/cancel`,
+    { method: "POST" },
+  );
+  return result.data;
+}
