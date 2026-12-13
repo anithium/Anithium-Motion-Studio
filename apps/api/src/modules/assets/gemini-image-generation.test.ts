@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   buildSceneImagePrompt,
   decodeGeneratedSceneImage,
+  pngHasAlphaChannel,
 } from "./gemini-image-generation.js";
 
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
@@ -49,4 +50,27 @@ test("image prompt preserves scene context and reserves negative space for motio
   assert.match(prompt, /9:16/);
   assert.match(prompt, /negative space/);
   assert.match(prompt, /Do not draw any text/);
+});
+
+
+test("transparent sticker prompts request an isolated cutout with no backdrop", () => {
+  const prompt = buildSceneImagePrompt(scene, "9:16", {
+    transparentBackground: true,
+    prompt: "A polished teal shield with a small amber lock.",
+  });
+  assert.match(prompt, /teal shield/);
+  assert.match(prompt, /genuinely transparent background with alpha/);
+  assert.match(prompt, /No background plate/);
+  assert.match(prompt, /1:1 transparent PNG/);
+});
+
+test("PNG transparency validation accepts alpha channels and rejects opaque PNGs", () => {
+  const rgbaPngHeader = Buffer.alloc(26);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(rgbaPngHeader);
+  rgbaPngHeader[25] = 6;
+  assert.equal(pngHasAlphaChannel(rgbaPngHeader), true);
+
+  const rgbPngHeader = Buffer.from(rgbaPngHeader);
+  rgbPngHeader[25] = 2;
+  assert.equal(pngHasAlphaChannel(rgbPngHeader), false);
 });
