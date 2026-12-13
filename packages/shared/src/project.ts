@@ -26,6 +26,33 @@ export const projectSceneVisualTypeSchema = z.enum([
   "VIDEO",
 ]);
 
+export const projectVisualLayerInputSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  assetId: z.string().trim().min(1).max(64),
+  role: z.enum(["STICKER", "ICON", "OVERLAY"]).default("STICKER"),
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  width: z.number().min(0.05).max(1),
+  height: z.number().min(0.05).max(1),
+  rotation: z.number().min(-180).max(180).default(0),
+  opacity: z.number().min(0).max(1).default(1),
+  startSeconds: z.number().min(0).max(180).default(0),
+  durationSeconds: z.number().positive().max(180),
+  entrance: z.enum(["NONE", "FADE", "POP", "SCALE_IN", "SLIDE_UP", "SLIDE_LEFT", "ROTATE_IN"]).default("POP"),
+  loop: z.enum(["NONE", "FLOAT", "PULSE", "ORBIT"]).default("NONE"),
+  exit: z.enum(["NONE", "FADE", "SCALE_OUT", "SLIDE_DOWN"]).default("FADE"),
+}).superRefine((layer, context) => {
+  if (layer.x + layer.width > 1) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["width"], message: "A visual layer must stay inside the canvas horizontally." });
+  }
+  if (layer.y + layer.height > 1) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["height"], message: "A visual layer must stay inside the canvas vertically." });
+  }
+  if (layer.startSeconds + layer.durationSeconds > 180) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["durationSeconds"], message: "A visual layer must finish within the three-minute reel limit." });
+  }
+});
+
 export const projectSceneInputSchema = z.object({
   title: z.string().trim().min(1).max(120),
   headline: z.string().trim().max(160).optional(),
@@ -36,6 +63,13 @@ export const projectSceneInputSchema = z.object({
   visualBrief: z.string().trim().max(3000).optional(),
   durationSeconds: z.number().min(1).max(120).default(5),
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  visualLayers: z.array(projectVisualLayerInputSchema).max(5).default([])
+    .refine((layers) => new Set(layers.map((layer) => layer.id)).size === layers.length, {
+      message: "Visual layer IDs must be unique within a scene.",
+    })
+    .refine((layers) => new Set(layers.map((layer) => layer.assetId)).size === layers.length, {
+      message: "A visual asset may only be assigned once per scene.",
+    }),
   assetIds: z.array(z.string().trim().min(1).max(64)).max(8).default([]).refine((ids) => new Set(ids).size === ids.length, { message: "Scene assets must be unique." }),
 });
 
@@ -104,6 +138,7 @@ export type ProjectStatusValue = z.infer<typeof projectStatusSchema>;
 export type ProjectAspectRatio = z.infer<typeof projectAspectRatioSchema>;
 export type ProjectSceneInput = z.infer<typeof projectSceneInputSchema>;
 export type ProjectAudioLayerInput = z.infer<typeof projectAudioLayerInputSchema>;
+export type ProjectVisualLayerInput = z.infer<typeof projectVisualLayerInputSchema>;
 export type CreateProjectInput = z.infer<typeof createProjectInputSchema>;
 export type UpdateProjectInput = z.infer<typeof updateProjectInputSchema>;
 export type ListProjectsQuery = z.infer<typeof listProjectsQuerySchema>;
