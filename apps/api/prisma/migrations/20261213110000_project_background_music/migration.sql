@@ -1,0 +1,5 @@
+ALTER TABLE "Project"
+  ADD COLUMN "backgroundMusicAssetId" VARCHAR(64),
+  ADD COLUMN "backgroundMusicVolume" DOUBLE PRECISION NOT NULL DEFAULT 0.16,
+  ADD COLUMN "backgroundMusicFadeInSeconds" DOUBLE PRECISION NOT NULL DEFAULT 1.5,
+  ADD COLUMN "backgroundMusicFadeOutSeconds" DOUBLE PRECISION NOT NULL DEFAULT 2;
