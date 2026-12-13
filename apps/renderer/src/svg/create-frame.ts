@@ -287,7 +287,7 @@ export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackg
   const presenter = themedScene.visualType === "KINETIC_TYPOGRAPHY" &&
     /PRESENTER_MODE:\s*ANIME_HOST/i.test(themedScene.visualDirection ?? "") &&
     themedScene.narration?.trim()
-    ? createPresenterCharacter(width, height, localFrame, fps)
+    ? createPresenterCharacter(width, height, localFrame, fps, themedScene)
     : "";
   // The presenter owns the secondary column; avoid placing decorative graphics behind the character.
   const motionBed = themedScene.visualType === "KINETIC_TYPOGRAPHY" && !presenter
