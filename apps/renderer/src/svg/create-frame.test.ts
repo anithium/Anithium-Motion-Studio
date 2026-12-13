@@ -245,7 +245,7 @@ test("escapes narration before adding it to caption SVG markup", () => {
       durationFrames: 60,
     }],
   });
-  const svg = createFrameSvg(captionManifest, 59);
+  const svg = createFrameSvg(captionManifest, 49);
 
   assert.doesNotMatch(svg, /<script>/);
   assert.match(svg, /&lt;script&gt;alert\(&apos;unsafe&apos;\)&lt;\/script&gt;/);
