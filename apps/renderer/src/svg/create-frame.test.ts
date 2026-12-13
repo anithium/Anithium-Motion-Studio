@@ -495,3 +495,53 @@ test("renders every selectable kinetic headline animation mode", () => {
     assert.notEqual(firstFrame, laterFrame, mode + " should animate across frames.");
   }
 });
+
+
+test("syncs anime presenter mouth poses and gestures to aligned narration captions", () => {
+  const presenterManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{
+      id: "presenter-lipsync",
+      visualType: "KINETIC_TYPOGRAPHY",
+      headline: "SECURITY MATTERS",
+      narration: "Critical security alert!",
+      visualDirection: "PRESENTER_MODE: ANIME_HOST.",
+      durationFrames: 90,
+      captionSegments: [
+        { text: "Critical security alert!", startSeconds: 0.1, endSeconds: 0.65 },
+      ],
+    }],
+  });
+  const speakingFrame = createFrameSvg(presenterManifest, 9);
+  const pauseFrame = createFrameSvg(presenterManifest, 30);
+  assert.match(speakingFrame, /id="anime-presenter"/);
+  assert.match(speakingFrame, /data-speaking="true"/);
+  assert.match(speakingFrame, /data-viseme="(open|wide|round|narrow|closed)"/);
+  assert.match(speakingFrame, /data-gesture="emphasis"/);
+  assert.match(pauseFrame, /data-speaking="false"/);
+  assert.match(pauseFrame, /data-viseme="rest"/);
+});
+
+test("uses a bounded narration-timing fallback when word alignment is unavailable", () => {
+  const fallbackManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{
+      id: "presenter-fallback",
+      visualType: "KINETIC_TYPOGRAPHY",
+      headline: "A SPOKEN EXPLANATION",
+      narration: "The system checks every incoming request.",
+      visualDirection: "PRESENTER_MODE: ANIME_HOST.",
+      durationFrames: 90,
+    }],
+  });
+  const speakingFrame = createFrameSvg(fallbackManifest, 9);
+  const restFrame = createFrameSvg(fallbackManifest, 89);
+  assert.match(speakingFrame, /data-speaking="true"/);
+  assert.match(restFrame, /data-speaking="false"/);
+});
