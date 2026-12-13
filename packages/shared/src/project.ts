@@ -51,6 +51,10 @@ export const updateProjectInputSchema = z.object({
   description: z.string().trim().max(4000).nullable().optional(),
   aspectRatio: projectAspectRatioSchema.optional(),
   status: editableProjectStatusSchema.optional(),
+  backgroundMusicAssetId: z.string().trim().min(1).max(64).nullable().optional(),
+  backgroundMusicVolume: z.number().min(0).max(1).optional(),
+  backgroundMusicFadeInSeconds: z.number().min(0).max(10).optional(),
+  backgroundMusicFadeOutSeconds: z.number().min(0).max(10).optional(),
   expectedVersion: z.number().int().positive().optional(),
   scenes: z.array(projectSceneInputSchema).max(40).optional(),
 }).refine(
