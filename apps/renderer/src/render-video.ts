@@ -187,23 +187,88 @@ async function createBackgroundMusicTrack(
   return outputPath;
 }
 
-async function mixVoiceoverAndMusic(
-  voiceoverPath: string,
-  musicPath: string,
+async function createAudioLayerTracks(
+  manifest: RenderManifest,
+  audioAssetBuffers: Readonly<Record<string, Buffer>> | undefined,
+  frameDirectory: string,
+): Promise<string[]> {
+  const layers = manifest.audioLayers ?? [];
+  if (layers.length === 0) return [];
+
+  const projectDuration = manifest.scenes.reduce((sum, scene) => sum + scene.durationFrames, 0) / manifest.fps;
+  const sourcePaths = new Map<string, string>();
+  const outputPaths: string[] = [];
+
+  for (const [index, layer] of layers.entries()) {
+    if (layer.volume <= 0 || layer.startSeconds >= projectDuration) continue;
+    const buffer = audioAssetBuffers?.[layer.storageKey];
+    if (!buffer) {
+      throw new Error(`Missing ${layer.kind.toLowerCase()} audio buffer for render key: ${layer.storageKey}`);
+    }
+
+    let sourcePath = sourcePaths.get(layer.storageKey);
+    if (!sourcePath) {
+      sourcePath = join(frameDirectory, `audio-layer-source-${sourcePaths.size}${audioFileExtension(layer.mimeType)}`);
+      await writeFile(sourcePath, buffer, { flag: "wx" });
+      sourcePaths.set(layer.storageKey, sourcePath);
+    }
+
+    const outputPath = join(frameDirectory, `audio-layer-${index}.wav`);
+    const clipDuration = Math.min(layer.durationSeconds, projectDuration - layer.startSeconds);
+    const fadeIn = Math.min(layer.fadeInSeconds, clipDuration);
+    const fadeOut = Math.min(layer.fadeOutSeconds, Math.max(0, clipDuration - fadeIn));
+    const delayMilliseconds = Math.round(layer.startSeconds * 1000);
+    const filters = [
+      "aresample=48000",
+      `volume=${layer.volume.toFixed(3)}`,
+      `apad=pad_dur=${clipDuration.toFixed(6)}`,
+      `atrim=duration=${clipDuration.toFixed(6)}`,
+    ];
+    if (fadeIn > 0) filters.push(`afade=t=in:st=0:d=${fadeIn.toFixed(3)}`);
+    if (fadeOut > 0) {
+      filters.push(`afade=t=out:st=${Math.max(0, clipDuration - fadeOut).toFixed(3)}:d=${fadeOut.toFixed(3)}`);
+    }
+    if (delayMilliseconds > 0) filters.push(`adelay=${delayMilliseconds}|${delayMilliseconds}`);
+    filters.push("apad", `atrim=duration=${projectDuration.toFixed(6)}`);
+
+    await runFfmpeg([
+      "-hide_banner", "-loglevel", "error", "-y",
+      "-i", sourcePath,
+      "-vn",
+      "-af", filters.join(","),
+      "-ac", "2",
+      "-ar", "48000",
+      "-c:a", "pcm_s16le",
+      outputPath,
+    ]);
+    outputPaths.push(outputPath);
+  }
+
+  return outputPaths;
+}
+
+async function mixAudioTracks(
+  trackPaths: string[],
   durationSeconds: number,
   frameDirectory: string,
 ): Promise<string> {
+  if (trackPaths.length === 0) throw new Error("At least one audio track is required for mixing.");
+  if (trackPaths.length === 1) return trackPaths[0]!;
   const outputPath = join(frameDirectory, "final-audio-mix.wav");
   const duration = durationSeconds.toFixed(6);
+  const inputs = trackPaths.flatMap((trackPath) => ["-i", trackPath]);
+  const labels = trackPaths.map((_, index) => {
+    return `[${index}:a]aresample=48000,volume=1.0[track${index}]`;
+  }).join(";");
+  const mixInputs = trackPaths.map((_, index) => `[track${index}]`).join("");
+  const filter = labels + ";" + mixInputs +
+    `amix=inputs=${trackPaths.length}:duration=longest:dropout_transition=0:normalize=0,` +
+    "alimiter=limit=0.92,apad,atrim=duration=" + duration + "[mix]";
+
   await runFfmpeg([
     "-hide_banner", "-loglevel", "error", "-y",
-    "-i", voiceoverPath,
-    "-i", musicPath,
-    "-filter_complex",
-    "[0:a]aresample=48000,volume=1.0[voice];" +
-      "[1:a]aresample=48000,volume=1.0[music];" +
-      "[voice][music]amix=inputs=2:duration=longest:dropout_transition=0," +
-      "alimiter=limit=0.95,apad,atrim=duration=" + duration + "[mix]",
+    ...inputs,
+    "-filter_complex", filter,
     "-map", "[mix]",
     "-ac", "2",
     "-ar", "48000",
@@ -306,10 +371,16 @@ export async function renderVideo(
       ? await createProjectVoiceoverTrack(manifest, options.audioAssetBuffers, frameDirectory)
       : await createSceneAudioTrack(manifest, options.audioAssetBuffers, frameDirectory);
     const musicTrackPath = await createBackgroundMusicTrack(manifest, options.audioAssetBuffers, frameDirectory);
+    const audioLayerPaths = await createAudioLayerTracks(manifest, options.audioAssetBuffers, frameDirectory);
     const durationSeconds = totalFrames / manifest.fps;
-    const audioTrackPath = speechTrackPath && musicTrackPath
-      ? await mixVoiceoverAndMusic(speechTrackPath, musicTrackPath, durationSeconds, frameDirectory)
-      : speechTrackPath ?? musicTrackPath;
+    const audioInputs = [
+      speechTrackPath,
+      musicTrackPath,
+      ...audioLayerPaths,
+    ].filter((path): path is string => Boolean(path));
+    const audioTrackPath = audioInputs.length > 1
+      ? await mixAudioTracks(audioInputs, durationSeconds, frameDirectory)
+      : audioInputs[0];
     const ffmpegArgs = [
       "-hide_banner", "-loglevel", "error", "-y",
       "-framerate", String(manifest.fps),
