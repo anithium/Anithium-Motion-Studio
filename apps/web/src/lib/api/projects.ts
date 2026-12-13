@@ -6,6 +6,7 @@ import type {
   ProjectAudioLayerInput,
   ProjectStatusValue,
   ProjectSceneInput,
+  ProjectVisualLayerInput,
   UpdateProjectInput,
 } from "@anithium/shared";
 
@@ -24,6 +25,7 @@ export type ProjectScene = {
   visualBrief: string | null;
   durationSeconds: number;
   accentColor: string | null;
+  visualLayers: ProjectVisualLayerInput[];
   assets: Array<{
     id: string;
     sceneId: string;
