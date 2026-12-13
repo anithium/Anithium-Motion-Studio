@@ -10,6 +10,38 @@ function parseId(value: string | string[] | undefined, label: string): string {
   return value;
 }
 
+export function parseAssetSourceMetadata(body: unknown): assetService.AssetSourceMetadata {
+  const input = body && typeof body === "object" ? body as Record<string, unknown> : {};
+  const allowed = ["UNVERIFIED", "ORIGINAL", "CC0", "CC_BY", "CC_BY_SA", "PEXELS", "PIXABAY", "MIXKIT", "OTHER_PERMISSION"] as const;
+  const rawLicense = typeof input.license === "string" ? input.license : "UNVERIFIED";
+  if (!allowed.includes(rawLicense as typeof allowed[number])) {
+    throw new AppError(400, "ASSET_LICENSE_INVALID", "Choose a supported asset licence value.");
+  }
+
+  const sourceUrl = typeof input.sourceUrl === "string" ? input.sourceUrl.trim() : "";
+  if (sourceUrl) {
+    if (sourceUrl.length > 500) throw new AppError(400, "ASSET_SOURCE_URL_INVALID", "The source URL is too long.");
+    let parsed: URL;
+    try { parsed = new URL(sourceUrl); } catch {
+      throw new AppError(400, "ASSET_SOURCE_URL_INVALID", "Enter a valid source URL.");
+    }
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      throw new AppError(400, "ASSET_SOURCE_URL_INVALID", "Only HTTP and HTTPS source URLs are allowed.");
+    }
+  }
+
+  const attribution = typeof input.attribution === "string" ? input.attribution.trim() : "";
+  if (attribution.length > 300) {
+    throw new AppError(400, "ASSET_ATTRIBUTION_INVALID", "Attribution text must be 300 characters or fewer.");
+  }
+
+  return {
+    license: rawLicense as assetService.AssetSourceMetadata["license"],
+    ...(sourceUrl ? { sourceUrl } : {}),
+    ...(attribution ? { attribution } : {}),
+  };
+}
+
 export const uploadProjectAsset: RequestHandler = async (request, response) => {
   const projectId = parseId(request.params.projectId, "project ID");
   if (!request.file) {
@@ -17,7 +49,7 @@ export const uploadProjectAsset: RequestHandler = async (request, response) => {
   }
 
   try {
-    const asset = await assetService.createProjectAsset(projectId, request.file);
+    const sourceMetadata = parseAssetSourceMetadata(request.body);\n    const asset = await assetService.createProjectAsset(projectId, request.file, sourceMetadata);
     response.status(201).json({ data: asset });
   } finally {
     // The storage service moves successful files into permanent media storage.
