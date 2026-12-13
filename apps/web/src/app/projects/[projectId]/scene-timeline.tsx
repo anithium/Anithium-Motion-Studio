@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { createFrameSvg } from "@anithium/renderer/svg";
-import type { RenderManifest } from "@anithium/shared";
+import type { ProjectAudioLayerInput, RenderManifest } from "@anithium/shared";
 import { getAssetContentUrl } from "../../../lib/api/assets";
 import type { ProjectScene } from "../../../lib/api/projects";
 
@@ -19,6 +19,7 @@ type SceneTimelineProps = {
   masterMusicVolume?: number;
   masterMusicFadeInSeconds?: number;
   masterMusicFadeOutSeconds?: number;
+  masterAudioLayers?: Array<ProjectAudioLayerInput & { url: string }>;
   disabled?: boolean;
 };
 
@@ -110,6 +111,7 @@ export function SceneTimeline({
   masterMusicVolume = 0.16,
   masterMusicFadeInSeconds = 1.5,
   masterMusicFadeOutSeconds = 2,
+  masterAudioLayers = [],
   disabled = false,
 }: SceneTimelineProps) {
   const [selectedSceneId, setSelectedSceneId] = useState(scenes[0]?.id ?? "");
@@ -123,6 +125,7 @@ export function SceneTimeline({
   const [reordering, setReordering] = useState(false);
   const masterAudioRef = useRef<HTMLAudioElement>(null);
   const masterMusicRef = useRef<HTMLAudioElement>(null);
+  const audioLayerRefs = useRef<Map<string, HTMLAudioElement>>(new Map());
   const sceneAudioRef = useRef<HTMLAudioElement>(null);
   const backgroundVideoRef = useRef<HTMLVideoElement>(null);
   const [previewAudioError, setPreviewAudioError] = useState<string | null>(null);
@@ -322,6 +325,42 @@ export function SceneTimeline({
   ]);
 
   useEffect(() => {
+    const activeLayerIds = new Set(masterAudioLayers.map((layer) => layer.id));
+    for (const [id, audio] of audioLayerRefs.current.entries()) {
+      if (!activeLayerIds.has(id)) audio.pause();
+    }
+
+    for (const layer of masterAudioLayers) {
+      const audio = audioLayerRefs.current.get(layer.id);
+      if (!audio) continue;
+      const localSeconds = previewGlobalSeconds - layer.startSeconds;
+      const loadedDuration = Number.isFinite(audio.duration) && audio.duration > 0
+        ? Math.min(layer.durationSeconds, audio.duration)
+        : layer.durationSeconds;
+      if (localSeconds < 0 || localSeconds >= loadedDuration || layer.volume <= 0) {
+        audio.pause();
+        continue;
+      }
+
+      const fadeInMultiplier = layer.fadeInSeconds > 0
+        ? Math.min(1, localSeconds / layer.fadeInSeconds)
+        : 1;
+      const remainingSeconds = Math.max(0, loadedDuration - localSeconds);
+      const fadeOutMultiplier = layer.fadeOutSeconds > 0
+        ? Math.min(1, remainingSeconds / layer.fadeOutSeconds)
+        : 1;
+      audio.volume = Math.max(0, Math.min(1, layer.volume * fadeInMultiplier * fadeOutMultiplier));
+      if (Math.abs(audio.currentTime - localSeconds) > .22) audio.currentTime = localSeconds;
+
+      if (previewShouldPlay) {
+        void audio.play().catch(() => setPreviewAudioError("A sound-effect layer could not be played in preview. Check the uploaded audio asset."));
+      } else {
+        audio.pause();
+      }
+    }
+  }, [masterAudioLayers, previewGlobalSeconds, previewShouldPlay]);
+
+  useEffect(() => {
     if (!sequencePlaying) return;
     let animationFrame = 0;
     let startTime = 0;
@@ -500,6 +539,18 @@ export function SceneTimeline({
 
           <audio ref={masterAudioRef} src={masterVoiceoverUrl ?? undefined} preload="auto" crossOrigin="use-credentials" />
           <audio ref={masterMusicRef} src={masterMusicUrl ?? undefined} preload="auto" loop crossOrigin="use-credentials" />
+          {masterAudioLayers.map((layer) => (
+            <audio
+              key={layer.id}
+              ref={(element) => {
+                if (element) audioLayerRefs.current.set(layer.id, element);
+                else audioLayerRefs.current.delete(layer.id);
+              }}
+              src={layer.url}
+              preload="auto"
+              crossOrigin="use-credentials"
+            />
+          ))}
           <audio ref={sceneAudioRef} key={sceneAudioUrl ?? "no-scene-audio"} src={sceneAudioUrl ?? undefined} preload="auto" crossOrigin="use-credentials" />
           {previewAudioError && <p className="timeline-help">{previewAudioError}</p>}
           <div className="scene-preview-controls">
