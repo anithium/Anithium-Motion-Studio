@@ -540,9 +540,19 @@ export async function deleteAsset(assetId: string) {
     throw new AppError(404, "ASSET_NOT_FOUND", "The requested media asset was not found.");
   }
 
-  const sceneReferences = await prisma.sceneAsset.count({
-    where: { assetId },
-  });
+  const [sceneReferences, backgroundMusicReferences] = await Promise.all([
+    prisma.sceneAsset.count({ where: { assetId } }),
+    prisma.project.count({ where: { backgroundMusicAssetId: assetId } }),
+  ]);
+
+  if (backgroundMusicReferences > 0) {
+    throw new AppError(
+      409,
+      "ASSET_IN_USE",
+      "This audio asset is selected as project background music. Remove it from Audio Studio before deleting it.",
+      { backgroundMusicReferences },
+    );
+  }
 
   if (sceneReferences > 0) {
     throw new AppError(
