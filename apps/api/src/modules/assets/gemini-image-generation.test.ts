@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  buildGeminiPlatformImageRequest,
   buildSceneImagePrompt,
   decodeGeneratedSceneImage,
   pngHasAlphaChannel,
@@ -73,4 +74,34 @@ test("PNG transparency validation accepts alpha channels and rejects opaque PNGs
   const rgbPngHeader = Buffer.from(rgbaPngHeader);
   rgbPngHeader[25] = 2;
   assert.equal(pngHasAlphaChannel(rgbPngHeader), false);
+});
+
+
+test("Nano Banana image requests use Google Cloud Interactions API image response format", () => {
+  const request = buildGeminiPlatformImageRequest("gemini-nano-banana-3", "A server architecture.", "9:16");
+  assert.equal(request.model, "gemini-nano-banana-3");
+  assert.equal(request.background, false);
+  assert.equal(request.store, false);
+  assert.deepEqual(request.response_format, [{
+    type: "image",
+    mime_type: "image/png",
+    image_size: "1K",
+    aspect_ratio: "9:16",
+    background: "opaque",
+    delivery: "inline",
+  }]);
+});
+
+test("transparent image requests use PNG alpha output in a square 2K canvas", () => {
+  const request = buildGeminiPlatformImageRequest("gemini-nano-banana-3", "A shield cutout.", "9:16", {
+    transparentBackground: true,
+  });
+  assert.deepEqual(request.response_format, [{
+    type: "image",
+    mime_type: "image/png",
+    image_size: "2K",
+    aspect_ratio: "1:1",
+    background: "transparent",
+    delivery: "inline",
+  }]);
 });
