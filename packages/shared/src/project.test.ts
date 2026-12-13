@@ -32,3 +32,31 @@ test("project update requires a change beyond the expected version token", () =>
   assert.equal(updateProjectInputSchema.safeParse({ expectedVersion: 1 }).success, false);
   assert.equal(updateProjectInputSchema.safeParse({ expectedVersion: 1, title: "Updated" }).success, true);
 });
+
+
+test("validates project background music volume and fade settings", () => {
+  const settings = updateProjectInputSchema.parse({
+    expectedVersion: 1,
+    backgroundMusicAssetId: "audio-asset-123",
+    backgroundMusicVolume: 0.18,
+    backgroundMusicFadeInSeconds: 1.25,
+    backgroundMusicFadeOutSeconds: 2.5,
+  });
+  assert.equal(settings.backgroundMusicAssetId, "audio-asset-123");
+  assert.equal(settings.backgroundMusicVolume, 0.18);
+  assert.equal(settings.backgroundMusicFadeInSeconds, 1.25);
+  assert.equal(settings.backgroundMusicFadeOutSeconds, 2.5);
+
+  assert.equal(updateProjectInputSchema.safeParse({
+    expectedVersion: 1,
+    backgroundMusicVolume: 1.5,
+  }).success, false);
+  assert.equal(updateProjectInputSchema.safeParse({
+    expectedVersion: 1,
+    backgroundMusicFadeInSeconds: 11,
+  }).success, false);
+  assert.equal(updateProjectInputSchema.safeParse({
+    expectedVersion: 1,
+    backgroundMusicFadeOutSeconds: -1,
+  }).success, false);
+});
