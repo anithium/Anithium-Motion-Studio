@@ -429,3 +429,45 @@ test("keeps a scene-specific asset selection separate from the default motion st
   });
   assert.notEqual(createFrameSvg(firstManifest, 24), createFrameSvg(secondManifest, 24));
 });
+
+
+test("renders all selectable scene transitions and animates them only during scene entry", () => {
+  const transitions = ["WIPE", "ZOOM", "GLITCH", "LIGHT_SWEEP"] as const;
+  for (const transition of transitions) {
+    const transitionManifest = renderManifestSchema.parse({
+      version: 1,
+      width: 1080,
+      height: 1920,
+      fps: 30,
+      scenes: [{
+        id: "transition-" + transition.toLowerCase(),
+        visualType: "KINETIC_TYPOGRAPHY",
+        headline: "A NEW SCENE",
+        visualDirection: "SCENE_TRANSITION: " + transition + ".",
+        durationFrames: 120,
+      }],
+    });
+    const entryFrame = createFrameSvg(transitionManifest, 1);
+    const settledFrame = createFrameSvg(transitionManifest, 30);
+    assert.match(entryFrame, new RegExp('data-transition="' + transition + '"'));
+    assert.notEqual(entryFrame, settledFrame, transition + " should animate during scene entry.");
+    assert.doesNotMatch(settledFrame, /id="scene-transition"/);
+  }
+});
+
+test("does not add a transition overlay when a scene uses a clean cut", () => {
+  const cutManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{
+      id: "clean-cut-scene",
+      visualType: "KINETIC_TYPOGRAPHY",
+      headline: "CLEAN CUT",
+      visualDirection: "SCENE_TRANSITION: CUT.",
+      durationFrames: 60,
+    }],
+  });
+  assert.doesNotMatch(createFrameSvg(cutManifest, 0), /id="scene-transition"/);
+});
