@@ -540,9 +540,15 @@ export async function deleteAsset(assetId: string) {
     throw new AppError(404, "ASSET_NOT_FOUND", "The requested media asset was not found.");
   }
 
-  const [sceneReferences, backgroundMusicReferences] = await Promise.all([
+  const [sceneReferences, backgroundMusicReferences, audioLayerReferences] = await Promise.all([
     prisma.sceneAsset.count({ where: { assetId } }),
     prisma.project.count({ where: { backgroundMusicAssetId: assetId } }),
+    prisma.$queryRaw<Array<{ references: bigint }>>`
+      SELECT COUNT(*)::bigint AS "references"
+      FROM "Project" AS project
+      CROSS JOIN LATERAL jsonb_array_elements(COALESCE(project."audioLayers", '[]'::jsonb)) AS layer
+      WHERE layer->>'assetId' = ${assetId}
+    `.then((rows) => Number(rows[0]?.references ?? 0)),
   ]);
 
   if (backgroundMusicReferences > 0) {
@@ -551,6 +557,15 @@ export async function deleteAsset(assetId: string) {
       "ASSET_IN_USE",
       "This audio asset is selected as project background music. Remove it from Audio Studio before deleting it.",
       { backgroundMusicReferences },
+    );
+  }
+
+  if (audioLayerReferences > 0) {
+    throw new AppError(
+      409,
+      "ASSET_IN_USE",
+      "This audio asset is used by one or more SFX/ambience layers. Remove those layers from Audio Studio before deleting it.",
+      { audioLayerReferences },
     );
   }
 
