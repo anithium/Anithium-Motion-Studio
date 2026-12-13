@@ -94,6 +94,23 @@ test("builds Gemini native image generation requests with scene aspect ratio and
   });
 });
 
+test("requests transparent 2K square PNGs for AI-generated foreground stickers", () => {
+  const image = buildGeminiInteractionBody({
+    task: "image",
+    model: "gemini-nano-banana-3",
+    prompt: "A clean isolated shield symbol.",
+    aspectRatio: "9:16",
+    transparentBackground: true,
+  });
+  assert.deepEqual(image.response_format, {
+    type: "image",
+    mime_type: "image/png",
+    background: "transparent",
+    aspect_ratio: "1:1",
+    image_size: "2K",
+  });
+});
+
 for (const quotaStatus of [401, 403, 429]) {
   test("fails over to the next Google project after HTTP " + quotaStatus, async () => {
     const usedKeys: string[] = [];
