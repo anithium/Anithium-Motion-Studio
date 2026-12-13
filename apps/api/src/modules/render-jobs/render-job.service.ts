@@ -84,7 +84,7 @@ export async function createProjectRenderJob(projectId: string) {
             where: { asset: { deletedAt: null, type: { in: ["IMAGE", "VIDEO", "AUDIO"] } } },
             orderBy: { position: "asc" },
             include: {
-              asset: { select: { storageKey: true, mimeType: true, type: true } },
+              asset: { select: { id: true, storageKey: true, mimeType: true, type: true } },
             },
           },
         },
@@ -154,8 +154,58 @@ export async function createProjectRenderJob(projectId: string) {
   }
 
   const scenes = project.scenes.map((scene, sceneIndex) => {
-    const backgroundAsset = scene.assets.find(({ asset }) => asset.type === "IMAGE" || asset.type === "VIDEO");
+    const configuredVisualLayers = Array.isArray(scene.visualLayers)
+      ? scene.visualLayers as Array<{
+          id: string;
+          assetId: string;
+          role: "STICKER" | "ICON" | "OVERLAY";
+          x: number;
+          y: number;
+          width: number;
+          height: number;
+          rotation: number;
+          opacity: number;
+          startSeconds: number;
+          durationSeconds: number;
+          entrance: "NONE" | "FADE" | "POP" | "SCALE_IN" | "SLIDE_UP" | "SLIDE_LEFT" | "ROTATE_IN";
+          loop: "NONE" | "FLOAT" | "PULSE" | "ORBIT";
+          exit: "NONE" | "FADE" | "SCALE_OUT" | "SLIDE_DOWN";
+        }>
+      : [];
+    const visualLayerAssetIds = new Set(configuredVisualLayers.map((layer) => layer.assetId));
+    const backgroundAsset = scene.assets.find(({ asset, assetId }) =>
+      (asset.type === "IMAGE" || asset.type === "VIDEO") && !visualLayerAssetIds.has(assetId),
+    );
     const audioAsset = projectVoiceover ? undefined : scene.assets.find(({ asset }) => asset.type === "AUDIO");
+    const visualLayers = configuredVisualLayers.map((layer) => {
+      const assignment = scene.assets.find(({ asset, assetId }) =>
+        assetId === layer.assetId && asset.type === "IMAGE",
+      );
+      if (!assignment) {
+        throw new AppError(
+          422,
+          "VISUAL_LAYER_ASSET_NOT_FOUND",
+          "A scene visual layer no longer references an available image. Replace or remove that layer before rendering.",
+        );
+      }
+      return {
+        id: layer.id,
+        storageKey: assignment.asset.storageKey,
+        mimeType: assignment.asset.mimeType as "image/jpeg" | "image/png" | "image/webp" | "image/gif",
+        role: layer.role,
+        x: layer.x,
+        y: layer.y,
+        width: layer.width,
+        height: layer.height,
+        rotation: layer.rotation,
+        opacity: layer.opacity,
+        startSeconds: layer.startSeconds,
+        durationSeconds: layer.durationSeconds,
+        entrance: layer.entrance,
+        loop: layer.loop,
+        exit: layer.exit,
+      };
+    });
 
     return {
     id: scene.id,
@@ -169,6 +219,7 @@ export async function createProjectRenderJob(projectId: string) {
     ...(scene.visualBrief ? { visualDirection: scene.visualBrief } : {}),
     durationFrames: sceneFrames[sceneIndex] ?? Math.max(1, Math.round(scene.durationSeconds * project.fps)),
     ...(scene.accentColor ? { accentColor: scene.accentColor } : {}),
+    ...(visualLayers.length > 0 ? { visualLayers } : {}),
     ...(backgroundAsset?.asset.type === "IMAGE" ? {
       imageAsset: {
         storageKey: backgroundAsset.asset.storageKey,
