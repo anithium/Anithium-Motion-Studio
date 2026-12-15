@@ -141,7 +141,7 @@ export function createTemplateTitle(
   fps: number,
 ): string {
   const theme = getVisualTemplate(templateId);
-  const words = headline.trim().split(/\\s+/).filter(Boolean);
+  const words = headline.trim().split(/\s+/).filter(Boolean);
   const typeSize = templateId === "POP_BRUTALIST" ? width * .105
     : templateId === "PAPER_CUT" || templateId === "MINIMAL_MONO" || templateId === "MAGAZINE_COLLAGE" ? width * .084
     : width * .092;
@@ -200,7 +200,7 @@ export function createTopicIcon(
       ? '<ellipse cx="32" cy="14" rx="21" ry="8" fill="none" stroke="' + theme.accent + '" stroke-width="4"/><path d="M11 14 V48 C11 58 53 58 53 48 V14 M11 30 C11 40 53 40 53 30 M11 45 C11 55 53 55 53 45" fill="none" stroke="' + theme.accent + '" stroke-width="4"/>'
       : /network|node|distributed|connected|graph|pipeline/.test(subject)
         ? '<path d="M15 17 L47 14 L50 47 L17 50 Z M15 17 L50 47 M47 14 L17 50" fill="none" stroke="' + theme.accent + '" stroke-width="3"/><circle cx="15" cy="17" r="7" fill="' + theme.accentAlt + '"/><circle cx="47" cy="14" r="7" fill="' + theme.accent + '"/><circle cx="50" cy="47" r="7" fill="' + theme.accentWarm + '"/><circle cx="17" cy="50" r="7" fill="' + theme.accentAlt + '"/>'
-        : /artificial intelligence|\\bai\\b|agent|robot|automation|machine learning/.test(subject)
+        : /artificial intelligence|\bai\b|agent|robot|automation|machine learning/.test(subject)
           ? '<rect x="10" y="15" width="44" height="36" rx="10" fill="none" stroke="' + theme.accent + '" stroke-width="4"/><path d="M32 15 V7 M25 7 H39 M20 34 H21 M43 34 H44 M23 44 Q32 49 41 44" fill="none" stroke="' + theme.accentAlt + '" stroke-width="4" stroke-linecap="round"/><circle cx="23" cy="32" r="4" fill="' + theme.accentWarm + '"/><circle cx="41" cy="32" r="4" fill="' + theme.accentWarm + '"/>'
           : /cloud|server|hosting|vps|infrastructure/.test(subject)
             ? '<path d="M16 49 H48 C59 49 59 32 47 30 C43 16 24 13 18 27 C5 28 5 47 16 49 Z" fill="none" stroke="' + theme.accent + '" stroke-width="4" stroke-linejoin="round"/><path d="M25 36 V47 M39 36 V47" stroke="' + theme.accentAlt + '" stroke-width="4" stroke-linecap="round"/>'
