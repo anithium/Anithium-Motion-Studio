@@ -863,7 +863,7 @@ export function createSceneTransition(
     const coverWidth = width * remaining;
     return '<g id="scene-transition" data-transition="WIPE"><rect x="' + x.toFixed(1) +
       '" y="0" width="' + coverWidth.toFixed(1) + '" height="' + height +
-      '" fill="#101B27"/><path d="M' + x.toFixed(1) + " 0 V" + height +
+      '" fill="' + theme.background + '"/><path d="M' + x.toFixed(1) + " 0 V" + height +
       '" stroke="' + accent + '" stroke-width="' + Math.max(3, width * .008).toFixed(1) +
       '" stroke-opacity="' + remaining.toFixed(2) + '"/></g>';
   }
