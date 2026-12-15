@@ -1,7 +1,7 @@
 import { getVisualTemplate, type RenderManifest, type RenderScene, type VisualTemplateId } from "@anithium/shared";
 import { escapeXml } from "./escape.js";
 import { createBrandMark, createKineticNarration, createMotionGraphicsBed, createParticleField, createPresenterCharacter, createSceneTransition } from "./reel-composition.js";
-import { createTemplateBackground, createTemplateDivider, createTemplateTitle } from "./template-composition.js";
+import { createTemplateBackground, createTemplateDivider, createTemplateTitle, createTopicIcon } from "./template-composition.js";
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -124,9 +124,83 @@ function createInterfaceVisual(scene: RenderScene, width: number, height: number
     '" height="4" rx="2" fill="' + accent + '"/></g>';
 }
 
+function createDataGraphVisual(
+  scene: RenderScene,
+  width: number,
+  height: number,
+  localFrame: number,
+  fps: number,
+  templateId: VisualTemplateId,
+  presetId: string,
+): string {
+  const theme = getVisualTemplate(templateId);
+  const accent = scene.accentColor ?? theme.accent;
+  const progress = 1 - Math.pow(1 - clamp(localFrame / Math.max(1, fps * .62), 0, 1), 3);
+  const title = primaryHeadline(scene.headline, width / 2, Math.round(height * .32), width, "middle", theme.text, theme.fontFamily);
+  const label = text(width / 2, Math.round(height * .39), "ILLUSTRATIVE VISUAL / NO INVENTED METRICS", { fill: theme.muted, size: Math.round(width * .017), anchor: "middle", spacing: 2 });
+  if (presetId === "metric-ring") {
+    const cx = width / 2;
+    const cy = Math.round(height * .57);
+    const radius = Math.round(width * .13);
+    const circumference = Math.PI * 2 * radius;
+    const progressValue = .72;
+    return '<g id="visual-metric-ring" data-visual-preset="metric-ring">' + title + label +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="' + radius + '" fill="none" stroke="' + theme.surfaceAlt + '" stroke-width="28"/>' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="' + radius + '" fill="none" stroke="' + accent + '" stroke-width="28" stroke-linecap="round" stroke-dasharray="' + (circumference * progressValue * progress).toFixed(1) + ' ' + circumference.toFixed(1) + '" transform="rotate(-90 ' + cx + ' ' + cy + ')"/>' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="' + Math.round(radius * .62) + '" fill="' + theme.surface + '"/>' +
+      '<path d="M' + (cx - radius * .35) + ' ' + cy + ' H' + (cx + radius * .35) + '" stroke="' + theme.accentAlt + '" stroke-width="5" stroke-linecap="round"/>' +
+      text(cx, cy + radius * 1.55, "SIGNAL / ACTIVE", { fill: theme.muted, size: 16, anchor: "middle", spacing: 3 }) + "</g>";
+  }
+  if (presetId === "signal-wave") {
+    const left = width * .14;
+    const graphWidth = width * .72;
+    const centerY = height * .58;
+    const points = Array.from({ length: 44 }, (_, index) => {
+      const t = index / 43;
+      const y = centerY + Math.sin(t * Math.PI * 5 + localFrame / fps * 2.7) * height * (.025 + .012 * Math.sin(t * Math.PI));
+      return { x: left + t * graphWidth, y };
+    });
+    const pathData = points.map((point, index) => (index === 0 ? "M" : "L") + point.x.toFixed(1) + " " + point.y.toFixed(1)).join(" ");
+    const active = points[Math.min(points.length - 1, Math.floor((localFrame / fps * .45 % 1) * (points.length - 1)))]!;
+    return '<g id="visual-signal-chart" data-visual-preset="signal-wave">' + title + label +
+      [0,1,2,3].map((index) => '<path d="M' + left + ' ' + (height * (.46 + index * .08)) + ' H' + (left + graphWidth) + '" stroke="' + theme.muted + '" stroke-opacity=".18" stroke-dasharray="4 10"/>').join("") +
+      '<path d="' + pathData + '" fill="none" stroke="' + accent + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="' + pathData + '" fill="none" stroke="' + theme.text + '" stroke-width="2" stroke-dasharray="4 16" opacity=".8"/>' +
+      '<circle cx="' + active.x.toFixed(1) + '" cy="' + active.y.toFixed(1) + '" r="12" fill="' + theme.accentWarm + '"/>' +
+      '<circle cx="' + active.x.toFixed(1) + '" cy="' + active.y.toFixed(1) + '" r="25" fill="none" stroke="' + theme.accentWarm + '" stroke-opacity=".5" stroke-width="3"/></g>';
+  }
+
+  const baseline = Math.round(height * .66);
+  const graphTop = Math.round(height * .47);
+  const chartX = Math.round(width * .17);
+  const chartWidth = Math.round(width * .66);
+  const values = [.38, .62, .49, .78, .57];
+  const gap = chartWidth / values.length;
+  const bars = values.map((value, index) => {
+    const delay = index * Math.round(fps * .08);
+    const reveal = 1 - Math.pow(1 - clamp((localFrame - delay) / Math.max(1, fps * .45), 0, 1), 3);
+    const barWidth = gap * .48;
+    const barHeight = (baseline - graphTop) * value * reveal;
+    const x = chartX + gap * index + (gap - barWidth) / 2;
+    const y = baseline - barHeight;
+    return '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barWidth.toFixed(1) + '" height="' + barHeight.toFixed(1) + '" rx="' + Math.round(barWidth * .15) + '" fill="' + (index === 4 ? theme.accentWarm : index === 2 ? theme.accentAlt : accent) + '" opacity=".94"/>' +
+      '<circle cx="' + (x + barWidth / 2).toFixed(1) + '" cy="' + y.toFixed(1) + '" r="5" fill="' + theme.text + '"/>' +
+      text(x + barWidth / 2, baseline + 28, "0" + (index + 1), { fill: theme.muted, size: 14, anchor: "middle", spacing: 1 });
+  }).join("");
+  const markerX = chartX + chartWidth * ((localFrame / fps * .16) % 1);
+  return '<g id="visual-data-chart" data-visual-preset="data-bars">' + title + label +
+    [0,1,2].map((index) => '<path d="M' + chartX + ' ' + (graphTop + index * (baseline - graphTop) / 2) + ' H' + (chartX + chartWidth) + '" stroke="' + theme.muted + '" stroke-opacity=".18" stroke-dasharray="4 9"/>').join("") +
+    bars +
+    '<path d="M' + markerX.toFixed(1) + ' ' + graphTop + ' V' + (baseline + 8) + '" stroke="' + theme.text + '" stroke-width="2" stroke-dasharray="4 8" opacity=".45"/></g>';
+}
+
 function createDiagramVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number, templateId: VisualTemplateId): string {
   const theme = getVisualTemplate(templateId);
   const accent = scene.accentColor ?? theme.accent;
+  const presetId = /ASSET_PRESET:\\s*([a-z-]+)/i.exec(scene.visualDirection ?? "")?.[1]?.toLowerCase() ?? "";
+  if (presetId === "data-bars" || presetId === "metric-ring" || presetId === "signal-wave") {
+    return createDataGraphVisual(scene, width, height, localFrame, fps, templateId, presetId);
+  }
   const centerY = Math.round(height * 0.49);
   const left = Math.round(width * 0.15);
   const right = Math.round(width * 0.85);
@@ -353,6 +427,9 @@ export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackg
     ? createMotionGraphicsBed(themedScene, width, height, localFrame, fps, templateId)
     : "";
   const particleField = createParticleField(themedScene, width, height, localFrame, fps, templateId);
+  const topicIcon = themedScene.visualType === "KINETIC_TYPOGRAPHY" && !presenter
+    ? createTopicIcon(themedScene, width, height, localFrame, fps, templateId)
+    : "";
   const maskedVisual = applySceneMaskReveal(themedScene, visual + presenter, width, height, localFrame, fps);
 
   return '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height +
@@ -374,6 +451,7 @@ export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackg
     '<rect width="100%" height="100%" fill="url(#reel-coral-glow)"/>' +
     particleField +
     motionBed +
+    topicIcon +
     createBrandMark(width, height, theme.accent) +
     maskedVisual +
     createCaptionVisual(themedScene, width, height, localFrame, fps, templateId) +
