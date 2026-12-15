@@ -35,7 +35,7 @@ test("renders image-backed scenes with a transparent composition base and readab
   const svg = createFrameSvg(manifest, 12, true);
 
   assert.equal(svg.includes('fill="url(#reel-base)"'), false);
-  assert.equal(svg.includes('fill-opacity=".70"'), true);
+  assert.equal(svg.includes('fill-opacity=".13"'), true, "Image scenes should retain visible photo detail under a light template tint.");
   assert.match(svg, /Image-backed/);
   assert.match(svg, /scene/);
 });
@@ -117,7 +117,7 @@ test("uses the supplied official Anithium logo without changing its geometry", (
   const svg = createFrameSvg(manifest, 60);
   assert.match(svg, /id="anithium-official-logo"/);
   assert.match(svg, /M 540 389 L 618 524/);
-  assert.match(svg, /fill="#75C6B5"/);
+  assert.match(svg, /fill="#D9F247"/, "The official logo should use the selected default template accent.");
   assert.ok(svg.includes('transform="translate(76 106) scale(0.0691)"'));
   assert.doesNotMatch(svg, /id="anithium-monogram"/);
   assert.doesNotMatch(svg, /ANITHIUM \/ MOTION SYSTEM/);
@@ -311,7 +311,7 @@ test("does not draw an empty caption box when narration is blank", () => {
 test("uses one large primary headline hierarchy across visual types", () => {
   for (const visualType of ["KINETIC_TYPOGRAPHY", "ANIMATED_INTERFACE", "DIAGRAM", "OBJECT_ANIMATION", "IMAGE", "VIDEO"] as const) {
     const svg = renderScene(visualType);
-    assert.match(svg, /font-size="(?:60|69)"/, visualType + " should render a dominant headline.");
+    assert.match(svg, /font-size="(?:60|69|99(?:\.\\d+)?)"/, visualType + " should render a dominant headline.");
   }
 });
 
