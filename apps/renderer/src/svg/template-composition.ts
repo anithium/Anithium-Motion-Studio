@@ -139,8 +139,10 @@ export function createTemplateTitle(
   height: number,
   localFrame: number,
   fps: number,
+  visualDirection = "",
 ): string {
   const theme = getVisualTemplate(templateId);
+  const titleMotion = /TITLE_MOTION:\s*(WORD_STAGGER|TYPE_ON|POP_BURST|ROTATE_IN|FLIP_UP|SLIDE_UP)/i.exec(visualDirection)?.[1]?.toUpperCase() ?? "WORD_STAGGER";
   const words = headline.trim().split(/\s+/).filter(Boolean);
   const typeSize = templateId === "POP_BRUTALIST" ? width * .105
     : templateId === "PAPER_CUT" || templateId === "MINIMAL_MONO" || templateId === "MAGAZINE_COLLAGE" ? width * .084
@@ -166,7 +168,14 @@ export function createTemplateTitle(
   const title = lines.slice(0, 3).map((line, index) => {
     const delay = index * Math.max(2, Math.round(fps * .07));
     const lineProgress = clamp((localFrame - delay) / Math.max(1, fps * .28), 0, 1);
-    return '<tspan x="' + x.toFixed(1) + '" dy="' + (index === 0 ? 0 : lineHeight) + '" opacity="' + lineProgress.toFixed(3) + '" >' + escapeText(line) + '</tspan>';
+    const visibleLine = titleMotion === "TYPE_ON"
+      ? Array.from(line).slice(0, Math.max(1, Math.ceil(line.length * lineProgress))).join("")
+      : line;
+    const offset = titleMotion === "SLIDE_UP" ? (1 - lineProgress) * fontSize * .55 : (1 - lineProgress) * fontSize * .16;
+    const scale = titleMotion === "POP_BURST" ? .72 + .28 * lineProgress
+      : titleMotion === "FLIP_UP" ? Math.max(.06, lineProgress) : 1;
+    const rotation = titleMotion === "ROTATE_IN" ? (1 - lineProgress) * -7 : 0;
+    return '<tspan x="' + x.toFixed(1) + '" dy="' + (index === 0 ? 0 : lineHeight) + '" opacity="' + lineProgress.toFixed(3) + '" transform="translate(0 ' + offset.toFixed(1) + ') rotate(' + rotation.toFixed(1) + ') scale(1 ' + scale.toFixed(3) + ')">' + escapeText(visibleLine) + '</tspan>';
   }).join("");
   const baseY = y + (1 - entrance) * fontSize * .35;
   const bodyMarkup = body
@@ -178,7 +187,7 @@ export function createTemplateTitle(
     : templateId === "MAGAZINE_COLLAGE" ? "FEATURE / "
     : "";
   return '<g id="template-title" opacity="' + entrance.toFixed(3) + '">' +
-    '<text x="' + x.toFixed(1) + '" y="' + baseY.toFixed(1) + '" text-anchor="' + anchor + '" fill="' + theme.text + '" font-family="' + theme.fontFamily + '" font-size="' + fontSize.toFixed(1) + '" font-weight="' + (templateId === "PAPER_CUT" || templateId === "MINIMAL_MONO" ? "700" : "900") + '" letter-spacing="' + (templateId === "TERMINAL_GREEN" ? "0" : "-1.5") + '">' +
+    '<text x="' + x.toFixed(1) + '" y="' + baseY.toFixed(1) + '" text-anchor="' + anchor + '" fill="' + theme.text + '" font-family="' + theme.fontFamily + '" font-size="' + fontSize.toFixed(1) + '" font-weight="' + (templateId === "PAPER_CUT" || templateId === "MINIMAL_MONO" ? "700" : "900") + '" letter-spacing="' + (templateId === "TERMINAL_GREEN" ? "0" : "-1.5") + '" data-title-motion="' + titleMotion + '">' +
     '<tspan fill="' + theme.accent + '">' + marker + '</tspan>' + title + '</text>' + bodyMarkup + '</g>';
 }
 
