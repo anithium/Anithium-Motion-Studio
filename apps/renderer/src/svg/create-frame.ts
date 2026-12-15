@@ -80,7 +80,7 @@ function createKineticVisual(
   fps: number,
   templateId: VisualTemplateId,
 ): string {
-  return createTemplateTitle(templateId, scene.headline, scene.body, width, height, localFrame, fps) +
+  return createTemplateTitle(templateId, scene.headline, scene.body, width, height, localFrame, fps, scene.visualDirection ?? "") +
     createTemplateDivider(templateId, width, height, localFrame, fps);
 }
 
