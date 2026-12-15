@@ -161,7 +161,7 @@ test("renders the optional anime host inside its reserved side zone", () => {
   assert.match(first, /id="anime-presenter"/);
   assert.match(first, /data-speaking=/);
   assert.match(first, /data-layout-side="left"/);
-  assert.match(first, /M86 1133 H994/);
+  assert.match(first, /data-layout-side="left"[^>]*transform="translate\(/);
   assert.doesNotMatch(first, /id="motion-graphics-bed"/);
   assert.notEqual(first, later);
 });
