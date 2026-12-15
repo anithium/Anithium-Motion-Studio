@@ -430,7 +430,7 @@ export function createPresenterCharacter(
   const y = Math.round(height * 0.35 + bob);
 
   return '<g id="anime-presenter" data-speaking="' + (speaking ? "true" : "false") +
-    '" data-viseme="' + viseme.toLowerCase() + '" data-gesture="' + (emphasis && speaking ? "emphasis" : speaking ? "talking" : "rest") +
+    '" data-layout-side="left" data-viseme="' + viseme.toLowerCase() + '" data-gesture="' + (emphasis && speaking ? "emphasis" : speaking ? "talking" : "rest") +
     '" opacity="' + enter.toFixed(3) + '" transform="translate(' + x + " " + y + ') scale(' + (0.78 + 0.04 * enter).toFixed(3) + ')">' +
     '<ellipse cx="144" cy="520" rx="85" ry="12" fill="#02080D" opacity=".45"/>' +
     '<path d="M80 250 Q94 222 119 218 L167 218 Q196 225 211 256 L233 429 Q221 471 188 480 L91 480 Q59 465 58 429 Z" fill="#102E43" stroke="#75C6B5" stroke-width="4"/>' +
