@@ -1055,7 +1055,7 @@ export default function ProjectDetailsPage() {
           </label>
           </div>
         </div>
-        <p className="asset-intro">AI can create scene visuals, transparent foreground elements and original audio, or find commercially usable licensed imagery automatically. Manual uploads remain optional, and each acquired asset is saved with its source or generation details.</p>
+        <p className="asset-intro">Your uploaded images and videos are matched to scenes when you run Auto-create visuals or Auto-produce MP4. New uploads can replace backgrounds added automatically; manually selected scene media is preserved. For exact control, choose a file in that scene’s Background image selector. AI-generated visuals and licensed discovery fill scenes that still need media.</p>
         <div className="asset-source-fields">
           <label className="field-label">
             Asset licence
