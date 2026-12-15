@@ -244,7 +244,7 @@ export function createKineticNarration(
   const theme = getVisualTemplate(templateId);
   const direction = scene.visualDirection?.toUpperCase() ?? "";
   const hostMode = /PRESENTER_MODE:\s*ANIME_HOST/i.test(direction);
-  const fontSize = clamp(Math.round(width * (hostMode ? .035 : .045)), 36, 54);
+  const fontSize = clamp(Math.round(width * (hostMode ? .047 : .05)), 42, 58);
   const captionWidth = width * .86;
   const maxLines = 2;
   let segmentText = "";
