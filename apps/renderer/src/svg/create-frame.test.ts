@@ -311,7 +311,7 @@ test("does not draw an empty caption box when narration is blank", () => {
 test("uses one large primary headline hierarchy across visual types", () => {
   for (const visualType of ["KINETIC_TYPOGRAPHY", "ANIMATED_INTERFACE", "DIAGRAM", "OBJECT_ANIMATION", "IMAGE", "VIDEO"] as const) {
     const svg = renderScene(visualType);
-    assert.match(svg, /font-size="(?:60|69|99(?:\.\\d+)?)"/, visualType + " should render a dominant headline.");
+    assert.match(svg, /font-size="(?:60|69|99(?:[.][0-9]+)?)"/, visualType + " should render a dominant headline.");
   }
 });
 
