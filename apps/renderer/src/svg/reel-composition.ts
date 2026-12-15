@@ -243,7 +243,7 @@ export function createKineticNarration(
   if (!narration) return "";
   const theme = getVisualTemplate(templateId);
   const direction = scene.visualDirection?.toUpperCase() ?? "";
-  const hostMode = /PRESENTER_MODE:\\s*ANIME_HOST/i.test(direction);
+  const hostMode = /PRESENTER_MODE:\s*ANIME_HOST/i.test(direction);
   const fontSize = clamp(Math.round(width * (hostMode ? .035 : .045)), 36, 54);
   const captionWidth = width * .86;
   const maxLines = 2;
@@ -266,12 +266,12 @@ export function createKineticNarration(
     );
   } else {
     const segments = splitNarration(narration);
-    const totalWords = segments.reduce((sum, item) => sum + item.split(/\\s+/).length, 0);
+    const totalWords = segments.reduce((sum, item) => sum + item.split(/\s+/).length, 0);
     const wordProgress = clamp((localFrame + 1) / scene.durationFrames, 0, .999) * totalWords;
     let passedWords = 0;
     segmentIndex = Math.max(0, segments.length - 1);
     for (let index = 0; index < segments.length; index += 1) {
-      const count = segments[index]?.split(/\\s+/).length ?? 0;
+      const count = segments[index]?.split(/\s+/).length ?? 0;
       if (wordProgress < passedWords + count) {
         segmentIndex = index;
         segmentProgress = clamp((wordProgress - passedWords) / Math.max(1, count), 0, .999);
@@ -282,7 +282,7 @@ export function createKineticNarration(
     segmentText = segments[segmentIndex] ?? "";
   }
 
-  const words = segmentText.split(/\\s+/).filter(Boolean);
+  const words = segmentText.split(/\s+/).filter(Boolean);
   if (words.length === 0) return "";
   const visibleWords = Math.max(1, Math.min(words.length, Math.ceil(segmentProgress * words.length)));
   const visible = words.slice(0, visibleWords);
@@ -383,7 +383,7 @@ export function createPresenterCharacter(
     }
   } else {
     const narration = scene.narration?.trim() ?? "";
-    const words = narration.split(/\\s+/).filter(Boolean);
+    const words = narration.split(/\s+/).filter(Boolean);
     const estimatedSpeechDuration = Math.min(scene.durationFrames / fps, words.length / 2.55);
     if (narration && estimatedSpeechDuration > 0 && time < estimatedSpeechDuration) {
       speechText = narration;
@@ -464,7 +464,15 @@ export function createPresenterCharacter(
 }
 
 
-export function createMotionGraphicsBed(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
+export function createMotionGraphicsBed(
+  scene: RenderScene,
+  width: number,
+  height: number,
+  localFrame: number,
+  fps: number,
+  templateId: VisualTemplateId = "NOIR_EDITORIAL",
+): string {
+  const theme = getVisualTemplate(templateId);
   const direction = scene.visualDirection?.toUpperCase() ?? "";
   const style = direction.includes("MOTION_STYLE: TECH_EXPLAINER") ? "TECH_EXPLAINER"
     : direction.includes("MOTION_STYLE: DATA_STORY") ? "DATA_STORY"
@@ -483,10 +491,10 @@ export function createMotionGraphicsBed(scene: RenderScene, width: number, heigh
   const centerY = Math.round(height * (.405 + random() * .045));
   const scale = Math.min(width, height);
   const phase = (localFrame / fps) * intensity;
-  const teal = "#75C6B5";
-  const amber = "#F0B86D";
-  const coral = "#F17D78";
-  const paper = "#F4F6F7";
+  const teal = scene.accentColor ?? theme.accent;
+  const amber = theme.accentWarm;
+  const coral = theme.accentAlt;
+  const paper = theme.text;
   const entrance = easeOut((localFrame - Math.round(fps * .16)) / Math.max(1, Math.round(fps * .58)));
   const presetId = (/ASSET_PRESET:\s*([a-z-]+)/i.exec(direction)?.[1] ?? "").toLowerCase();
   const presetOpacity = (.2 + .8 * entrance).toFixed(2);
@@ -840,7 +848,7 @@ export function createSceneTransition(
     MAGAZINE_COLLAGE: "WIPE",
     MINIMAL_MONO: "WIPE",
   };
-  const transition = /SCENE_TRANSITION:\\s*([A-Z_]+)/i.exec(direction)?.[1]?.toUpperCase() ?? defaultTransitions[templateId];
+  const transition = /SCENE_TRANSITION:\s*([A-Z_]+)/i.exec(direction)?.[1]?.toUpperCase() ?? defaultTransitions[templateId];
   if (transition === "CUT") return "";
 
   const durationFrames = Math.max(1, Math.round(fps * .45));
@@ -907,7 +915,7 @@ export function createParticleField(
   templateId: VisualTemplateId = "NOIR_EDITORIAL",
 ): string {
   const theme = getVisualTemplate(templateId);
-  const mode = /PARTICLE_MODE:\\s*(DUST|DIGITAL|SPARKS)/i.exec(scene.visualDirection ?? "")?.[1]?.toUpperCase() ?? "NONE";
+  const mode = /PARTICLE_MODE:\s*(DUST|DIGITAL|SPARKS)/i.exec(scene.visualDirection ?? "")?.[1]?.toUpperCase() ?? "NONE";
   if (mode === "NONE") return "";
 
   const seed = hashSceneSeed(scene.id + "|particles|" + mode);
