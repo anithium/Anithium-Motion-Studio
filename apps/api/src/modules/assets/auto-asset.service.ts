@@ -108,7 +108,7 @@ export async function autoDiscoverProjectAssets(projectId: string) {
   const unusedUploads = [...availableUploads];
 
   const scoreAssetForScene = (assetName: string, scene: { title: string; headline: string | null; body: string | null; narration: string }) => {
-    const normalise = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").split(/\\s+/).filter((word) => word.length > 2);
+    const normalise = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").split(/\s+/).filter((word) => word.length > 2);
     const assetWords = new Set(normalise(assetName));
     const sceneWords = new Set(normalise([scene.title, scene.headline ?? "", scene.body ?? "", scene.narration].join(" ")));
     let score = 0;
