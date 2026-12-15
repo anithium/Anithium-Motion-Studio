@@ -128,7 +128,7 @@ export function createTemplateBackground(
   }
 
   return '<g id="template-atmosphere" data-template="' + escapeText(templateId) + '">' +
-    baseRect + motif + imageScrim + '</g>';
+    baseRect + imageScrim + motif + '</g>';
 }
 
 export function createTemplateTitle(
