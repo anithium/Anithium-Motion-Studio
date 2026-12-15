@@ -159,7 +159,7 @@ export function createTemplateTitle(
     } else current = candidate;
   }
   if (current) lines.push(current);
-  const fontSize = Math.min(typeSize, width * .092);
+  const fontSize = Math.min(typeSize, width * .092, height * .105);
   const lineHeight = Math.round(fontSize * 1.08);
   const x = templateId === "NOIR_EDITORIAL" || templateId === "TERMINAL_GREEN" ? width * .09 : width * .5;
   const anchor = templateId === "NOIR_EDITORIAL" || templateId === "TERMINAL_GREEN" ? "start" : "middle";
