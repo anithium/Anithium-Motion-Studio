@@ -137,7 +137,8 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     ));
   }
 
-  function getSceneBackgrounds(scene: typeof project.scenes[number]) {
+  type ProjectSceneWithAssets = NonNullable<typeof project>["scenes"][number];
+  function getSceneBackgrounds(scene: ProjectSceneWithAssets) {
     const visualLayerAssetIds = getVisualLayerAssetIds(scene);
     return scene.assets.filter((assignment) =>
       (assignment.asset.type === "IMAGE" || assignment.asset.type === "VIDEO") &&
