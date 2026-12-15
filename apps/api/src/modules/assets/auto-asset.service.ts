@@ -384,7 +384,9 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     return typeof source === "object" && source !== null &&
       !Array.isArray(source) && (source as Record<string, unknown>).license === "AI_GENERATED";
   }).length;
-  const discoveredCountAdded = added.length - generatedCountAdded;
+  const manualUploadIds = new Set(manualAssignments.map((item) => item.assetId));
+  const uploadedCountAdded = added.filter((item) => manualUploadIds.has(item.asset.id)).length;
+  const discoveredCountAdded = added.length - generatedCountAdded - uploadedCountAdded;
   for (const item of acquired) {
     if (!attachedSet.has(item.assetId)) {
       skipped.push({
@@ -402,6 +404,7 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     generatedCount: generatedCountAdded,
     discoveredCount: discoveredCountAdded,
     message: added.length + " scene visual" + (added.length === 1 ? " was" : "s were") +
-      " added (" + generatedCountAdded + " AI-generated, " + discoveredCountAdded + " licensed).",
+      " added (" + uploadedCountAdded + " existing uploads reused, " + generatedCountAdded +
+      " AI-generated, " + discoveredCountAdded + " licensed downloads).",
   };
 }
