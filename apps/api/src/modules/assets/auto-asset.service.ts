@@ -115,7 +115,7 @@ export async function autoDiscoverProjectAssets(projectId: string) {
         include: {
           assets: {
             where: { asset: { deletedAt: null } },
-            include: { asset: { select: { id: true, type: true } } },
+            include: { asset: { select: { id: true, type: true, metadata: true } } },
           },
         },
       },
@@ -127,9 +127,30 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     throw new AppError(422, "PROJECT_HAS_NO_SCENES", "Generate or add scenes before discovering visual assets.");
   }
 
-  const scenesNeedingVisuals = project.scenes.filter((scene) =>
-    !scene.assets.some((assignment) => assignment.asset.type === "IMAGE" || assignment.asset.type === "VIDEO"),
-  );
+  function getVisualLayerAssetIds(scene: { visualLayers: unknown }): Set<string> {
+    if (!Array.isArray(scene.visualLayers)) return new Set();
+    return new Set(scene.visualLayers.flatMap((layer) =>
+      typeof layer === "object" && layer !== null && !Array.isArray(layer) &&
+      typeof (layer as Record<string, unknown>).assetId === "string"
+        ? [(layer as Record<string, unknown>).assetId as string]
+        : [],
+    ));
+  }
+
+  function getSceneBackgrounds(scene: typeof project.scenes[number]) {
+    const visualLayerAssetIds = getVisualLayerAssetIds(scene);
+    return scene.assets.filter((assignment) =>
+      (assignment.asset.type === "IMAGE" || assignment.asset.type === "VIDEO") &&
+      !visualLayerAssetIds.has(assignment.assetId),
+    );
+  }
+
+  const scenesNeedingVisuals = project.scenes.filter((scene) => getSceneBackgrounds(scene).length === 0);
+  const scenesEligibleForUploads = project.scenes.filter((scene) => {
+    const existingBackgrounds = getSceneBackgrounds(scene);
+    return existingBackgrounds.length === 0 ||
+      existingBackgrounds.some((assignment) => isAutoAcquiredVisual(assignment.asset.metadata));
+  });
   const assignedAssetIds = new Set(project.scenes.flatMap((scene) => scene.assets.map((assignment) => assignment.assetId)));
   const availableUploads = project.assets.filter((asset) => !assignedAssetIds.has(asset.id) && isUserProvidedVisual(asset.metadata));
   const manualAssignments: AcquiredSceneAsset[] = [];
@@ -144,7 +165,7 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     return score;
   };
 
-  for (const scene of scenesNeedingVisuals) {
+  for (const scene of scenesEligibleForUploads) {
     if (unusedUploads.length === 0) break;
     const ranked = unusedUploads
       .map((asset, index) => ({ asset, index, score: scoreAssetForScene(asset.originalName, scene) }))
