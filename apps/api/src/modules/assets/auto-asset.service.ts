@@ -77,6 +77,11 @@ export async function autoDiscoverProjectAssets(projectId: string) {
   const project = await prisma.project.findFirst({
     where: { id: projectId, archivedAt: null },
     include: {
+      assets: {
+        where: { deletedAt: null, type: { in: ["IMAGE", "VIDEO"] } },
+        orderBy: { createdAt: "asc" },
+        select: { id: true, type: true, originalName: true, mimeType: true, sizeBytes: true, metadata: true },
+      },
       scenes: {
         orderBy: { position: "asc" },
         include: {
@@ -97,6 +102,45 @@ export async function autoDiscoverProjectAssets(projectId: string) {
   const scenesNeedingVisuals = project.scenes.filter((scene) =>
     !scene.assets.some((assignment) => assignment.asset.type === "IMAGE" || assignment.asset.type === "VIDEO"),
   );
+  const assignedAssetIds = new Set(project.scenes.flatMap((scene) => scene.assets.map((assignment) => assignment.assetId)));
+  const availableUploads = project.assets.filter((asset) => !assignedAssetIds.has(asset.id));
+  const manualAssignments: AcquiredSceneAsset[] = [];
+  const unusedUploads = [...availableUploads];
+
+  const scoreAssetForScene = (assetName: string, scene: { title: string; headline: string | null; body: string | null; narration: string }) => {
+    const normalise = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").split(/\\s+/).filter((word) => word.length > 2);
+    const assetWords = new Set(normalise(assetName));
+    const sceneWords = new Set(normalise([scene.title, scene.headline ?? "", scene.body ?? "", scene.narration].join(" ")));
+    let score = 0;
+    for (const word of assetWords) if (sceneWords.has(word)) score += word.length > 5 ? 3 : 1;
+    return score;
+  };
+
+  for (const scene of scenesNeedingVisuals) {
+    if (unusedUploads.length === 0) break;
+    const ranked = unusedUploads
+      .map((asset, index) => ({ asset, index, score: scoreAssetForScene(asset.originalName, scene) }))
+      .sort((left, right) => right.score - left.score || left.index - right.index);
+    const selected = ranked[0]?.asset;
+    if (!selected) continue;
+    unusedUploads.splice(unusedUploads.findIndex((asset) => asset.id === selected.id), 1);
+    manualAssignments.push({
+      sceneId: scene.id,
+      sceneTitle: scene.title,
+      assetId: selected.id,
+      asset: {
+        id: selected.id,
+        originalName: selected.originalName,
+        type: selected.type,
+        mimeType: selected.mimeType,
+        sizeBytes: Number(selected.sizeBytes),
+        metadata: selected.metadata,
+      },
+    });
+  }
+
+  const manuallyAssignedSceneIds = new Set(manualAssignments.map((item) => item.sceneId));
+  const scenesForDiscovery = scenesNeedingVisuals.filter((scene) => !manuallyAssignedSceneIds.has(scene.id));
   const skipped: SkippedScene[] = project.scenes
     .filter((scene) => !scenesNeedingVisuals.some((candidate) => candidate.id === scene.id))
     .map((scene) => ({
@@ -109,8 +153,8 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     return { added: [], skipped, provider: "Auto Asset Engine", generatedCount: 0, discoveredCount: 0, message: "All scenes already have a visual asset." };
   }
 
-  const eligibleScenes = scenesNeedingVisuals.slice(0, 12);
-  for (const scene of scenesNeedingVisuals.slice(12)) {
+  const eligibleScenes = scenesForDiscovery.slice(0, 12);
+  for (const scene of scenesForDiscovery.slice(12)) {
     skipped.push({
       sceneId: scene.id,
       sceneTitle: scene.title,
@@ -132,9 +176,10 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     project.aspectRatio as "9:16" | "16:9" | "1:1",
   );
   const planByScene = new Map(plans.map((plan) => [plan.sceneId, plan]));
-  const acquired: AcquiredSceneAsset[] = [];
+  const acquired: AcquiredSceneAsset[] = [...manualAssignments];
   const usedCandidateIds = new Set<string>();
   const providersUsed = new Set<string>();
+  if (manualAssignments.length > 0) providersUsed.add("Project Uploads");
   let generatedCount = 0;
 
   for (const scene of eligibleScenes) {
