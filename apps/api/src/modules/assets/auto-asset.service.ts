@@ -56,6 +56,16 @@ function createGeneratedAssetFilename(title: string, mimeType: string): string {
   return slug + "-gemini" + imageExtension(mimeType);
 }
 
+function isAutoAcquiredVisual(metadata: unknown): boolean {
+  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return false;
+  const source = (metadata as Record<string, unknown>).source;
+  if (typeof source !== "object" || source === null || Array.isArray(source)) return false;
+  const details = source as Record<string, unknown>;
+  return details.license === "AI_GENERATED" ||
+    (typeof details.provider === "string" && details.provider.length > 0) ||
+    (typeof details.model === "string" && details.model.length > 0);
+}
+
 async function removeUnattachedAssets(assetIds: string[]) {
   if (assetIds.length === 0) return;
   const records = await prisma.mediaAsset.findMany({
@@ -298,6 +308,8 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     return { added: [], skipped, provider: "Auto Asset Engine", generatedCount: 0, discoveredCount: 0, message: "No new visuals were added." };
   }
 
+  const manualUploadIds = new Set(manualAssignments.map((item) => item.assetId));
+  let replacedAutomatedBackgrounds = 0;
   let attachedIds: string[];
   try {
     attachedIds = await prisma.$transaction(async (transaction) => {
@@ -309,18 +321,46 @@ export async function autoDiscoverProjectAssets(projectId: string) {
 
       const attached: string[] = [];
       for (const item of acquired) {
-        const lockedScene = await transaction.$queryRawUnsafe<Array<{ id: string }>>(
-          'SELECT "id" FROM "Scene" WHERE "id" = $1 AND "projectId" = $2 FOR UPDATE',
+        const lockedScenes = await transaction.$queryRawUnsafe<Array<{ id: string; visualLayers: unknown }>>(
+          'SELECT "id", "visualLayers" FROM "Scene" WHERE "id" = $1 AND "projectId" = $2 FOR UPDATE',
           item.sceneId,
           projectId,
         );
-        if (lockedScene.length === 0) continue;
+        const lockedScene = lockedScenes[0];
+        if (!lockedScene) continue;
 
-        const existingVisual = await transaction.sceneAsset.findFirst({
+        const visualLayerAssetIds = new Set(
+          Array.isArray(lockedScene.visualLayers)
+            ? lockedScene.visualLayers.flatMap((layer) =>
+                typeof layer === "object" && layer !== null && !Array.isArray(layer) &&
+                typeof (layer as Record<string, unknown>).assetId === "string"
+                  ? [(layer as Record<string, unknown>).assetId as string]
+                  : [],
+              )
+            : [],
+        );
+        const existingVisuals = await transaction.sceneAsset.findMany({
           where: { sceneId: item.sceneId, asset: { deletedAt: null, type: { in: ["IMAGE", "VIDEO"] } } },
-          select: { id: true },
+          select: {
+            id: true,
+            assetId: true,
+            asset: { select: { metadata: true } },
+          },
         });
-        if (existingVisual) continue;
+        const existingBackground = existingVisuals.find((assignment) => !visualLayerAssetIds.has(assignment.assetId));
+
+        if (existingBackground) {
+          const isIncomingManualUpload = manualUploadIds.has(item.assetId);
+          const canReplaceAutomaticBackground =
+            isIncomingManualUpload && isAutoAcquiredVisual(existingBackground.asset.metadata);
+          if (!canReplaceAutomaticBackground) continue;
+
+          // A user upload takes precedence over an automatically generated or
+          // stock-discovered background. Existing user-selected media and
+          // transparent visual-layer assignments are never replaced.
+          await transaction.sceneAsset.delete({ where: { id: existingBackground.id } });
+          replacedAutomatedBackgrounds += 1;
+        }
 
         const position = await transaction.sceneAsset.count({ where: { sceneId: item.sceneId } });
         await transaction.sceneAsset.create({ data: { sceneId: item.sceneId, assetId: item.assetId, position } });
@@ -384,7 +424,6 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     return typeof source === "object" && source !== null &&
       !Array.isArray(source) && (source as Record<string, unknown>).license === "AI_GENERATED";
   }).length;
-  const manualUploadIds = new Set(manualAssignments.map((item) => item.assetId));
   const uploadedCountAdded = added.filter((item) => manualUploadIds.has(item.asset.id)).length;
   const discoveredCountAdded = added.length - generatedCountAdded - uploadedCountAdded;
   for (const item of acquired) {
@@ -405,6 +444,8 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     discoveredCount: discoveredCountAdded,
     message: added.length + " scene visual" + (added.length === 1 ? " was" : "s were") +
       " added (" + uploadedCountAdded + " existing uploads reused, " + generatedCountAdded +
-      " AI-generated, " + discoveredCountAdded + " licensed downloads).",
+      " AI-generated, " + discoveredCountAdded + " licensed downloads" +
+      (replacedAutomatedBackgrounds > 0 ? "; " + replacedAutomatedBackgrounds + " automatic background" +
+        (replacedAutomatedBackgrounds === 1 ? " replaced" : "s replaced") + " with your uploads" : "") + ").",
   };
 }
