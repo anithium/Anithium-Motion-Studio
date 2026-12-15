@@ -201,7 +201,7 @@ export function createTopicIcon(
   templateId: VisualTemplateId,
 ): string {
   const theme = getVisualTemplate(templateId);
-  const subject = [scene.title, scene.headline, scene.body, scene.narration, scene.visualDirection]
+  const subject = [scene.headline, scene.body, scene.narration, scene.visualDirection]
     .filter(Boolean).join(" ").toLowerCase();
   const iconPath = /security|cyber|threat|attack|protect|shield|firewall|malware|risk/.test(subject)
     ? '<path d="M32 5 L53 13 V29 C53 43 44 54 32 60 C20 54 11 43 11 29 V13 Z" fill="none" stroke="' + theme.accent + '" stroke-width="4" stroke-linejoin="round"/><path d="M21 32 L28 39 L44 23" fill="none" stroke="' + theme.accentAlt + '" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>'
