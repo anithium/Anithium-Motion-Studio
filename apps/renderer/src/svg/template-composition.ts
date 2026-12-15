@@ -1,4 +1,4 @@
-import { getVisualTemplate, type VisualTemplateId } from "@anithium/shared";
+import { getVisualTemplate, type RenderScene, type VisualTemplateId } from "@anithium/shared";
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -180,6 +180,44 @@ export function createTemplateTitle(
   return '<g id="template-title" opacity="' + entrance.toFixed(3) + '">' +
     '<text x="' + x.toFixed(1) + '" y="' + baseY.toFixed(1) + '" text-anchor="' + anchor + '" fill="' + theme.text + '" font-family="' + theme.fontFamily + '" font-size="' + fontSize.toFixed(1) + '" font-weight="' + (templateId === "PAPER_CUT" || templateId === "MINIMAL_MONO" ? "700" : "900") + '" letter-spacing="' + (templateId === "TERMINAL_GREEN" ? "0" : "-1.5") + '">' +
     '<tspan fill="' + theme.accent + '">' + marker + '</tspan>' + title + '</text>' + bodyMarkup + '</g>';
+}
+
+
+export function createTopicIcon(
+  scene: RenderScene,
+  width: number,
+  height: number,
+  localFrame: number,
+  fps: number,
+  templateId: VisualTemplateId,
+): string {
+  const theme = getVisualTemplate(templateId);
+  const subject = [scene.title, scene.headline, scene.body, scene.narration, scene.visualDirection]
+    .filter(Boolean).join(" ").toLowerCase();
+  const iconPath = /security|cyber|threat|attack|protect|shield|firewall|malware|risk/.test(subject)
+    ? '<path d="M32 5 L53 13 V29 C53 43 44 54 32 60 C20 54 11 43 11 29 V13 Z" fill="none" stroke="' + theme.accent + '" stroke-width="4" stroke-linejoin="round"/><path d="M21 32 L28 39 L44 23" fill="none" stroke="' + theme.accentAlt + '" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>'
+    : /database|sql|postgres|mongo|storage|data store/.test(subject)
+      ? '<ellipse cx="32" cy="14" rx="21" ry="8" fill="none" stroke="' + theme.accent + '" stroke-width="4"/><path d="M11 14 V48 C11 58 53 58 53 48 V14 M11 30 C11 40 53 40 53 30 M11 45 C11 55 53 55 53 45" fill="none" stroke="' + theme.accent + '" stroke-width="4"/>'
+      : /network|node|distributed|connected|graph|pipeline/.test(subject)
+        ? '<path d="M15 17 L47 14 L50 47 L17 50 Z M15 17 L50 47 M47 14 L17 50" fill="none" stroke="' + theme.accent + '" stroke-width="3"/><circle cx="15" cy="17" r="7" fill="' + theme.accentAlt + '"/><circle cx="47" cy="14" r="7" fill="' + theme.accent + '"/><circle cx="50" cy="47" r="7" fill="' + theme.accentWarm + '"/><circle cx="17" cy="50" r="7" fill="' + theme.accentAlt + '"/>'
+        : /artificial intelligence|\\bai\\b|agent|robot|automation|machine learning/.test(subject)
+          ? '<rect x="10" y="15" width="44" height="36" rx="10" fill="none" stroke="' + theme.accent + '" stroke-width="4"/><path d="M32 15 V7 M25 7 H39 M20 34 H21 M43 34 H44 M23 44 Q32 49 41 44" fill="none" stroke="' + theme.accentAlt + '" stroke-width="4" stroke-linecap="round"/><circle cx="23" cy="32" r="4" fill="' + theme.accentWarm + '"/><circle cx="41" cy="32" r="4" fill="' + theme.accentWarm + '"/>'
+          : /cloud|server|hosting|vps|infrastructure/.test(subject)
+            ? '<path d="M16 49 H48 C59 49 59 32 47 30 C43 16 24 13 18 27 C5 28 5 47 16 49 Z" fill="none" stroke="' + theme.accent + '" stroke-width="4" stroke-linejoin="round"/><path d="M25 36 V47 M39 36 V47" stroke="' + theme.accentAlt + '" stroke-width="4" stroke-linecap="round"/>'
+            : /code|developer|programming|api|javascript|typescript/.test(subject)
+              ? '<path d="M23 16 L9 32 L23 48 M41 16 L55 32 L41 48 M36 11 L28 53" fill="none" stroke="' + theme.accent + '" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
+              : /chart|metric|growth|revenue|percentage|statistics|analytics/.test(subject)
+                ? '<path d="M10 54 H55 M13 48 V35 H23 V48 M29 48 V24 H39 V48 M45 48 V12 H55 V48" fill="none" stroke="' + theme.accent + '" stroke-width="4" stroke-linejoin="round"/><path d="M13 26 L31 17 L49 21" fill="none" stroke="' + theme.accentAlt + '" stroke-width="3"/>'
+                : '<path d="M32 6 L38 25 L58 32 L38 39 L32 58 L26 39 L6 32 L26 25 Z" fill="none" stroke="' + theme.accent + '" stroke-width="4" stroke-linejoin="round"/><circle cx="32" cy="32" r="6" fill="' + theme.accentWarm + '"/>';
+
+  const size = Math.round(width * .125);
+  const x = Math.round(width * .82 - size / 2);
+  const y = Math.round(height * .19 - size / 2 + Math.sin(localFrame / Math.max(1, fps) * 1.2) * 6);
+  const enter = 1 - Math.pow(1 - clamp(localFrame / Math.max(1, fps * .36), 0, 1), 3);
+  return '<g id="topic-icon" data-topic-icon="auto" opacity="' + enter.toFixed(3) + '" transform="translate(' + x + ' ' + y + ') scale(' + (size / 64).toFixed(4) + ')">' +
+    '<circle cx="32" cy="32" r="31" fill="' + theme.surface + '" fill-opacity=".94" stroke="' + theme.accent + '" stroke-width="1.5"/>' +
+    '<circle cx="32" cy="32" r="25" fill="none" stroke="' + theme.accentAlt + '" stroke-opacity=".22" stroke-width="1.5" stroke-dasharray="3 5"/>' +
+    iconPath + '</g>';
 }
 
 export function createTemplateDivider(templateId: VisualTemplateId, width: number, height: number, localFrame: number, fps: number): string {
