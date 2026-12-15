@@ -22,6 +22,7 @@ export function createTemplateBackground(
   const pulse = 0.5 + 0.5 * Math.sin(time * 1.6 + sceneIndex * 0.7);
   const drift = Math.sin(time * 0.42 + sceneIndex) * width * 0.035;
   const diagonal = (time * width * 0.16) % (width * 1.4);
+  const baseRect = hasBackgroundImage ? "" : '<rect width="' + width + '" height="' + height + '" fill="' + theme.background + '"/>';
   const imageScrim = hasBackgroundImage
     ? '<rect width="' + width + '" height="' + height + '" fill="' + theme.background + '" fill-opacity="' + (templateId === "CINEMA_STILL" ? ".30" : ".13") + '"/>'
     : "";
@@ -127,8 +128,7 @@ export function createTemplateBackground(
   }
 
   return '<g id="template-atmosphere" data-template="' + escapeText(templateId) + '">' +
-    '<rect width="' + width + '" height="' + height + '" fill="' + theme.background + '"/>' +
-    motif + imageScrim + '</g>';
+    baseRect + motif + imageScrim + '</g>';
 }
 
 export function createTemplateTitle(
@@ -166,7 +166,6 @@ export function createTemplateTitle(
   const title = lines.slice(0, 3).map((line, index) => {
     const delay = index * Math.max(2, Math.round(fps * .07));
     const lineProgress = clamp((localFrame - delay) / Math.max(1, fps * .28), 0, 1);
-    const offset = (1 - lineProgress) * fontSize * .55;
     return '<tspan x="' + x.toFixed(1) + '" dy="' + (index === 0 ? 0 : lineHeight) + '" opacity="' + lineProgress.toFixed(3) + '" >' + escapeText(line) + '</tspan>';
   }).join("");
   const baseY = y + (1 - entrance) * fontSize * .35;
