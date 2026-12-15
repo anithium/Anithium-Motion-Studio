@@ -22,7 +22,7 @@ export function createTemplateBackground(
   const pulse = 0.5 + 0.5 * Math.sin(time * 1.6 + sceneIndex * 0.7);
   const drift = Math.sin(time * 0.42 + sceneIndex) * width * 0.035;
   const diagonal = (time * width * 0.16) % (width * 1.4);
-  const baseRect = hasBackgroundImage ? "" : '<rect width="' + width + '" height="' + height + '" fill="' + theme.background + '"/>';
+  const baseRect = hasBackgroundImage ? "" : '<rect width="' + width + '" height="' + height + '" fill="url(#reel-base)"/>';
   const imageScrim = hasBackgroundImage
     ? '<rect width="' + width + '" height="' + height + '" fill="' + theme.background + '" fill-opacity="' + (templateId === "CINEMA_STILL" ? ".30" : ".13") + '"/>'
     : "";
