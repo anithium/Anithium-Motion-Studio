@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
-import type { ProjectAudioLayerInput, ProjectSceneInput, ProjectStatusValue, ProjectVisualLayerInput } from "@anithium/shared";
+import { VISUAL_TEMPLATE_OPTIONS, type ProjectAudioLayerInput, type ProjectSceneInput, type ProjectStatusValue, type ProjectVisualLayerInput, type VisualTemplateId } from "@anithium/shared";
 import {
   archiveProject,
   getProject,
@@ -148,6 +148,9 @@ export default function ProjectDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [templateError, setTemplateError] = useState<string | null>(null);
+  const [templateNotice, setTemplateNotice] = useState<string | null>(null);
 
   const [projectFormOpen, setProjectFormOpen] = useState(false);
   const [projectTitle, setProjectTitle] = useState("");
@@ -453,6 +456,26 @@ export default function ProjectDetailsPage() {
 
   function removeSceneVisualLayer(id: string) {
     setSceneVisualLayers((current) => current.filter((layer) => layer.id !== id));
+  }
+
+  async function handleVisualTemplateChange(nextTemplate: VisualTemplateId) {
+    if (!project || savingTemplate || nextTemplate === project.visualTemplate || project.status === "ARCHIVED") return;
+    setSavingTemplate(true);
+    setTemplateError(null);
+    setTemplateNotice(null);
+    try {
+      await updateProject(projectId, {
+        expectedVersion: project.versions[0]?.version ?? 1,
+        visualTemplate: nextTemplate,
+      });
+      await refreshProject();
+      const selected = VISUAL_TEMPLATE_OPTIONS.find((item) => item.id === nextTemplate);
+      setTemplateNotice((selected?.name ?? "Visual template") + " is now active. New previews and MP4 renders will use this art direction.");
+    } catch (cause) {
+      setTemplateError(cause instanceof Error ? cause.message : "Unable to change the visual template.");
+    } finally {
+      setSavingTemplate(false);
+    }
   }
 
   async function handleProjectMetadataSave(event: FormEvent<HTMLFormElement>) {
@@ -909,6 +932,50 @@ export default function ProjectDetailsPage() {
 
       {error && <div className="error-panel"><strong>Action could not be completed.</strong><span>{error}</span></div>}
 
+      <section className="visual-template-panel">
+        <div className="visual-template-heading">
+          <div>
+            <p className="overline">ART DIRECTION / 10 DISTINCT SYSTEMS</p>
+            <h2>Choose your video template</h2>
+            <p>Each template changes the rendered colour system, typography, graphic language, caption treatment and scene transitions.</p>
+          </div>
+          <span className="visual-template-current">{savingTemplate ? "APPLYING…" : "ACTIVE / " + project.visualTemplate.replaceAll("_", " ")}</span>
+        </div>
+        {templateError && <div className="inline-error">{templateError}</div>}
+        {templateNotice && <div className="inline-success">{templateNotice}</div>}
+        <div className="visual-template-grid">
+          {VISUAL_TEMPLATE_OPTIONS.map((template) => {
+            const selected = project.visualTemplate === template.id;
+            return (
+              <button
+                className={"visual-template-card" + (selected ? " is-selected" : "")}
+                key={template.id}
+                type="button"
+                aria-pressed={selected}
+                disabled={savingTemplate || project.status === "ARCHIVED"}
+                onClick={() => void handleVisualTemplateChange(template.id)}
+              >
+                <span className="visual-template-preview" style={{ background: template.background, color: template.text, fontFamily: template.fontFamily }}>
+                  <span className="visual-template-preview-index" style={{ color: template.accent }}>AN / 0{VISUAL_TEMPLATE_OPTIONS.indexOf(template) + 1}</span>
+                  <span className="visual-template-preview-title">{template.id === "TERMINAL_GREEN" ? ">_ SYSTEM" : template.id === "PAPER_CUT" ? "CUT / PASTE" : template.id === "CINEMA_STILL" ? "FRAME ONE" : template.id === "DATA_LAB" ? "DATA / FLOW" : template.id === "ORBITAL_3D" ? "IN ORBIT" : template.id === "POP_BRUTALIST" ? "LOUD IDEA" : template.id === "MAGAZINE_COLLAGE" ? "THE SIGNAL" : template.id === "MINIMAL_MONO" ? "LESS / MORE" : template.id === "NEON_CYBER" ? "LIVE / NOW" : "NOIR / FORM"}</span>
+                  <span className="visual-template-preview-rule" style={{ background: template.accent }} />
+                  <span className="visual-template-preview-swatches">
+                    <i style={{ background: template.accent }} />
+                    <i style={{ background: template.accentAlt }} />
+                    <i style={{ background: template.accentWarm }} />
+                  </span>
+                </span>
+                <span className="visual-template-card-copy">
+                  <strong>{template.name}</strong>
+                  <small>{template.description}</small>
+                  <em>{selected ? "SELECTED" : "USE THIS TEMPLATE"}</em>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {projectFormOpen && (
         <form className="create-project-panel metadata-form" onSubmit={handleProjectMetadataSave}>
           <div className="panel-heading"><div><p className="overline">PROJECT SETTINGS</p><h2>Edit project details</h2></div></div>
@@ -938,6 +1005,7 @@ export default function ProjectDetailsPage() {
 
       <StoryboardGenerator
         projectId={projectId}
+        visualTemplate={project.visualTemplate}
         existingScenes={project.scenes}
         onApply={saveScenes}
         onProduce={handleAutoProduce}
