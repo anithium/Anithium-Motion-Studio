@@ -1021,6 +1021,7 @@ export default function ProjectDetailsPage() {
       />
 
       <SceneTimeline
+        visualTemplate={project.visualTemplate}
         scenes={project.scenes}
         width={project.width}
         height={project.height}
