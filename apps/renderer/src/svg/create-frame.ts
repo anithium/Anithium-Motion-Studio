@@ -345,7 +345,7 @@ export function createFrameSvg(manifest: RenderManifest, frame: number, hasBackg
 
   const backdrop = createTemplateBackground(templateId, width, height, localFrame, fps, sceneIndex, hasBackgroundImage);
   const presenter = themedScene.visualType === "KINETIC_TYPOGRAPHY" &&
-    /PRESENTER_MODE:\\s*ANIME_HOST/i.test(themedScene.visualDirection ?? "") &&
+    /PRESENTER_MODE:\s*ANIME_HOST/i.test(themedScene.visualDirection ?? "") &&
     themedScene.narration?.trim()
     ? createPresenterCharacter(width, height, localFrame, fps, themedScene)
     : "";
