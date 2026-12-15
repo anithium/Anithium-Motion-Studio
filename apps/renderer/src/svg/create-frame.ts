@@ -80,8 +80,9 @@ function createKineticVisual(
   fps: number,
   templateId: VisualTemplateId,
 ): string {
-  return createTemplateTitle(templateId, scene.headline, scene.body, width, height, localFrame, fps, scene.visualDirection ?? "") +
-    createTemplateDivider(templateId, width, height, localFrame, fps);
+  return '<g id="visual-kinetic-typography" data-template="' + templateId + '">' +
+    createTemplateTitle(templateId, scene.headline, scene.body, width, height, localFrame, fps, scene.visualDirection ?? "") +
+    createTemplateDivider(templateId, width, height, localFrame, fps) + "</g>";
 }
 
 function createInterfaceVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number, templateId: VisualTemplateId): string {
