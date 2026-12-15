@@ -197,7 +197,7 @@ function createDataGraphVisual(
 function createDiagramVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number, templateId: VisualTemplateId): string {
   const theme = getVisualTemplate(templateId);
   const accent = scene.accentColor ?? theme.accent;
-  const presetId = /ASSET_PRESET:\\s*([a-z-]+)/i.exec(scene.visualDirection ?? "")?.[1]?.toLowerCase() ?? "";
+  const presetId = /ASSET_PRESET:\s*([a-z-]+)/i.exec(scene.visualDirection ?? "")?.[1]?.toLowerCase() ?? "";
   if (presetId === "data-bars" || presetId === "metric-ring" || presetId === "signal-wave") {
     return createDataGraphVisual(scene, width, height, localFrame, fps, templateId, presetId);
   }
