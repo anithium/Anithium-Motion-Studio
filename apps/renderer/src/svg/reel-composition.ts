@@ -415,7 +415,7 @@ export function createPresenterCharacter(
           ? '<ellipse cx="143" cy="187" rx="7" ry="4" fill="#773E48"/>'
           : '<path d="M134 185 Q143 191 152 185" fill="none" stroke="#8D4C50" stroke-width="3" stroke-linecap="round"/>';
 
-  const emphasis = /\\b(important|critical|secure|security|threat|danger|protect|remember|never|always)\\b/i.test(speechText) || /[!?]/.test(speechText);
+  const emphasis = /\b(important|critical|secure|security|threat|danger|protect|remember|never|always)\b/i.test(speechText) || /[!?]/.test(speechText);
   const gestureBeat = speaking ? Math.sin(speechProgress * Math.PI) : 0;
   const bob = Math.sin(time * 4.2) * 2.2 + gestureBeat * (emphasis ? 3.8 : 1.6);
   const armAngle = Math.sin(time * 2.8) * 4 - 9 - gestureBeat * (emphasis ? 26 : 14);
