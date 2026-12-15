@@ -56,14 +56,32 @@ function createGeneratedAssetFilename(title: string, mimeType: string): string {
   return slug + "-gemini" + imageExtension(mimeType);
 }
 
-function isAutoAcquiredVisual(metadata: unknown): boolean {
-  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return false;
+function getAssetSourceDetails(metadata: unknown): Record<string, unknown> | null {
+  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return null;
   const source = (metadata as Record<string, unknown>).source;
-  if (typeof source !== "object" || source === null || Array.isArray(source)) return false;
-  const details = source as Record<string, unknown>;
-  return details.license === "AI_GENERATED" ||
+  return typeof source === "object" && source !== null && !Array.isArray(source)
+    ? source as Record<string, unknown>
+    : null;
+}
+
+function isAutoAcquiredVisual(metadata: unknown): boolean {
+  const details = getAssetSourceDetails(metadata);
+  if (!details) return false;
+  if (details.origin === "USER_UPLOAD") return false;
+  return details.origin === "AUTO_ACQUIRED" ||
+    details.license === "AI_GENERATED" ||
     (typeof details.provider === "string" && details.provider.length > 0) ||
     (typeof details.model === "string" && details.model.length > 0);
+}
+
+function isUserProvidedVisual(metadata: unknown): boolean {
+  const details = getAssetSourceDetails(metadata);
+  if (!details) return true;
+  if (details.origin === "USER_UPLOAD") return true;
+  if (details.origin === "AUTO_ACQUIRED") return false;
+  return details.license !== "AI_GENERATED" &&
+    !(typeof details.provider === "string" && details.provider.length > 0) &&
+    !(typeof details.model === "string" && details.model.length > 0);
 }
 
 async function removeUnattachedAssets(assetIds: string[]) {
@@ -113,7 +131,7 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     !scene.assets.some((assignment) => assignment.asset.type === "IMAGE" || assignment.asset.type === "VIDEO"),
   );
   const assignedAssetIds = new Set(project.scenes.flatMap((scene) => scene.assets.map((assignment) => assignment.assetId)));
-  const availableUploads = project.assets.filter((asset) => !assignedAssetIds.has(asset.id));
+  const availableUploads = project.assets.filter((asset) => !assignedAssetIds.has(asset.id) && isUserProvidedVisual(asset.metadata));
   const manualAssignments: AcquiredSceneAsset[] = [];
   const unusedUploads = [...availableUploads];
 
