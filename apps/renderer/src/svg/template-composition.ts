@@ -1,0 +1,199 @@
+import { getVisualTemplate, type VisualTemplateId } from "@anithium/shared";
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function escapeText(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+
+export function createTemplateBackground(
+  templateId: VisualTemplateId,
+  width: number,
+  height: number,
+  localFrame: number,
+  fps: number,
+  sceneIndex: number,
+  hasBackgroundImage = false,
+): string {
+  const theme = getVisualTemplate(templateId);
+  const time = localFrame / Math.max(1, fps);
+  const pulse = 0.5 + 0.5 * Math.sin(time * 1.6 + sceneIndex * 0.7);
+  const drift = Math.sin(time * 0.42 + sceneIndex) * width * 0.035;
+  const diagonal = (time * width * 0.16) % (width * 1.4);
+  const imageScrim = hasBackgroundImage
+    ? '<rect width="' + width + '" height="' + height + '" fill="' + theme.background + '" fill-opacity="' + (templateId === "CINEMA_STILL" ? ".30" : ".13") + '"/>'
+    : "";
+
+  let motif = "";
+  switch (templateId) {
+    case "NOIR_EDITORIAL":
+      motif =
+        '<path d="M0 ' + Math.round(height * .17) + ' H' + width + ' M0 ' + Math.round(height * .83) + ' H' + width + '" stroke="' + theme.text + '" stroke-opacity=".16" stroke-width="2"/>' +
+        '<path d="M' + Math.round(width * .84) + ' 0 L' + width + ' 0 L' + width + ' ' + Math.round(height * .22) + ' Z" fill="' + theme.accent + '" fill-opacity=".95"/>' +
+        '<rect x="' + Math.round(width * .07) + '" y="' + Math.round(height * .19) + '" width="' + Math.max(5, Math.round(width * .012)) + '" height="' + Math.round(height * .59) + '" fill="' + theme.accent + '"/>' +
+        '<text x="' + Math.round(width * .91) + '" y="' + Math.round(height * .91) + '" fill="' + theme.muted + '" font-family="Arial,sans-serif" font-size="' + Math.round(width * .025) + '" text-anchor="middle" letter-spacing="4">AN / ' + String(sceneIndex + 1).padStart(2, "0") + '</text>';
+      break;
+    case "NEON_CYBER":
+      motif =
+        '<defs><pattern id="template-grid" width="54" height="54" patternUnits="userSpaceOnUse"><path d="M54 0 H0 V54" fill="none" stroke="' + theme.accent + '" stroke-opacity=".13" stroke-width="1"/></pattern></defs>' +
+        '<rect width="' + width + '" height="' + height + '" fill="url(#template-grid)"/>' +
+        '<circle cx="' + Math.round(width * .78 + drift) + '" cy="' + Math.round(height * .34) + '" r="' + Math.round(width * (.16 + pulse * .025)) + '" fill="none" stroke="' + theme.accent + '" stroke-opacity=".22" stroke-width="3"/>' +
+        '<circle cx="' + Math.round(width * .78 + drift) + '" cy="' + Math.round(height * .34) + '" r="' + Math.round(width * .22) + '" fill="none" stroke="' + theme.accentAlt + '" stroke-opacity=".14" stroke-width="2" stroke-dasharray="8 16"/>' +
+        '<path d="M' + Math.round(width * .05) + ' ' + Math.round(height * .09) + ' H' + Math.round(width * .17) + ' M' + Math.round(width * .05) + ' ' + Math.round(height * .09) + ' V' + Math.round(height * .17) + ' M' + Math.round(width * .95) + ' ' + Math.round(height * .91) + ' H' + Math.round(width * .83) + ' M' + Math.round(width * .95) + ' ' + Math.round(height * .91) + ' V' + Math.round(height * .83) + '" stroke="' + theme.accent + '" stroke-width="5" fill="none"/>' +
+        '<path d="M0 ' + Math.round(height * (.22 + pulse * .38)) + ' H' + width + '" stroke="' + theme.accent + '" stroke-opacity=".11" stroke-width="2"/>';
+      break;
+    case "PAPER_CUT":
+      motif =
+        '<ellipse cx="' + Math.round(width * .84) + '" cy="' + Math.round(height * .25) + '" rx="' + Math.round(width * .22) + '" ry="' + Math.round(width * .22) + '" fill="' + theme.accentAlt + '" opacity=".96"/>' +
+        '<rect x="' + Math.round(width * .63) + '" y="' + Math.round(height * .62) + '" width="' + Math.round(width * .47) + '" height="' + Math.round(height * .2) + '" rx="6" fill="' + theme.accent + '" transform="rotate(-13 ' + Math.round(width * .86) + ' ' + Math.round(height * .72) + ')"/>' +
+        '<path d="M0 ' + Math.round(height * .88) + ' L' + Math.round(width * .54) + ' ' + Math.round(height * .78) + ' L' + Math.round(width * .66) + ' ' + height + ' H0 Z" fill="' + theme.accentWarm + '" opacity=".82"/>' +
+        '<path d="M' + Math.round(width * .07) + ' ' + Math.round(height * .13) + ' H' + Math.round(width * .34) + '" stroke="' + theme.text + '" stroke-width="8"/>' +
+        '<circle cx="' + Math.round(width * .12) + '" cy="' + Math.round(height * .83) + '" r="' + Math.round(width * .035) + '" fill="' + theme.accentAlt + '"/>';
+      break;
+    case "DATA_LAB": {
+      const vertical = Array.from({ length: 10 }, (_, index) => {
+        const x = Math.round((index / 9) * width);
+        return '<path d="M' + x + ' 0 V' + height + '" stroke="' + theme.muted + '" stroke-opacity=".12" stroke-width="1"/>';
+      }).join("");
+      const horizontal = Array.from({ length: 16 }, (_, index) => {
+        const y = Math.round((index / 15) * height);
+        return '<path d="M0 ' + y + ' H' + width + '" stroke="' + theme.muted + '" stroke-opacity=".12" stroke-width="1"/>';
+      }).join("");
+      const points = Array.from({ length: 8 }, (_, index) => {
+        const x = width * (.12 + index * .105);
+        const y = height * (.55 - .17 * Math.sin(index * .82 + time * .8) - index * .014);
+        return (index === 0 ? "M" : "L") + x.toFixed(1) + " " + y.toFixed(1);
+      }).join(" ");
+      motif = vertical + horizontal +
+        '<path d="' + points + '" fill="none" stroke="' + theme.accent + '" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".22"/>' +
+        '<circle cx="' + Math.round(width * .75) + '" cy="' + Math.round(height * .3) + '" r="' + Math.round(width * (.06 + pulse * .006)) + '" fill="none" stroke="' + theme.accentAlt + '" stroke-width="5" opacity=".26"/>' +
+        '<text x="' + Math.round(width * .87) + '" y="' + Math.round(height * .14) + '" fill="' + theme.muted + '" font-family="monospace" font-size="' + Math.round(width * .021) + '" text-anchor="end">DATA / LIVE</text>';
+      break;
+    }
+    case "TERMINAL_GREEN":
+      motif =
+        '<rect x="' + Math.round(width * .06) + '" y="' + Math.round(height * .13) + '" width="' + Math.round(width * .88) + '" height="' + Math.round(height * .72) + '" rx="22" fill="' + theme.surface + '" fill-opacity=".58" stroke="' + theme.accent + '" stroke-opacity=".26" stroke-width="2"/>' +
+        '<path d="M' + Math.round(width * .06) + ' ' + Math.round(height * .22) + ' H' + Math.round(width * .94) + '" stroke="' + theme.accent + '" stroke-opacity=".25"/>' +
+        '<circle cx="' + Math.round(width * .10) + '" cy="' + Math.round(height * .175) + '" r="6" fill="' + theme.accentWarm + '"/>' +
+        '<circle cx="' + Math.round(width * .125) + '" cy="' + Math.round(height * .175) + '" r="6" fill="' + theme.accentAlt + '"/>' +
+        '<circle cx="' + Math.round(width * .15) + '" cy="' + Math.round(height * .175) + '" r="6" fill="' + theme.accent + '"/>' +
+        '<path d="M' + Math.round(width * .08) + ' ' + Math.round(height * .87) + ' H' + Math.round(width * .92) + '" stroke="' + theme.accent + '" stroke-opacity=".20" stroke-dasharray="5 12"/>' +
+        '<rect x="' + Math.round(width * (.08 + (time * .24) % .78)) + '" y="' + Math.round(height * .89) + '" width="' + Math.round(width * .03) + '" height="5" fill="' + theme.accent + '"/>';
+      break;
+    case "CINEMA_STILL":
+      motif =
+        '<defs><radialGradient id="cinema-vignette"><stop offset="40%" stop-color="#000000" stop-opacity="0"/><stop offset="100%" stop-color="#000000" stop-opacity=".63"/></radialGradient></defs>' +
+        '<rect width="' + width + '" height="' + height + '" fill="url(#cinema-vignette)"/>' +
+        '<rect x="0" y="' + Math.round(height * .09) + '" width="' + width + '" height="3" fill="' + theme.accent + '" opacity=".8"/>' +
+        '<rect x="0" y="' + Math.round(height * .91) + '" width="' + width + '" height="3" fill="' + theme.accent + '" opacity=".8"/>' +
+        Array.from({ length: 13 }, (_, index) => '<rect x="' + Math.round(width * (.04 + index * .076)) + '" y="' + Math.round(height * .045) + '" width="' + Math.round(width * .035) + '" height="' + Math.round(height * .018) + '" rx="3" fill="' + theme.text + '" fill-opacity=".18"/>').join("") +
+        '<rect x="' + Math.round(width * .04) + '" y="' + Math.round(height * .94) + '" width="' + Math.round(width * .92) + '" height="' + Math.round(height * .009) + '" fill="' + theme.text + '" opacity=".12"/>';
+      break;
+    case "POP_BRUTALIST":
+      motif =
+        '<path d="M0 0 H' + Math.round(width * .25) + ' L0 ' + Math.round(height * .28) + ' Z" fill="' + theme.accent + '"/>' +
+        '<rect x="' + Math.round(width * .72) + '" y="' + Math.round(height * .14) + '" width="' + Math.round(width * .42) + '" height="' + Math.round(height * .18) + '" fill="' + theme.accentAlt + '" transform="rotate(14 ' + Math.round(width * .91) + ' ' + Math.round(height * .23) + ')"/>' +
+        '<circle cx="' + Math.round(width * .83) + '" cy="' + Math.round(height * .77) + '" r="' + Math.round(width * (.11 + pulse * .01)) + '" fill="' + theme.accentWarm + '"/>' +
+        '<path d="M' + Math.round(width * .08) + ' ' + Math.round(height * .78) + ' L' + Math.round(width * .28) + ' ' + Math.round(height * .94) + ' L' + Math.round(width * .44) + ' ' + Math.round(height * .8) + '" fill="none" stroke="' + theme.accent + '" stroke-width="18" stroke-linejoin="bevel"/>' +
+        '<path d="M' + diagonal.toFixed(1) + ' 0 L' + (diagonal - height * .28).toFixed(1) + ' ' + height + '" stroke="' + theme.text + '" stroke-opacity=".12" stroke-width="20"/>';
+      break;
+    case "ORBITAL_3D":
+      motif =
+        '<defs><radialGradient id="orbital-glow"><stop offset="0%" stop-color="' + theme.accent + '" stop-opacity=".30"/><stop offset="100%" stop-color="' + theme.background + '" stop-opacity="0"/></radialGradient></defs>' +
+        '<circle cx="' + Math.round(width * .72 + drift) + '" cy="' + Math.round(height * .38) + '" r="' + Math.round(width * .35) + '" fill="url(#orbital-glow)"/>' +
+        [0, 1, 2].map((index) => '<ellipse cx="' + Math.round(width * .72 + drift) + '" cy="' + Math.round(height * .40) + '" rx="' + Math.round(width * (.17 + index * .065)) + '" ry="' + Math.round(height * (.055 + index * .027)) + '" fill="none" stroke="' + (index === 1 ? theme.accentAlt : theme.accent) + '" stroke-width="' + (index === 0 ? 5 : 2) + '" stroke-opacity="' + (.28 + pulse * .10) + '" transform="rotate(' + (time * 7 + index * 31).toFixed(1) + ' ' + Math.round(width * .72 + drift) + ' ' + Math.round(height * .40) + ')"/>').join("") +
+        '<circle cx="' + Math.round(width * .72 + drift) + '" cy="' + Math.round(height * .40) + '" r="' + Math.round(width * .035) + '" fill="' + theme.accent + '"/>' +
+        '<circle cx="' + Math.round(width * (.72 + .2 * Math.cos(time * .7))) + '" cy="' + Math.round(height * (.4 + .1 * Math.sin(time * .7))) + '" r="' + Math.round(width * .013) + '" fill="' + theme.accentWarm + '"/>';
+      break;
+    case "MAGAZINE_COLLAGE":
+      motif =
+        '<rect x="' + Math.round(width * .66) + '" y="' + Math.round(height * .14) + '" width="' + Math.round(width * .28) + '" height="' + Math.round(height * .22) + '" fill="' + theme.surfaceAlt + '" stroke="' + theme.text + '" stroke-width="3" transform="rotate(4 ' + Math.round(width * .8) + ' ' + Math.round(height * .25) + ')"/>' +
+        '<rect x="' + Math.round(width * .70) + '" y="' + Math.round(height * .48) + '" width="' + Math.round(width * .25) + '" height="' + Math.round(height * .18) + '" fill="' + theme.accentAlt + '" transform="rotate(-8 ' + Math.round(width * .82) + ' ' + Math.round(height * .57) + ')"/>' +
+        '<rect x="' + Math.round(width * .08) + '" y="' + Math.round(height * .12) + '" width="' + Math.round(width * .025) + '" height="' + Math.round(height * .76) + '" fill="' + theme.accent + '"/>' +
+        '<path d="M' + Math.round(width * .06) + ' ' + Math.round(height * .9) + ' H' + Math.round(width * .94) + '" stroke="' + theme.text + '" stroke-width="3"/>' +
+        '<text x="' + Math.round(width * .92) + '" y="' + Math.round(height * .1) + '" font-family="Arial,sans-serif" font-size="' + Math.round(width * .026) + '" fill="' + theme.accent + '" text-anchor="end" letter-spacing="3">ISSUE / ' + String(sceneIndex + 1).padStart(2, "0") + '</text>';
+      break;
+    case "MINIMAL_MONO":
+      motif =
+        '<rect x="' + Math.round(width * .07) + '" y="' + Math.round(height * .08) + '" width="' + Math.round(width * .86) + '" height="' + Math.round(height * .84) + '" fill="none" stroke="' + theme.text + '" stroke-opacity=".17" stroke-width="2"/>' +
+        '<path d="M' + Math.round(width * .07) + ' ' + Math.round(height * .22) + ' H' + Math.round(width * .93) + ' M' + Math.round(width * .07) + ' ' + Math.round(height * .78) + ' H' + Math.round(width * .93) + '" stroke="' + theme.text + '" stroke-opacity=".15"/>' +
+        '<circle cx="' + Math.round(width * .84) + '" cy="' + Math.round(height * .18) + '" r="' + Math.round(width * (.018 + pulse * .004)) + '" fill="' + theme.accent + '"/>' +
+        '<path d="M' + Math.round(width * .74) + ' ' + Math.round(height * .85) + ' H' + Math.round(width * .93) + '" stroke="' + theme.accentAlt + '" stroke-width="4"/>';
+      break;
+    default:
+      motif = "";
+  }
+
+  return '<g id="template-atmosphere" data-template="' + escapeText(templateId) + '">' +
+    '<rect width="' + width + '" height="' + height + '" fill="' + theme.background + '"/>' +
+    motif + imageScrim + '</g>';
+}
+
+export function createTemplateTitle(
+  templateId: VisualTemplateId,
+  headline: string,
+  body: string | undefined,
+  width: number,
+  height: number,
+  localFrame: number,
+  fps: number,
+): string {
+  const theme = getVisualTemplate(templateId);
+  const words = headline.trim().split(/\\s+/).filter(Boolean);
+  const typeSize = templateId === "POP_BRUTALIST" ? width * .105
+    : templateId === "PAPER_CUT" || templateId === "MINIMAL_MONO" || templateId === "MAGAZINE_COLLAGE" ? width * .084
+    : width * .092;
+  const maxWidth = width * (templateId === "ORBITAL_3D" ? .78 : .82);
+  const charactersPerLine = Math.max(8, Math.round(maxWidth / (typeSize * .56)));
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const candidate = current ? current + " " + word : word;
+    if (current && candidate.length > charactersPerLine) {
+      lines.push(current);
+      current = word;
+    } else current = candidate;
+  }
+  if (current) lines.push(current);
+  const fontSize = Math.min(typeSize, width * .092);
+  const lineHeight = Math.round(fontSize * 1.08);
+  const x = templateId === "NOIR_EDITORIAL" || templateId === "TERMINAL_GREEN" ? width * .09 : width * .5;
+  const anchor = templateId === "NOIR_EDITORIAL" || templateId === "TERMINAL_GREEN" ? "start" : "middle";
+  const y = height * (templateId === "PAPER_CUT" || templateId === "MINIMAL_MONO" ? .34 : .32);
+  const entrance = 1 - Math.pow(1 - clamp((localFrame / Math.max(1, fps * .55)), 0, 1), 3);
+  const title = lines.slice(0, 3).map((line, index) => {
+    const delay = index * Math.max(2, Math.round(fps * .07));
+    const lineProgress = clamp((localFrame - delay) / Math.max(1, fps * .28), 0, 1);
+    const offset = (1 - lineProgress) * fontSize * .55;
+    return '<tspan x="' + x.toFixed(1) + '" dy="' + (index === 0 ? 0 : lineHeight) + '" opacity="' + lineProgress.toFixed(3) + '" >' + escapeText(line) + '</tspan>';
+  }).join("");
+  const baseY = y + (1 - entrance) * fontSize * .35;
+  const bodyMarkup = body
+    ? '<text x="' + x.toFixed(1) + '" y="' + (baseY + lines.slice(0, 3).length * lineHeight + fontSize * .65).toFixed(1) + '" text-anchor="' + anchor + '" fill="' + theme.muted + '" font-family="' + theme.fontFamily + '" font-size="' + Math.round(width * .031) + '" font-weight="500">' + escapeText(body.slice(0, 110)) + '</text>'
+    : "";
+  const marker = templateId === "TERMINAL_GREEN" ? "&gt; "
+    : templateId === "NEON_CYBER" ? "// "
+    : templateId === "DATA_LAB" ? "01 / "
+    : templateId === "MAGAZINE_COLLAGE" ? "FEATURE / "
+    : "";
+  return '<g id="template-title" opacity="' + entrance.toFixed(3) + '">' +
+    '<text x="' + x.toFixed(1) + '" y="' + baseY.toFixed(1) + '" text-anchor="' + anchor + '" fill="' + theme.text + '" font-family="' + theme.fontFamily + '" font-size="' + fontSize.toFixed(1) + '" font-weight="' + (templateId === "PAPER_CUT" || templateId === "MINIMAL_MONO" ? "700" : "900") + '" letter-spacing="' + (templateId === "TERMINAL_GREEN" ? "0" : "-1.5") + '">' +
+    '<tspan fill="' + theme.accent + '">' + marker + '</tspan>' + title + '</text>' + bodyMarkup + '</g>';
+}
+
+export function createTemplateDivider(templateId: VisualTemplateId, width: number, height: number, localFrame: number, fps: number): string {
+  const theme = getVisualTemplate(templateId);
+  const progress = 1 - Math.pow(1 - clamp(localFrame / Math.max(1, fps * .7), 0, 1), 3);
+  const y = Math.round(height * .53);
+  const x = Math.round(width * .08);
+  const lineWidth = Math.round(width * .84 * progress);
+  if (templateId === "NEON_CYBER") {
+    return '<path d="M' + x + ' ' + y + ' H' + (x + lineWidth) + '" stroke="' + theme.accent + '" stroke-width="5" stroke-dasharray="12 9" filter="url(#template-glow)"/>';
+  }
+  if (templateId === "PAPER_CUT" || templateId === "POP_BRUTALIST") {
+    return '<rect x="' + x + '" y="' + (y - 5) + '" width="' + lineWidth + '" height="14" fill="' + theme.accent + '" transform="rotate(-1 ' + x + ' ' + y + ')"/>';
+  }
+  return '<path d="M' + x + ' ' + y + ' H' + (x + lineWidth) + '" stroke="' + theme.accent + '" stroke-width="' + (templateId === "MINIMAL_MONO" ? 2 : 4) + '" stroke-linecap="round"/>';
+}
