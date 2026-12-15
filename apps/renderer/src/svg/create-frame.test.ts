@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { renderManifestSchema } from "@anithium/shared";
+import { renderManifestSchema, VISUAL_TEMPLATE_OPTIONS } from "@anithium/shared";
 import { createFrameSvg, getActiveScene } from "./create-frame.js";
 
 const manifest = renderManifestSchema.parse({
@@ -591,4 +591,64 @@ test("animates deterministic particle fields without changing the selected mode"
   assert.match(first, /data-particle-mode="DIGITAL"/);
   assert.equal(first, sameFrameAgain, "Particle placement must be deterministic for the same frame.");
   assert.notEqual(first, nextFrame, "Particle positions must move across frames.");
+});
+
+
+test("renders all ten project visual templates with distinct art direction and animated typography", () => {
+  const outputs = new Set<string>();
+
+  for (const template of VISUAL_TEMPLATE_OPTIONS) {
+    const templateManifest = renderManifestSchema.parse({
+      version: 1,
+      width: 1080,
+      height: 1920,
+      fps: 30,
+      visualTemplate: template.id,
+      scenes: [{
+        id: "template-" + template.id.toLowerCase(),
+        visualType: "KINETIC_TYPOGRAPHY",
+        headline: "MAKE EVERY FRAME DISTINCT",
+        body: "A different visual language for every story.",
+        narration: "Every important idea deserves a clear visual treatment.",
+        visualDirection: "TITLE_MOTION: TYPE_ON. SCENE_TRANSITION: " +
+          (template.id === "NEON_CYBER" ? "GLITCH" : "WIPE") +
+          ". PARTICLE_MODE: DIGITAL. ASSET_PRESET: network-pulse.",
+        durationFrames: 90,
+      }],
+    });
+
+    const svg = createFrameSvg(templateManifest, 8);
+    assert.match(svg, new RegExp('data-template="' + template.id + '"'));
+    assert.match(svg, /id="topic-icon"/);
+    assert.match(svg, /id="kinetic-narration"/);
+    assert.match(svg, /data-title-motion="TYPE_ON"/);
+    assert.match(svg, /data-transition=/);
+    outputs.add(svg);
+  }
+
+  assert.equal(outputs.size, 10, "Every project template must render a distinct composition.");
+});
+
+test("renders an animated chart composition for data-bar diagram scenes without invented metrics", () => {
+  const chartManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    visualTemplate: "DATA_LAB",
+    scenes: [{
+      id: "data-chart",
+      visualType: "DIAGRAM",
+      headline: "SEE THE TREND",
+      body: "Illustrative visual only.",
+      visualDirection: "ASSET_PRESET: data-bars. SCENE_TRANSITION: WIPE.",
+      durationFrames: 90,
+    }],
+  });
+
+  const first = createFrameSvg(chartManifest, 6);
+  const next = createFrameSvg(chartManifest, 24);
+  assert.match(first, /id="visual-data-chart"/);
+  assert.match(first, /ILLUSTRATIVE VISUAL \/ NO INVENTED METRICS/);
+  assert.notEqual(first, next, "Chart bars and transition geometry should animate over time.");
 });
