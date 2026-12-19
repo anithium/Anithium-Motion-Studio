@@ -131,6 +131,38 @@ export function createTemplateBackground(
     baseRect + imageScrim + motif + '</g>';
 }
 
+function measureTemplateText(value: string, fontSize: number, letterSpacing = 0): number {
+  const characters = Array.from(value);
+  const width = characters.reduce((total, character) => {
+    const unit = /[ilI.,'!:;|]/.test(character) ? .28
+      : /[MW@%&]/.test(character) ? .88
+      : /[A-Z]/.test(character) ? .66
+      : /[0-9]/.test(character) ? .56
+      : /[a-z]/.test(character) ? .54
+      : .62;
+    return total + unit * fontSize;
+  }, 0);
+  return Math.max(0, width + Math.max(0, characters.length - 1) * letterSpacing);
+}
+
+function wrapTemplateText(value: string, maxWidth: number, fontSize: number, letterSpacing = -1): string[] {
+  const words = value.trim().replace(/\s+/g, " ").split(" ").filter(Boolean);
+  const lines: string[] = [];
+  let current = "";
+
+  for (const word of words) {
+    const candidate = current ? current + " " + word : word;
+    if (current && measureTemplateText(candidate, fontSize, letterSpacing) > maxWidth) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
 export function createTemplateTitle(
   templateId: VisualTemplateId,
   headline: string,
@@ -143,54 +175,95 @@ export function createTemplateTitle(
 ): string {
   const theme = getVisualTemplate(templateId);
   const titleMotion = /TITLE_MOTION:\s*(WORD_STAGGER|TYPE_ON|POP_BURST|ROTATE_IN|FLIP_UP|SLIDE_UP)/i.exec(visualDirection)?.[1]?.toUpperCase() ?? "WORD_STAGGER";
-  const words = headline.trim().split(/\s+/).filter(Boolean);
   const typeSize = templateId === "POP_BRUTALIST" ? width * .105
     : templateId === "PAPER_CUT" || templateId === "MINIMAL_MONO" || templateId === "MAGAZINE_COLLAGE" ? width * .084
     : width * .092;
   const maxWidth = width * (templateId === "ORBITAL_3D" ? .78 : .82);
-  const charactersPerLine = Math.max(8, Math.round(maxWidth / (typeSize * .56)));
-  const lines: string[] = [];
-  let current = "";
-  for (const word of words) {
-    const candidate = current ? current + " " + word : word;
-    if (current && candidate.length > charactersPerLine) {
-      lines.push(current);
-      current = word;
-    } else current = candidate;
-  }
-  if (current) lines.push(current);
-  const fontSize = Math.min(typeSize, width * .092, height * .105);
-  const lineHeight = Math.round(fontSize * 1.08);
   const x = templateId === "NOIR_EDITORIAL" || templateId === "TERMINAL_GREEN" ? width * .09 : width * .5;
   const anchor = templateId === "NOIR_EDITORIAL" || templateId === "TERMINAL_GREEN" ? "start" : "middle";
-  const y = height * (templateId === "PAPER_CUT" || templateId === "MINIMAL_MONO" ? .34 : .32);
-  const entrance = 1 - Math.pow(1 - clamp((localFrame / Math.max(1, fps * .55)), 0, 1), 3);
-  const title = lines.slice(0, 3).map((line, index) => {
+  let fontSize = clamp(Math.round(Math.min(typeSize, width * .092, height * .105)), 34, 100);
+  let lines = wrapTemplateText(headline, maxWidth, fontSize, -1.5);
+
+  while (lines.length * fontSize * 1.06 > height * .255 && fontSize > 32) {
+    fontSize -= 2;
+    lines = wrapTemplateText(headline, maxWidth, fontSize, -1.5);
+  }
+
+  const lineHeight = Math.round(fontSize * 1.06);
+  const titleTopY = Math.round(height * .245);
+  const entrance = 1 - Math.pow(1 - clamp(localFrame / Math.max(1, fps * .55), 0, 1), 3);
+  const baseY = titleTopY + (1 - entrance) * fontSize * .35;
+  const titleBottom = titleTopY + Math.max(0, lines.length - 1) * lineHeight + fontSize * .24;
+
+  const title = lines.map((line, index) => {
     const delay = index * Math.max(2, Math.round(fps * .07));
     const lineProgress = clamp((localFrame - delay) / Math.max(1, fps * .28), 0, 1);
     const visibleLine = titleMotion === "TYPE_ON"
       ? Array.from(line).slice(0, Math.max(1, Math.ceil(line.length * lineProgress))).join("")
       : line;
-    const offset = titleMotion === "SLIDE_UP" ? (1 - lineProgress) * fontSize * .55 : (1 - lineProgress) * fontSize * .16;
+    const offset = titleMotion === "SLIDE_UP" ? (1 - lineProgress) * fontSize * .42 : (1 - lineProgress) * fontSize * .12;
     const scale = titleMotion === "POP_BURST" ? .72 + .28 * lineProgress
       : titleMotion === "FLIP_UP" ? Math.max(.06, lineProgress) : 1;
-    const rotation = titleMotion === "ROTATE_IN" ? (1 - lineProgress) * -7 : 0;
-    return '<tspan x="' + x.toFixed(1) + '" dy="' + (index === 0 ? 0 : lineHeight) + '" opacity="' + lineProgress.toFixed(3) + '" transform="translate(0 ' + offset.toFixed(1) + ') rotate(' + rotation.toFixed(1) + ') scale(1 ' + scale.toFixed(3) + ')">' + escapeText(visibleLine) + '</tspan>';
+    const rotation = titleMotion === "ROTATE_IN" ? (1 - lineProgress) * -5 : 0;
+    const lineWidth = measureTemplateText(line, fontSize, -1.5);
+    const fit = lineWidth > maxWidth
+      ? ' textLength="' + maxWidth.toFixed(1) + '" lengthAdjust="spacingAndGlyphs"'
+      : "";
+    return '<tspan x="' + x.toFixed(1) + '" dy="' + (index === 0 ? 0 : lineHeight) +
+      '" opacity="' + lineProgress.toFixed(3) + '" transform="translate(0 ' + offset.toFixed(1) +
+      ') rotate(' + rotation.toFixed(1) + ') scale(1 ' + scale.toFixed(3) + ')"' + fit + '>' +
+      escapeText(visibleLine) + '</tspan>';
   }).join("");
-  const baseY = y + (1 - entrance) * fontSize * .35;
-  const bodyMarkup = body
-    ? '<text x="' + x.toFixed(1) + '" y="' + (baseY + lines.slice(0, 3).length * lineHeight + fontSize * .65).toFixed(1) + '" text-anchor="' + anchor + '" fill="' + theme.muted + '" font-family="' + theme.fontFamily + '" font-size="' + Math.round(width * .031) + '" font-weight="500">' + escapeText(body.slice(0, 110)) + '</text>'
-    : "";
-  const marker = templateId === "TERMINAL_GREEN" ? "&gt; "
+
+  const marker = templateId === "TERMINAL_GREEN" ? "> "
     : templateId === "NEON_CYBER" ? "// "
     : templateId === "DATA_LAB" ? "01 / "
     : templateId === "MAGAZINE_COLLAGE" ? "FEATURE / "
     : "";
-  return '<g id="template-title" opacity="' + entrance.toFixed(3) + '">' +
-    '<text x="' + x.toFixed(1) + '" y="' + baseY.toFixed(1) + '" text-anchor="' + anchor + '" fill="' + theme.text + '" font-family="' + theme.fontFamily + '" font-size="' + fontSize.toFixed(1) + '" font-weight="' + (templateId === "PAPER_CUT" || templateId === "MINIMAL_MONO" ? "700" : "900") + '" letter-spacing="' + (templateId === "TERMINAL_GREEN" ? "0" : "-1.5") + '" data-title-motion="' + titleMotion + '">' +
-    '<tspan fill="' + theme.accent + '">' + marker + '</tspan>' + title + '</text>' + bodyMarkup + '</g>';
-}
+  const markerMarkup = marker
+    ? '<text x="' + x.toFixed(1) + '" y="' + Math.round(titleTopY - fontSize * .36) +
+      '" text-anchor="' + anchor + '" fill="' + theme.accent + '" font-family="' + theme.fontFamily +
+      '" font-size="' + Math.max(16, Math.round(width * .019)) +
+      '" font-weight="800" letter-spacing="2.2">' + escapeText(marker) + '</text>'
+    : "";
 
+  const bodyText = body?.trim().replace(/\s+/g, " ").slice(0, 170) ?? "";
+  let bodyFontSize = clamp(Math.round(width * .029), 18, 32);
+  let bodyLines = bodyText ? wrapTemplateText(bodyText, maxWidth, bodyFontSize, 0) : [];
+  while (bodyLines.length > 3 && bodyFontSize > 18) {
+    bodyFontSize -= 1;
+    bodyLines = wrapTemplateText(bodyText, maxWidth, bodyFontSize, 0);
+  }
+  if (bodyLines.length > 3) {
+    bodyLines = [bodyLines[0] ?? "", bodyLines[1] ?? "", bodyLines.slice(2).join(" ")].filter(Boolean);
+  }
+  const bodyLineHeight = Math.round(bodyFontSize * 1.22);
+  const bodyY = Math.max(Math.round(height * .535), Math.round(titleBottom + height * .035));
+  const bodyMarkup = bodyLines.length > 0
+    ? '<text x="' + x.toFixed(1) + '" y="' + bodyY + '" text-anchor="' + anchor +
+      '" fill="' + theme.muted + '" font-family="' + theme.fontFamily + '" font-size="' +
+      bodyFontSize + '" font-weight="500">' +
+      bodyLines.map((line, index) => {
+        const lineWidth = measureTemplateText(line, bodyFontSize, 0);
+        const fit = lineWidth > maxWidth
+          ? ' textLength="' + maxWidth.toFixed(1) + '" lengthAdjust="spacingAndGlyphs"'
+          : "";
+        return '<tspan x="' + x.toFixed(1) + '" dy="' + (index === 0 ? 0 : bodyLineHeight) +
+          '"' + fit + '>' + escapeText(line) + '</tspan>';
+      }).join("") + '</text>'
+    : "";
+
+  return '<g id="template-title" data-title-lines="' + lines.length +
+    '" data-body-lines="' + bodyLines.length + '" data-title-bottom="' + titleBottom +
+    '" data-body-y="' + bodyY + '" opacity="' + entrance.toFixed(3) + '">' +
+    markerMarkup +
+    '<text x="' + x.toFixed(1) + '" y="' + baseY.toFixed(1) + '" text-anchor="' + anchor +
+    '" fill="' + theme.text + '" font-family="' + theme.fontFamily + '" font-size="' +
+    fontSize.toFixed(1) + '" font-weight="' +
+    (templateId === "PAPER_CUT" || templateId === "MINIMAL_MONO" ? "700" : "900") +
+    '" letter-spacing="' + (templateId === "TERMINAL_GREEN" ? "0" : "-1.5") +
+    '" data-title-motion="' + titleMotion + '">' + title + '</text>' + bodyMarkup + '</g>';
+}
 
 export function createTopicIcon(
   scene: RenderScene,
@@ -221,7 +294,7 @@ export function createTopicIcon(
 
   const size = Math.round(width * .125);
   const x = Math.round(width * .82 - size / 2);
-  const y = Math.round(height * .19 - size / 2 + Math.sin(localFrame / Math.max(1, fps) * 1.2) * 6);
+  const y = Math.round(height * .155 - size / 2 + Math.sin(localFrame / Math.max(1, fps) * 1.2) * 6);
   const enter = 1 - Math.pow(1 - clamp(localFrame / Math.max(1, fps * .36), 0, 1), 3);
   return '<g id="topic-icon" data-topic-icon="auto" opacity="' + enter.toFixed(3) + '" transform="translate(' + x + ' ' + y + ') scale(' + (size / 64).toFixed(4) + ')">' +
     '<circle cx="32" cy="32" r="31" fill="' + theme.surface + '" fill-opacity=".94" stroke="' + theme.accent + '" stroke-width="1.5"/>' +
@@ -232,7 +305,7 @@ export function createTopicIcon(
 export function createTemplateDivider(templateId: VisualTemplateId, width: number, height: number, localFrame: number, fps: number): string {
   const theme = getVisualTemplate(templateId);
   const progress = 1 - Math.pow(1 - clamp(localFrame / Math.max(1, fps * .7), 0, 1), 3);
-  const y = Math.round(height * .53);
+  const y = Math.round(height * .66);
   const x = Math.round(width * .08);
   const lineWidth = Math.round(width * .84 * progress);
   if (templateId === "NEON_CYBER") {

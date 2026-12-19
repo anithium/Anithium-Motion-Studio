@@ -20,6 +20,61 @@ function text(x: number, y: number, value: string, options: {
     '" letter-spacing="' + (options.spacing ?? 0) + '">' + value + "</text>";
 }
 
+
+function wrappedTextBlock(
+  value: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  fontSize: number,
+  fill: string,
+  anchor: "start" | "middle" | "end" = "start",
+  fontFamily = "Arial,sans-serif",
+  maxLines = 2,
+): string {
+  const measure = (line: string, size: number) => Array.from(line).reduce((sum, character) => {
+    const unit = /[ilI.,'!:;|]/.test(character) ? .28
+      : /[MW@%&]/.test(character) ? .88
+      : /[A-Z]/.test(character) ? .66
+      : /[0-9]/.test(character) ? .56
+      : /[a-z]/.test(character) ? .54
+      : .62;
+    return sum + unit * size;
+  }, 0);
+  const wrap = (size: number) => {
+    const lines: string[] = [];
+    let current = "";
+    for (const word of value.trim().replace(/\s+/g, " ").split(" ").filter(Boolean)) {
+      const candidate = current ? current + " " + word : word;
+      if (current && measure(candidate, size) > maxWidth) {
+        lines.push(current);
+        current = word;
+      } else current = candidate;
+    }
+    if (current) lines.push(current);
+    return lines;
+  };
+
+  let size = fontSize;
+  let lines = wrap(size);
+  while (lines.length > maxLines && size > 15) {
+    size -= 1;
+    lines = wrap(size);
+  }
+  const lineHeight = Math.round(size * 1.24);
+  const markup = lines.map((line, index) => {
+    const lineWidth = measure(line, size);
+    const fit = lineWidth > maxWidth
+      ? ' textLength="' + maxWidth.toFixed(1) + '" lengthAdjust="spacingAndGlyphs"'
+      : "";
+    return '<tspan x="' + x + '" dy="' + (index === 0 ? 0 : lineHeight) + '"' + fit + '>' +
+      escapeXml(line) + '</tspan>';
+  }).join("");
+  return '<text x="' + x + '" y="' + y + '" fill="' + fill + '" font-family="' + fontFamily +
+    '" font-size="' + size + '" font-weight="500" text-anchor="' + anchor +
+    '" data-line-count="' + lines.length + '">' + markup + '</text>';
+}
+
 function primaryHeadline(
   value: string,
   x: number,
@@ -202,7 +257,7 @@ function createDiagramVisual(scene: RenderScene, width: number, height: number, 
   if (presetId === "data-bars" || presetId === "metric-ring" || presetId === "signal-wave") {
     return createDataGraphVisual(scene, width, height, localFrame, fps, templateId, presetId);
   }
-  const centerY = Math.round(height * 0.49);
+  const centerY = Math.round(height * 0.56);
   const left = Math.round(width * 0.15);
   const right = Math.round(width * 0.85);
   const gap = (right - left) / 3;
@@ -230,14 +285,14 @@ function createDiagramVisual(scene: RenderScene, width: number, height: number, 
       '<path d="M' + (x2 - 9) + " " + (centerY - 7) + " L" + (x2) + " " + centerY + " L" +
       (x2 - 9) + " " + (centerY + 7) + '" fill="none" stroke="' + (active ? accent : "#485461") + '" stroke-width="2"/>';
   }).join("");
-  const body = scene.body ? escapeXml(scene.body) : "A step-by-step system flow";
+  const body = scene.body ?? "A step-by-step system flow";
 
   return '<g id="visual-diagram" data-active-node="' + activeNode + '">' +
-    text(width / 2, Math.round(height * 0.30), "SYSTEM FLOW / " + String(activeNode + 1).padStart(2, "0") + " OF 04", { fill: accent, size: 19, anchor: "middle", spacing: 4 }) +
-    primaryHeadline(scene.headline, width / 2, Math.round(height * 0.37), width, "middle", theme.text, theme.fontFamily) +
-    text(width / 2, Math.round(height * 0.41), body, { fill: theme.muted, size: 20, anchor: "middle" }) +
+    text(width / 2, Math.round(height * 0.27), "SYSTEM FLOW / " + String(activeNode + 1).padStart(2, "0") + " OF 04", { fill: accent, size: 19, anchor: "middle", spacing: 4 }) +
+    primaryHeadline(scene.headline, width / 2, Math.round(height * 0.35), width, "middle", theme.text, theme.fontFamily) +
+    wrappedTextBlock(body, width / 2, Math.round(height * 0.445), width * 0.78, 20, theme.muted, "middle", theme.fontFamily, 2) +
     connectors + nodes +
-    text(width / 2, Math.round(height * 0.64), "CONNECTED / VERIFIED / CONTROLLED", { fill: theme.muted, size: 15, anchor: "middle", spacing: 3 }) +
+    text(width / 2, Math.round(height * 0.66), "CONNECTED / VERIFIED / CONTROLLED", { fill: theme.muted, size: 15, anchor: "middle", spacing: 3 }) +
     "</g>";
 }
 
@@ -249,7 +304,7 @@ function createObjectVisual(scene: RenderScene, width: number, height: number, l
   const radius = Math.round(Math.min(width, height) * 0.14);
   const angle = ((localFrame / Math.max(1, fps * 5)) * 360).toFixed(2);
   const drift = Math.sin((localFrame / Math.max(1, fps)) * 1.7) * 18;
-  const body = scene.body ? escapeXml(scene.body) : "OBJECT / MOTION STUDY";
+  const body = scene.body ?? "OBJECT / MOTION STUDY";
 
   const hexagonPoints: Array<[number, number]> = [
     [cx, cy - radius],
@@ -279,8 +334,8 @@ function createObjectVisual(scene: RenderScene, width: number, height: number, l
     '" fill="none" stroke="' + accent + '" stroke-opacity=".75" stroke-width="2"/>' +
     '<circle cx="' + cx + '" cy="' + cy + '" r="' + Math.round(radius * 0.19) + '" fill="' + accent + '"/>' +
     "</g></g>" +
-    primaryHeadline(scene.headline, cx, Math.round(height * 0.53), width, "middle", theme.text, theme.fontFamily) +
-    text(cx, Math.round(height * 0.59), body, { fill: theme.muted, size: 18, anchor: "middle", spacing: 1 }) +
+    primaryHeadline(scene.headline, cx, Math.round(height * 0.52), width, "middle", theme.text, theme.fontFamily) +
+    wrappedTextBlock(body, cx, Math.round(height * 0.635), width * 0.78, 18, theme.muted, "middle", theme.fontFamily, 2) +
     "</g>";
 }
 
@@ -288,22 +343,22 @@ function createImageVisual(scene: RenderScene, width: number, height: number, te
   const theme = getVisualTemplate(templateId);
   const accent = scene.accentColor ?? theme.accent;
   return '<g id="visual-image-frame">' +
-    text(80, Math.round(height * 0.25), "VISUAL / ASSET FRAME", { fill: accent, size: 18, spacing: 5 }) +
-    primaryHeadline(scene.headline, 80, Math.round(height * 0.34), width, "start", theme.text, theme.fontFamily) +
-    (scene.body ? text(80, Math.round(height * 0.42), escapeXml(scene.body), { fill: theme.muted, size: 22 }) : "") +
-    '<path d="M80 ' + Math.round(height * 0.48) + " H" + (width - 80) + '" stroke="' + accent + '" stroke-opacity=".7" stroke-width="3"/></g>';
+    text(80, Math.round(height * 0.24), "VISUAL / ASSET FRAME", { fill: accent, size: 18, spacing: 5 }) +
+    primaryHeadline(scene.headline, 80, Math.round(height * 0.32), width, "start", theme.text, theme.fontFamily) +
+    (scene.body ? wrappedTextBlock(scene.body, 80, Math.round(height * 0.445), width * 0.78, 20, theme.muted, "start", theme.fontFamily, 2) : "") +
+    '<path d="M80 ' + Math.round(height * 0.51) + " H" + (width - 80) + '" stroke="' + accent + '" stroke-opacity=".7" stroke-width="3"/></g>';
 }
 
 function createVideoVisual(scene: RenderScene, width: number, height: number, templateId: VisualTemplateId): string {
   const theme = getVisualTemplate(templateId);
   const accent = scene.accentColor ?? theme.accent;
-  const titleY = Math.round(height * 0.42);
+  const titleY = Math.round(height * 0.40);
   return '<g id="visual-video-overlay">' +
-    '<rect x="56" y="' + Math.round(height * 0.28) + '" width="' + (width - 112) +
-    '" height="' + Math.round(height * 0.24) + '" rx="20" fill="' + theme.surface + '" fill-opacity=".86"/>' +
-    text(88, Math.round(height * 0.34), "SOURCE FOOTAGE", { fill: accent, size: 17, spacing: 4 }) +
+    '<rect x="56" y="' + Math.round(height * 0.26) + '" width="' + (width - 112) +
+    '" height="' + Math.round(height * 0.34) + '" rx="20" fill="' + theme.surface + '" fill-opacity=".90"/>' +
+    text(88, Math.round(height * 0.32), "SOURCE FOOTAGE", { fill: accent, size: 17, spacing: 4 }) +
     primaryHeadline(scene.headline, 88, titleY, width, "start", theme.text, theme.fontFamily) +
-    (scene.body ? text(88, Math.round(height * 0.48), escapeXml(scene.body), { fill: theme.muted, size: 20 }) : "") +
+    (scene.body ? wrappedTextBlock(scene.body, 88, Math.round(height * 0.515), width * 0.76, 19, theme.muted, "start", theme.fontFamily, 2) : "") +
     "</g>";
 }
 

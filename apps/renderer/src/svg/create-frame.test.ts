@@ -276,6 +276,24 @@ test("renders narration as word-by-word kinetic typography in the middle safe ar
   assert.notEqual(firstFrame, laterFrame);
 });
 
+test("shows a single large popup word and replaces it when narration advances", () => {
+  const popupManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{ id: "popup-word", headline: "WORD POPUP", narration: "one two three", durationFrames: 90 }],
+  });
+
+  const middleWord = createFrameSvg(popupManifest, 40);
+  assert.match(middleWord, /id="kinetic-narration" data-pop-style="word"/);
+  assert.match(middleWord, /data-word-count="1"/);
+  assert.match(middleWord, />two<\/text>/);
+  assert.doesNotMatch(middleWord, />one<\/text>/);
+  assert.doesNotMatch(middleWord, />three<\/text>/);
+  assert.match(middleWord, /font-size="(?:[6-9][0-9])"/);
+});
+
 test("escapes narration before adding it to caption SVG markup", () => {
   const captionManifest = renderManifestSchema.parse({
     version: 1,
@@ -289,11 +307,12 @@ test("escapes narration before adding it to caption SVG markup", () => {
       durationFrames: 60,
     }],
   });
-  const svg = createFrameSvg(captionManifest, 48);
+  const firstWord = createFrameSvg(captionManifest, 0);
+  const ampersandWord = createFrameSvg(captionManifest, 15);
 
-  assert.doesNotMatch(svg, /<script>/);
-  assert.match(svg, /&lt;script&gt;alert\(&apos;unsafe&apos;\)&lt;\/script&gt;/);
-  assert.match(svg, /&amp;/);
+  assert.doesNotMatch(firstWord, /<script>/);
+  assert.match(firstWord, /&lt;script&gt;alert\(&apos;unsafe&apos;\)&lt;\/script&gt;/);
+  assert.match(ampersandWord, /&amp;/);
 });
 
 test("does not draw an empty caption box when narration is blank", () => {
@@ -315,6 +334,29 @@ test("uses one large primary headline hierarchy across visual types", () => {
   }
 });
 
+test("keeps long template headlines and descriptions in separate safe areas", () => {
+  const longCopyManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    visualTemplate: "MAGAZINE_COLLAGE",
+    scenes: [{
+      id: "long-template-copy",
+      visualType: "KINETIC_TYPOGRAPHY",
+      headline: "BUILDING RELIABLE SYSTEMS REQUIRES CLEAR ARCHITECTURE AND CONSISTENT ENGINEERING",
+      body: "This description is intentionally long to verify that every template wraps the supporting copy into multiple lines instead of allowing it to run into the headline or the lower visual elements.",
+      durationFrames: 120,
+    }],
+  });
+  const svg = createFrameSvg(longCopyManifest, 36);
+  const titleBottom = Number(/data-title-bottom="([0-9.]+)"/.exec(svg)?.[1]);
+  const bodyY = Number(/data-body-y="([0-9.]+)"/.exec(svg)?.[1]);
+  assert.ok(Number.isFinite(titleBottom) && Number.isFinite(bodyY));
+  assert.ok(bodyY > titleBottom, "Supporting copy must begin below the headline block.");
+  assert.match(svg, /data-body-lines="[2-3]"/);
+});
+
 test("uses actual caption timestamps when speech alignment is available", () => {
   const timedManifest = renderManifestSchema.parse({
     version: 1,
@@ -334,12 +376,12 @@ test("uses actual caption timestamps when speech alignment is available", () => 
   });
 
   const beforeSpeech = createFrameSvg(timedManifest, 0);
-  const firstCaption = createFrameSvg(timedManifest, 12);
+  const firstCaption = createFrameSvg(timedManifest, 15);
   const secondCaption = createFrameSvg(timedManifest, 36);
-  assert.doesNotMatch(beforeSpeech, /id="auto-captions"/);
-  assert.match(firstCaption, />The</);
-  assert.doesNotMatch(firstCaption, /second/);
-  assert.match(secondCaption, /second/);
+  assert.doesNotMatch(beforeSpeech, /id="kinetic-narration"/);
+  assert.match(firstCaption, />first<\/text>/);
+  assert.doesNotMatch(firstCaption, />The<\/text>/);
+  assert.match(secondCaption, />second<\/text>/);
 });
 
 

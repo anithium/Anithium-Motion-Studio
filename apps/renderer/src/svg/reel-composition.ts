@@ -10,44 +10,6 @@ function easeOut(value: number): number {
   return 1 - Math.pow(1 - progress, 3);
 }
 
-function splitNarration(value: string): string[] {
-  const words = value.trim().replace(/\s+/g, " ").split(" ").filter(Boolean);
-  const segments: string[] = [];
-  let current: string[] = [];
-
-  for (const word of words) {
-    current.push(word);
-    if (current.length >= 5 || /[.!?]$/.test(word)) {
-      segments.push(current.join(" "));
-      current = [];
-    }
-  }
-
-  if (current.length > 0) segments.push(current.join(" "));
-  return segments;
-}
-
-function wrapWords(words: string[], maxChars: number): string[][] {
-  const lines: string[][] = [];
-  let line: string[] = [];
-  let count = 0;
-
-  for (const word of words) {
-    const nextCount = count + (line.length > 0 ? 1 : 0) + word.length;
-    if (line.length > 0 && nextCount > maxChars) {
-      lines.push(line);
-      line = [];
-      count = 0;
-    }
-    line.push(word);
-    count += (line.length > 1 ? 1 : 0) + word.length;
-  }
-
-  if (line.length > 0) lines.push(line);
-  return lines.slice(0, 2);
-}
-
-
 const ARIAL_WIDTHS: Record<string, number> = {
   A: .667, B: .667, C: .722, D: .722, E: .611, F: .556, G: .778, H: .722, I: .278,
   J: .5, K: .667, L: .556, M: .833, N: .722, O: .778, P: .611, Q: .778, R: .667,
@@ -241,14 +203,15 @@ export function createKineticNarration(
 ): string {
   const narration = scene.narration?.trim();
   if (!narration) return "";
+
   const theme = getVisualTemplate(templateId);
-  const direction = scene.visualDirection?.toUpperCase() ?? "";
-  const hostMode = /PRESENTER_MODE:\s*ANIME_HOST/i.test(direction);
-  const fontSize = clamp(Math.round(width * (hostMode ? .047 : .05)), 42, 58);
-  const captionWidth = width * .86;
-  const maxLines = 2;
-  let segmentText = "";
-  let segmentProgress = 0;
+  const hostMode = /PRESENTER_MODE:\s*ANIME_HOST/i.test(scene.visualDirection ?? "");
+  const allWords = narration.replace(/\s+/g, " ").split(" ").filter(Boolean);
+  if (allWords.length === 0) return "";
+
+  let activeWord = "";
+  let wordIndex = 0;
+  let wordProgress = 0;
   let segmentIndex = 0;
 
   if (scene.captionSegments && scene.captionSegments.length > 0) {
@@ -258,101 +221,74 @@ export function createKineticNarration(
     );
     const activeSegment = scene.captionSegments[segmentIndex];
     if (!activeSegment) return "";
-    segmentText = activeSegment.text;
-    segmentProgress = clamp(
-      (currentTime - activeSegment.startSeconds) / (activeSegment.endSeconds - activeSegment.startSeconds),
-      0,
-      .999,
-    );
+
+    const segmentWords = activeSegment.text.trim().replace(/\s+/g, " ").split(" ").filter(Boolean);
+    if (segmentWords.length === 0) return "";
+
+    const duration = Math.max(.001, activeSegment.endSeconds - activeSegment.startSeconds);
+    const segmentProgress = clamp((currentTime - activeSegment.startSeconds) / duration, 0, .999999);
+    const localWordIndex = Math.min(segmentWords.length - 1, Math.floor(segmentProgress * segmentWords.length));
+    activeWord = segmentWords[localWordIndex] ?? "";
+    wordProgress = segmentProgress * segmentWords.length - localWordIndex;
+    wordIndex = scene.captionSegments
+      .slice(0, segmentIndex)
+      .reduce((count, segment) => count + segment.text.trim().split(/\s+/).filter(Boolean).length, 0)
+      + localWordIndex;
   } else {
-    const segments = splitNarration(narration);
-    const totalWords = segments.reduce((sum, item) => sum + item.split(/\s+/).length, 0);
-    const wordProgress = clamp((localFrame + 1) / scene.durationFrames, 0, .999) * totalWords;
-    let passedWords = 0;
-    segmentIndex = Math.max(0, segments.length - 1);
-    for (let index = 0; index < segments.length; index += 1) {
-      const count = segments[index]?.split(/\s+/).length ?? 0;
-      if (wordProgress < passedWords + count) {
-        segmentIndex = index;
-        segmentProgress = clamp((wordProgress - passedWords) / Math.max(1, count), 0, .999);
-        break;
-      }
-      passedWords += count;
-    }
-    segmentText = segments[segmentIndex] ?? "";
+    const sceneProgress = clamp(localFrame / Math.max(1, scene.durationFrames), 0, .999999);
+    wordIndex = Math.min(allWords.length - 1, Math.floor(sceneProgress * allWords.length));
+    activeWord = allWords[wordIndex] ?? "";
+    wordProgress = sceneProgress * allWords.length - wordIndex;
   }
 
-  const words = segmentText.split(/\s+/).filter(Boolean);
-  if (words.length === 0) return "";
-  const visibleWords = Math.max(1, Math.min(words.length, Math.ceil(segmentProgress * words.length)));
-  const visible = words.slice(0, visibleWords);
-  let effectiveFontSize = fontSize;
-  let lines = wrapWordsByWidth(visible, captionWidth, effectiveFontSize, -.45);
-  while (lines.length > maxLines && effectiveFontSize > 30) {
-    effectiveFontSize -= 1;
-    lines = wrapWordsByWidth(visible, captionWidth, effectiveFontSize, -.45);
+  if (!activeWord) return "";
+
+  const maxTextWidth = width * (hostMode ? .54 : .86);
+  let fontSize = Math.round(Math.min(width * (hostMode ? .071 : .079), height * .085));
+  fontSize = clamp(fontSize, hostMode ? 54 : 60, hostMode ? 82 : 94);
+  while (measureSvgText(activeWord, fontSize, -.35) > maxTextWidth && fontSize > 38) {
+    fontSize -= 2;
   }
 
-  const xStart = Math.round(width * .075);
-  const lineHeight = Math.round(effectiveFontSize * 1.18);
-  const panelX = Math.round(width * .045);
-  const panelY = Math.round(height * .665);
-  const panelWidth = Math.round(width * .91);
-  const panelHeight = Math.max(Math.round(height * .115), lineHeight * lines.length + Math.round(effectiveFontSize * 1.55));
-  const enter = easeOut(localFrame / Math.max(1, Math.round(fps * .24)));
-  const textY = panelY + Math.round(effectiveFontSize * 1.4) + Math.round((1 - enter) * effectiveFontSize * .5);
-  let wordIndex = 0;
-  let textMarkup = "";
+  const measuredTextWidth = measureSvgText(activeWord, fontSize, -.35);
+  const horizontalPadding = Math.round(fontSize * .58);
+  const panelWidth = Math.min(maxTextWidth + horizontalPadding, measuredTextWidth + horizontalPadding * 2);
+  const panelHeight = Math.round(fontSize * 1.72);
+  const centerX = Math.round(width * (hostMode ? .33 : .5));
+  const centerY = Math.round(height * .755);
+  const panelX = Math.round(centerX - panelWidth / 2);
+  const panelY = Math.round(centerY - panelHeight / 2);
+  const wordEnter = easeOut(clamp(wordProgress / .23, 0, 1));
+  const popScale = .72 + .34 * wordEnter + .025 * Math.sin(wordEnter * Math.PI);
+  const lift = Math.round((1 - wordEnter) * fontSize * .34);
+  const baseline = Math.round(centerY + fontSize * .31 + lift);
+  const opacity = clamp(wordProgress / .08, 0, 1);
 
-  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
-    const currentLine = lines[lineIndex] ?? [];
-    let cursorX = xStart;
-    const baseline = textY + lineIndex * lineHeight;
-    for (const word of currentLine) {
-      const progress = clamp((segmentProgress * words.length - wordIndex) / .58, 0, 1);
-      const reveal = easeOut(progress);
-      const isActive = wordIndex === visibleWords - 1;
-      const isWarning = /BREACH|RISK|DANGER|ALERT|EXPOSED|ATTACK|LEAK|VULNERABLE|HACK|THREAT/i.test(word);
-      const fill = isWarning ? theme.accentWarm : isActive ? theme.accent : theme.text;
-      const wordWidth = measureSvgText(word, effectiveFontSize, -.45);
-      textMarkup += '<g opacity="' + reveal.toFixed(3) + '" transform="translate(' + cursorX.toFixed(1) + " " +
-        (baseline + 12 * (1 - reveal)).toFixed(1) + ') scale(' + (.93 + .07 * reveal).toFixed(3) + ')">' +
-        '<text x="0" y="0" fill="' + fill + '" font-family="' + theme.fontFamily + '" font-size="' +
-        effectiveFontSize + '" font-weight="' + (isActive ? "850" : "720") + '" letter-spacing="-.45">' +
-        escapeXml(word) + "</text></g>";
-      cursorX += wordWidth + effectiveFontSize * .25;
-      wordIndex += 1;
-    }
-  }
-
-  const label = templateId === "TERMINAL_GREEN" ? "LIVE TRANSCRIPT /"
-    : templateId === "CINEMA_STILL" ? "DIALOGUE"
-    : templateId === "DATA_LAB" ? "KEY TAKEAWAY"
-    : templateId === "MAGAZINE_COLLAGE" ? "THE STORY"
-    : templateId === "NOIR_EDITORIAL" ? "THE POINT"
-    : "NARRATION / " + String(segmentIndex + 1).padStart(2, "0");
   const card = templateId === "TERMINAL_GREEN"
-    ? '<rect x="' + panelX + '" y="' + panelY + '" width="' + panelWidth + '" height="' + panelHeight + '" rx="10" fill="' + theme.surface + '" fill-opacity=".98" stroke="' + theme.accent + '" stroke-width="2"/>'
+    ? '<rect x="' + panelX + '" y="' + panelY + '" width="' + panelWidth + '" height="' + panelHeight + '" rx="12" fill="' + theme.surface + '" fill-opacity=".99" stroke="' + theme.accent + '" stroke-width="3"/>'
     : templateId === "CINEMA_STILL"
-      ? '<rect x="' + panelX + '" y="' + panelY + '" width="' + panelWidth + '" height="' + panelHeight + '" rx="2" fill="#080808" fill-opacity=".88"/><rect x="' + panelX + '" y="' + panelY + '" width="7" height="' + panelHeight + '" fill="' + theme.accent + '"/>'
-      : templateId === "MINIMAL_MONO" || templateId === "PAPER_CUT" || templateId === "MAGAZINE_COLLAGE"
-        ? '<rect x="' + panelX + '" y="' + panelY + '" width="' + panelWidth + '" height="' + panelHeight + '" rx="' + (templateId === "PAPER_CUT" ? 3 : 12) + '" fill="' + theme.surface + '" fill-opacity=".97" stroke="' + theme.surfaceAlt + '" stroke-width="2"/>'
-        : '<rect x="' + panelX + '" y="' + panelY + '" width="' + panelWidth + '" height="' + panelHeight + '" rx="20" fill="' + theme.surface + '" fill-opacity=".94" stroke="' + theme.accent + '" stroke-opacity=".72" stroke-width="2"/>';
-  const labelY = panelY + Math.round(effectiveFontSize * .65);
-  const underline = templateId === "NOIR_EDITORIAL" || templateId === "DATA_LAB" || templateId === "MAGAZINE_COLLAGE"
-    ? '<path d="M' + xStart + " " + (textY + lineHeight * lines.length - effectiveFontSize * .28) + " H" + Math.round(width * .92) + '" stroke="' + theme.accent + '" stroke-width="4" stroke-linecap="round" opacity=".9"/>'
-    : "";
-  const prompt = templateId === "TERMINAL_GREEN" ? "&gt; "
-    : templateId === "NEON_CYBER" ? "// "
-    : templateId === "DATA_LAB" ? "01 / "
-    : "";
-  return '<g id="kinetic-narration" data-segment-index="' + segmentIndex + '" data-word-count="' + visibleWords + '" opacity="' + enter.toFixed(3) + '">' +
-    card +
-    '<text x="' + xStart + '" y="' + labelY + '" fill="' + theme.accent + '" font-family="' + theme.fontFamily + '" font-size="' + Math.max(15, Math.round(effectiveFontSize * .34)) + '" font-weight="800" letter-spacing="2.4">' + prompt + label + '</text>' +
-    textMarkup + underline +
-    "</g>";
-}
+      ? '<rect x="' + panelX + '" y="' + panelY + '" width="' + panelWidth + '" height="' + panelHeight + '" rx="5" fill="#080808" fill-opacity=".96"/><rect x="' + panelX + '" y="' + panelY + '" width="8" height="' + panelHeight + '" fill="' + theme.accent + '"/>'
+      : templateId === "PAPER_CUT" || templateId === "MAGAZINE_COLLAGE"
+        ? '<rect x="' + (panelX + 5) + '" y="' + (panelY + 7) + '" width="' + panelWidth + '" height="' + panelHeight + '" rx="8" fill="' + theme.accentAlt + '" opacity=".35"/><rect x="' + panelX + '" y="' + panelY + '" width="' + panelWidth + '" height="' + panelHeight + '" rx="8" fill="' + theme.text + '" stroke="' + theme.accent + '" stroke-width="3"/>'
+        : '<rect x="' + panelX + '" y="' + panelY + '" width="' + panelWidth + '" height="' + panelHeight + '" rx="24" fill="' + theme.surface + '" fill-opacity=".98" stroke="' + theme.accent + '" stroke-width="3"/>';
 
+  const accentBar = templateId === "CINEMA_STILL"
+    ? ""
+    : '<rect x="' + (panelX + 16) + '" y="' + (panelY + 15) + '" width="' + Math.max(24, Math.round(fontSize * .42)) + '" height="5" rx="2.5" fill="' + theme.accentWarm + '"/>';
+  const textX = Math.round(centerX);
+  const textLength = measuredTextWidth > maxTextWidth
+    ? ' textLength="' + maxTextWidth + '" lengthAdjust="spacingAndGlyphs"'
+    : "";
+
+  return '<g id="kinetic-narration" data-pop-style="word" data-word-index="' + wordIndex +
+    '" data-word-count="1" data-segment-index="' + segmentIndex + '" opacity="' + opacity.toFixed(3) +
+    '" transform="translate(0 ' + lift + ')">' +
+    card + accentBar +
+    '<g transform="translate(' + textX + ' ' + (baseline - lift) + ') scale(' + popScale.toFixed(3) + ')">' +
+    '<text x="0" y="0" text-anchor="middle" fill="' + theme.text + '" font-family="' + theme.fontFamily +
+    '" font-size="' + fontSize + '" font-weight="900" letter-spacing="-.7"' + textLength + '>' +
+    escapeXml(activeWord) + '</text></g></g>';
+}
 export function createPresenterCharacter(
   width: number,
   height: number,
