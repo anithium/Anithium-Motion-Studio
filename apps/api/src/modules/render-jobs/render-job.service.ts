@@ -246,6 +246,7 @@ export async function createProjectRenderJob(projectId: string) {
     width: project.width,
     height: project.height,
     fps: project.fps,
+    visualTemplate: project.visualTemplate,
     ...(projectVoiceover ? {
       voiceoverTrack: {
         storageKey: projectVoiceover.storageKey,

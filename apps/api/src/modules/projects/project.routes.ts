@@ -5,6 +5,7 @@ import { projectAssetRouter } from "../assets/project-asset.routes.js";
 import { generateStoryboard } from "../storyboard/storyboard.controller.js";
 import { discoverProjectAssets } from "../assets/auto-asset.controller.js";
 import { generateProjectVisualLayers } from "../assets/auto-visual-layer.controller.js";
+import { generateProjectAudio } from "../assets/auto-audio.controller.js";
 import { generateProjectVoiceoverHandler, generateSceneVoiceoverHandler } from "../speech/speech.controller.js";
 import {
   archiveProject,
@@ -20,7 +21,7 @@ export const projectRouter: Router = Router();
 const aiGenerationRateLimit = createFixedWindowRateLimitMiddleware(
   new FixedWindowRateLimiter(8, 10 * 60 * 1000),
   "AI_GENERATION_RATE_LIMITED",
-  "The workspace has reached its AI generation limit. Wait before generating storyboards, voiceovers or automatic assets.",
+  "The workspace has reached its AI generation limit. Wait before generating storyboards, voiceovers, automatic visuals or audio.",
 );
 
 projectRouter.use("/:projectId/assets", projectAssetRouter);
@@ -30,6 +31,7 @@ projectRouter.post("/", createProject);
 projectRouter.post("/:projectId/generate-storyboard", aiGenerationRateLimit, generateStoryboard);
 projectRouter.post("/:projectId/auto-assets", aiGenerationRateLimit, discoverProjectAssets);
 projectRouter.post("/:projectId/auto-visual-layers", aiGenerationRateLimit, generateProjectVisualLayers);
+projectRouter.post("/:projectId/auto-audio", aiGenerationRateLimit, generateProjectAudio);
 projectRouter.post("/:projectId/scenes/:sceneId/generate-voice", aiGenerationRateLimit, generateSceneVoiceoverHandler);
 projectRouter.post("/:projectId/generate-voiceover", aiGenerationRateLimit, generateProjectVoiceoverHandler);
 projectRouter.get("/:projectId", getProject);

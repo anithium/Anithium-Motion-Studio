@@ -102,6 +102,22 @@ export async function autoGenerateProjectVisualLayers(projectId: string): Promis
   return result.data;
 }
 
+
+export type AutoAudioGenerationResult = {
+  music: "generated" | "preserved" | "unavailable";
+  sfxCount: number;
+  message: string;
+  musicSkippedReason?: string;
+};
+
+export async function autoGenerateProjectAudio(projectId: string): Promise<AutoAudioGenerationResult> {
+  const result = await apiRequest<{ data: AutoAudioGenerationResult }>(
+    `/projects/${encodeURIComponent(projectId)}/auto-audio`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
+  );
+  return result.data;
+}
+
 export async function uploadProjectAsset(
   projectId: string,
   file: File,

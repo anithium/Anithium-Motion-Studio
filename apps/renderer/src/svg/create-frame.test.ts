@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { renderManifestSchema } from "@anithium/shared";
+import { renderManifestSchema, VISUAL_TEMPLATE_OPTIONS } from "@anithium/shared";
 import { createFrameSvg, getActiveScene } from "./create-frame.js";
 
 const manifest = renderManifestSchema.parse({
@@ -35,7 +35,7 @@ test("renders image-backed scenes with a transparent composition base and readab
   const svg = createFrameSvg(manifest, 12, true);
 
   assert.equal(svg.includes('fill="url(#reel-base)"'), false);
-  assert.equal(svg.includes('fill-opacity=".70"'), true);
+  assert.equal(svg.includes('fill-opacity=".13"'), true, "Image scenes should retain visible photo detail under a light template tint.");
   assert.match(svg, /Image-backed/);
   assert.match(svg, /scene/);
 });
@@ -117,7 +117,7 @@ test("uses the supplied official Anithium logo without changing its geometry", (
   const svg = createFrameSvg(manifest, 60);
   assert.match(svg, /id="anithium-official-logo"/);
   assert.match(svg, /M 540 389 L 618 524/);
-  assert.match(svg, /fill="#75C6B5"/);
+  assert.match(svg, /fill="#D9F247"/, "The official logo should use the selected default template accent.");
   assert.ok(svg.includes('transform="translate(76 106) scale(0.0691)"'));
   assert.doesNotMatch(svg, /id="anithium-monogram"/);
   assert.doesNotMatch(svg, /ANITHIUM \/ MOTION SYSTEM/);
@@ -161,7 +161,7 @@ test("renders the optional anime host inside its reserved side zone", () => {
   assert.match(first, /id="anime-presenter"/);
   assert.match(first, /data-speaking=/);
   assert.match(first, /data-layout-side="left"/);
-  assert.match(first, /M86 1133 H994/);
+  assert.match(first, /data-layout-side="left"[^>]*transform="translate\(/);
   assert.doesNotMatch(first, /id="motion-graphics-bed"/);
   assert.notEqual(first, later);
 });
@@ -276,6 +276,24 @@ test("renders narration as word-by-word kinetic typography in the middle safe ar
   assert.notEqual(firstFrame, laterFrame);
 });
 
+test("shows a single large popup word and replaces it when narration advances", () => {
+  const popupManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{ id: "popup-word", headline: "WORD POPUP", narration: "one two three", durationFrames: 90 }],
+  });
+
+  const middleWord = createFrameSvg(popupManifest, 40);
+  assert.match(middleWord, /id="kinetic-narration" data-pop-style="word"/);
+  assert.match(middleWord, /data-word-count="1"/);
+  assert.match(middleWord, />two<\/text>/);
+  assert.doesNotMatch(middleWord, />one<\/text>/);
+  assert.doesNotMatch(middleWord, />three<\/text>/);
+  assert.match(middleWord, /font-size="(?:[6-9][0-9])"/);
+});
+
 test("escapes narration before adding it to caption SVG markup", () => {
   const captionManifest = renderManifestSchema.parse({
     version: 1,
@@ -289,11 +307,12 @@ test("escapes narration before adding it to caption SVG markup", () => {
       durationFrames: 60,
     }],
   });
-  const svg = createFrameSvg(captionManifest, 48);
+  const firstWord = createFrameSvg(captionManifest, 0);
+  const ampersandWord = createFrameSvg(captionManifest, 15);
 
-  assert.doesNotMatch(svg, /<script>/);
-  assert.match(svg, /&lt;script&gt;alert\(&apos;unsafe&apos;\)&lt;\/script&gt;/);
-  assert.match(svg, /&amp;/);
+  assert.doesNotMatch(firstWord, /<script>/);
+  assert.match(firstWord, /&lt;script&gt;alert\(&apos;unsafe&apos;\)&lt;\/script&gt;/);
+  assert.match(ampersandWord, /&amp;/);
 });
 
 test("does not draw an empty caption box when narration is blank", () => {
@@ -311,8 +330,31 @@ test("does not draw an empty caption box when narration is blank", () => {
 test("uses one large primary headline hierarchy across visual types", () => {
   for (const visualType of ["KINETIC_TYPOGRAPHY", "ANIMATED_INTERFACE", "DIAGRAM", "OBJECT_ANIMATION", "IMAGE", "VIDEO"] as const) {
     const svg = renderScene(visualType);
-    assert.match(svg, /font-size="(?:60|69)"/, visualType + " should render a dominant headline.");
+    assert.match(svg, /font-size="(?:60|69|99(?:[.][0-9]+)?)"/, visualType + " should render a dominant headline.");
   }
+});
+
+test("keeps long template headlines and descriptions in separate safe areas", () => {
+  const longCopyManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    visualTemplate: "MAGAZINE_COLLAGE",
+    scenes: [{
+      id: "long-template-copy",
+      visualType: "KINETIC_TYPOGRAPHY",
+      headline: "BUILDING RELIABLE SYSTEMS REQUIRES CLEAR ARCHITECTURE AND CONSISTENT ENGINEERING",
+      body: "This description is intentionally long to verify that every template wraps the supporting copy into multiple lines instead of allowing it to run into the headline or the lower visual elements.",
+      durationFrames: 120,
+    }],
+  });
+  const svg = createFrameSvg(longCopyManifest, 36);
+  const titleBottom = Number(/data-title-bottom="([0-9.]+)"/.exec(svg)?.[1]);
+  const bodyY = Number(/data-body-y="([0-9.]+)"/.exec(svg)?.[1]);
+  assert.ok(Number.isFinite(titleBottom) && Number.isFinite(bodyY));
+  assert.ok(bodyY > titleBottom, "Supporting copy must begin below the headline block.");
+  assert.match(svg, /data-body-lines="[2-3]"/);
 });
 
 test("uses actual caption timestamps when speech alignment is available", () => {
@@ -334,12 +376,12 @@ test("uses actual caption timestamps when speech alignment is available", () => 
   });
 
   const beforeSpeech = createFrameSvg(timedManifest, 0);
-  const firstCaption = createFrameSvg(timedManifest, 12);
+  const firstCaption = createFrameSvg(timedManifest, 15);
   const secondCaption = createFrameSvg(timedManifest, 36);
-  assert.doesNotMatch(beforeSpeech, /id="auto-captions"/);
-  assert.match(firstCaption, />The</);
-  assert.doesNotMatch(firstCaption, /second/);
-  assert.match(secondCaption, /second/);
+  assert.doesNotMatch(beforeSpeech, /id="kinetic-narration"/);
+  assert.match(firstCaption, />first<\/text>/);
+  assert.doesNotMatch(firstCaption, />The<\/text>/);
+  assert.match(secondCaption, />second<\/text>/);
 });
 
 
@@ -591,4 +633,64 @@ test("animates deterministic particle fields without changing the selected mode"
   assert.match(first, /data-particle-mode="DIGITAL"/);
   assert.equal(first, sameFrameAgain, "Particle placement must be deterministic for the same frame.");
   assert.notEqual(first, nextFrame, "Particle positions must move across frames.");
+});
+
+
+test("renders all ten project visual templates with distinct art direction and animated typography", () => {
+  const outputs = new Set<string>();
+
+  for (const template of VISUAL_TEMPLATE_OPTIONS) {
+    const templateManifest = renderManifestSchema.parse({
+      version: 1,
+      width: 1080,
+      height: 1920,
+      fps: 30,
+      visualTemplate: template.id,
+      scenes: [{
+        id: "template-" + template.id.toLowerCase(),
+        visualType: "KINETIC_TYPOGRAPHY",
+        headline: "MAKE EVERY FRAME DISTINCT",
+        body: "A different visual language for every story.",
+        narration: "Every important idea deserves a clear visual treatment.",
+        visualDirection: "TITLE_MOTION: TYPE_ON. SCENE_TRANSITION: " +
+          (template.id === "NEON_CYBER" ? "GLITCH" : "WIPE") +
+          ". PARTICLE_MODE: DIGITAL. ASSET_PRESET: network-pulse.",
+        durationFrames: 90,
+      }],
+    });
+
+    const svg = createFrameSvg(templateManifest, 8);
+    assert.match(svg, new RegExp('data-template="' + template.id + '"'));
+    assert.match(svg, /id="topic-icon"/);
+    assert.match(svg, /id="kinetic-narration"/);
+    assert.match(svg, /data-title-motion="TYPE_ON"/);
+    assert.match(svg, /data-transition=/);
+    outputs.add(svg);
+  }
+
+  assert.equal(outputs.size, 10, "Every project template must render a distinct composition.");
+});
+
+test("renders an animated chart composition for data-bar diagram scenes without invented metrics", () => {
+  const chartManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    visualTemplate: "DATA_LAB",
+    scenes: [{
+      id: "data-chart",
+      visualType: "DIAGRAM",
+      headline: "SEE THE TREND",
+      body: "Illustrative visual only.",
+      visualDirection: "ASSET_PRESET: data-bars. SCENE_TRANSITION: WIPE.",
+      durationFrames: 90,
+    }],
+  });
+
+  const first = createFrameSvg(chartManifest, 6);
+  const next = createFrameSvg(chartManifest, 24);
+  assert.match(first, /id="visual-data-chart"/);
+  assert.match(first, /ILLUSTRATIVE VISUAL \/ NO INVENTED METRICS/);
+  assert.notEqual(first, next, "Chart bars and transition geometry should animate over time.");
 });

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
-import type { ProjectAudioLayerInput, ProjectSceneInput, ProjectStatusValue, ProjectVisualLayerInput } from "@anithium/shared";
+import { VISUAL_TEMPLATE_OPTIONS, type ProjectAudioLayerInput, type ProjectSceneInput, type ProjectStatusValue, type ProjectVisualLayerInput, type VisualTemplateId } from "@anithium/shared";
 import {
   archiveProject,
   getProject,
@@ -20,6 +20,7 @@ import {
 } from "../../../lib/api/render-jobs";
 import {
   autoAcquireProjectAssets,
+  autoGenerateProjectAudio,
   autoGenerateProjectVisualLayers,
   deleteProjectAsset,
   formatAssetSize,
@@ -140,12 +141,16 @@ export default function ProjectDetailsPage() {
   const [assetError, setAssetError] = useState<string | null>(null);
   const [assetDiscoveryMessage, setAssetDiscoveryMessage] = useState<string | null>(null);
   const [discoveringAssets, setDiscoveringAssets] = useState(false);
+  const [generatingProjectAudio, setGeneratingProjectAudio] = useState(false);
   const [assetLicense, setAssetLicense] = useState<AssetSourceMetadata["license"]>("UNVERIFIED");
   const [assetSourceUrl, setAssetSourceUrl] = useState("");
   const [assetAttribution, setAssetAttribution] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [templateError, setTemplateError] = useState<string | null>(null);
+  const [templateNotice, setTemplateNotice] = useState<string | null>(null);
 
   const [projectFormOpen, setProjectFormOpen] = useState(false);
   const [projectTitle, setProjectTitle] = useState("");
@@ -183,6 +188,7 @@ export default function ProjectDetailsPage() {
   const [audioLayers, setAudioLayers] = useState<ProjectAudioLayerInput[]>([]);
   const [savingAudioSettings, setSavingAudioSettings] = useState(false);
   const [audioSettingsError, setAudioSettingsError] = useState<string | null>(null);
+  const [audioAutomationMessage, setAudioAutomationMessage] = useState<string | null>(null);
 
   const hasActiveRender = renderJobs.some((job) => job.status === "QUEUED" || job.status === "RENDERING");
   const projectVoiceoverAsset = assets.find((asset) =>
@@ -452,6 +458,26 @@ export default function ProjectDetailsPage() {
     setSceneVisualLayers((current) => current.filter((layer) => layer.id !== id));
   }
 
+  async function handleVisualTemplateChange(nextTemplate: VisualTemplateId) {
+    if (!project || savingTemplate || nextTemplate === project.visualTemplate || project.status === "ARCHIVED") return;
+    setSavingTemplate(true);
+    setTemplateError(null);
+    setTemplateNotice(null);
+    try {
+      await updateProject(projectId, {
+        expectedVersion: project.versions[0]?.version ?? 1,
+        visualTemplate: nextTemplate,
+      });
+      await refreshProject();
+      const selected = VISUAL_TEMPLATE_OPTIONS.find((item) => item.id === nextTemplate);
+      setTemplateNotice((selected?.name ?? "Visual template") + " is now active. New previews and MP4 renders will use this art direction.");
+    } catch (cause) {
+      setTemplateError(cause instanceof Error ? cause.message : "Unable to change the visual template.");
+    } finally {
+      setSavingTemplate(false);
+    }
+  }
+
   async function handleProjectMetadataSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
@@ -667,6 +693,23 @@ export default function ProjectDetailsPage() {
       setAssetError(cause instanceof Error ? cause.message : "Automatic asset discovery failed.");
     } finally {
       setDiscoveringAssets(false);
+    }
+  }
+
+  async function handleAutoAudioGeneration() {
+    if (generatingProjectAudio || project?.status === "ARCHIVED" || !project?.scenes.length) return;
+    setGeneratingProjectAudio(true);
+    setAudioSettingsError(null);
+    setAudioAutomationMessage(null);
+    try {
+      const result = await autoGenerateProjectAudio(projectId);
+      const [latestAssets] = await Promise.all([listProjectAssets(projectId), refreshProject()]);
+      setAssets(latestAssets);
+      setAudioAutomationMessage(result.message);
+    } catch (cause) {
+      setAudioSettingsError(cause instanceof Error ? cause.message : "Automatic audio generation failed.");
+    } finally {
+      setGeneratingProjectAudio(false);
     }
   }
 
@@ -889,6 +932,50 @@ export default function ProjectDetailsPage() {
 
       {error && <div className="error-panel"><strong>Action could not be completed.</strong><span>{error}</span></div>}
 
+      <section className="visual-template-panel">
+        <div className="visual-template-heading">
+          <div>
+            <p className="overline">ART DIRECTION / 10 DISTINCT SYSTEMS</p>
+            <h2>Choose your video template</h2>
+            <p>Each template changes the rendered colour system, typography, graphic language, caption treatment and scene transitions.</p>
+          </div>
+          <span className="visual-template-current">{savingTemplate ? "APPLYING…" : "ACTIVE / " + project.visualTemplate.replaceAll("_", " ")}</span>
+        </div>
+        {templateError && <div className="inline-error">{templateError}</div>}
+        {templateNotice && <div className="inline-success">{templateNotice}</div>}
+        <div className="visual-template-grid">
+          {VISUAL_TEMPLATE_OPTIONS.map((template) => {
+            const selected = project.visualTemplate === template.id;
+            return (
+              <button
+                className={"visual-template-card" + (selected ? " is-selected" : "")}
+                key={template.id}
+                type="button"
+                aria-pressed={selected}
+                disabled={savingTemplate || project.status === "ARCHIVED"}
+                onClick={() => void handleVisualTemplateChange(template.id)}
+              >
+                <span className="visual-template-preview" style={{ background: template.background, color: template.text, fontFamily: template.fontFamily }}>
+                  <span className="visual-template-preview-index" style={{ color: template.accent }}>AN / 0{VISUAL_TEMPLATE_OPTIONS.indexOf(template) + 1}</span>
+                  <span className="visual-template-preview-title">{template.id === "TERMINAL_GREEN" ? ">_ SYSTEM" : template.id === "PAPER_CUT" ? "CUT / PASTE" : template.id === "CINEMA_STILL" ? "FRAME ONE" : template.id === "DATA_LAB" ? "DATA / FLOW" : template.id === "ORBITAL_3D" ? "IN ORBIT" : template.id === "POP_BRUTALIST" ? "LOUD IDEA" : template.id === "MAGAZINE_COLLAGE" ? "THE SIGNAL" : template.id === "MINIMAL_MONO" ? "LESS / MORE" : template.id === "NEON_CYBER" ? "LIVE / NOW" : "NOIR / FORM"}</span>
+                  <span className="visual-template-preview-rule" style={{ background: template.accent }} />
+                  <span className="visual-template-preview-swatches">
+                    <i style={{ background: template.accent }} />
+                    <i style={{ background: template.accentAlt }} />
+                    <i style={{ background: template.accentWarm }} />
+                  </span>
+                </span>
+                <span className="visual-template-card-copy">
+                  <strong>{template.name}</strong>
+                  <small>{template.description}</small>
+                  <em>{selected ? "SELECTED" : "USE THIS TEMPLATE"}</em>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {projectFormOpen && (
         <form className="create-project-panel metadata-form" onSubmit={handleProjectMetadataSave}>
           <div className="panel-heading"><div><p className="overline">PROJECT SETTINGS</p><h2>Edit project details</h2></div></div>
@@ -918,6 +1005,7 @@ export default function ProjectDetailsPage() {
 
       <StoryboardGenerator
         projectId={projectId}
+        visualTemplate={project.visualTemplate}
         existingScenes={project.scenes}
         onApply={saveScenes}
         onProduce={handleAutoProduce}
@@ -933,6 +1021,7 @@ export default function ProjectDetailsPage() {
       />
 
       <SceneTimeline
+        visualTemplate={project.visualTemplate}
         scenes={project.scenes}
         width={project.width}
         height={project.height}
@@ -967,7 +1056,7 @@ export default function ProjectDetailsPage() {
           </label>
           </div>
         </div>
-        <p className="asset-intro">AI can generate custom scene visuals or find commercially usable licensed imagery automatically. Your own uploads remain optional, and every acquired asset is saved with its source or generation details.</p>
+        <p className="asset-intro">Your uploaded images and videos are matched to scenes when you run Auto-create visuals or Auto-produce MP4. New uploads can replace backgrounds added automatically; manually selected scene media is preserved. For exact control, choose a file in that scene’s Background image selector. AI-generated visuals and licensed discovery fill scenes that still need media.</p>
         <div className="asset-source-fields">
           <label className="field-label">
             Asset licence
@@ -1059,9 +1148,20 @@ export default function ProjectDetailsPage() {
       <section className="audio-studio-panel">
         <div className="section-heading-row">
           <div><p className="overline">AUDIO MIXER</p><h2>Music & sound effects <span>{String(audioLayers.length + (backgroundMusicAssetId ? 1 : 0)).padStart(2, "0")}</span></h2></div>
-          <span className="audio-track-status">{backgroundMusicAssetId ? "TRACK SELECTED" : "NO MUSIC TRACK"}</span>
+          <div className="asset-header-actions">
+            <button
+              className="primary-button asset-auto-button"
+              type="button"
+              onClick={() => void handleAutoAudioGeneration()}
+              disabled={generatingProjectAudio || savingAudioSettings || saving || project.status === "ARCHIVED" || project.scenes.length === 0}
+            >
+              {generatingProjectAudio ? "Creating audio…" : "✦ Auto-create music & SFX"}
+            </button>
+            <span className="audio-track-status">{backgroundMusicAssetId ? "TRACK SELECTED" : "NO MUSIC TRACK"}</span>
+          </div>
         </div>
-        <p className="asset-intro">Add a separate music bed beneath the project voiceover. The renderer loops it to the exact reel duration and applies the selected fades.</p>
+        <p className="asset-intro">Create an original instrumental music bed and timed sound effects automatically. Adjust the mix below; manual audio uploads are optional.</p>
+        {audioAutomationMessage && <div className="inline-success">{audioAutomationMessage}</div>}
         <form onSubmit={handleBackgroundMusicSave}>
           <div className="audio-studio-fields">
             <label className="field-label audio-track-select">
@@ -1072,7 +1172,7 @@ export default function ProjectDetailsPage() {
                   <option value={asset.id} key={asset.id}>{asset.originalName}</option>
                 ))}
               </select>
-              <span className="field-help">Upload a licensed MP3, WAV, AAC or M4A track in Project assets.</span>
+              <span className="field-help">Use Auto-create music & SFX above for an original soundtrack, or choose an audio asset from the library.</span>
             </label>
             <label className="field-label audio-range-field">
               <span>Music volume <strong>{Math.round(backgroundMusicVolume * 100)}%</strong></span>
@@ -1111,7 +1211,7 @@ export default function ProjectDetailsPage() {
             </div>
             <p className="field-help">Place short impacts, whooshes, clicks and ambient beds at exact times on the reel timeline. Use separate uploaded audio assets for each layer.</p>
             {audioLayers.length === 0 ? (
-              <div className="audio-layer-empty">No sound effects yet. Upload a licensed audio clip, then add it as a layer.</div>
+              <div className="audio-layer-empty">No sound effects yet. Use Auto-create music & SFX to add original timed effects, or upload your own clips.</div>
             ) : (
               <div className="audio-layer-list">
                 {audioLayers.map((layer, index) => {
