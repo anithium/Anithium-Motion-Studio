@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ProjectAsset } from "../../../lib/api/assets";
 import { getAssetContentUrl } from "../../../lib/api/assets";
-import { generateProjectVoiceover, type TtsVoice } from "../../../lib/api/speech";
+import { generateProjectVoiceover, ttsStyleOptions, ttsVoiceOptions, type TtsVoice } from "../../../lib/api/speech";
 import type { ProjectScene } from "../../../lib/api/projects";
 
 type Props = {
@@ -14,21 +14,6 @@ type Props = {
   onGenerated: (asset: ProjectAsset) => void;
 };
 
-const voices: Array<{ value: TtsVoice; label: string }> = [
-  { value: "Iapetus", label: "Iapetus · clear male" },
-  { value: "Charon", label: "Charon · informative male" },
-  { value: "Orus", label: "Orus · firm male" },
-  { value: "Alnilam", label: "Alnilam · firm male" },
-  { value: "Sadaltager", label: "Sadaltager · knowledgeable male" },
-  { value: "Zubenelgenubi", label: "Zubenelgenubi · casual male" },
-];
-
-const styles = [
-  { value: "clear, confident Indian Hinglish narration with natural Hindi-English code-switching, crisp diction and a steady medium pace", label: "Clear Indian Hinglish" },
-  { value: "warm, conversational Indian Hinglish narration, natural Hindi-English code-switching and relaxed pacing", label: "Warm and conversational" },
-  { value: "energetic, confident Indian Hinglish narration with crisp diction and expressive pacing", label: "Energetic and confident" },
-];
-
 export function ProjectVoiceoverGenerator({
   projectId,
   scenes,
@@ -37,7 +22,7 @@ export function ProjectVoiceoverGenerator({
   onGenerated,
 }: Props) {
   const [voice, setVoice] = useState<TtsVoice>("Iapetus");
-  const [style, setStyle] = useState(styles[0]!.value);
+  const [style, setStyle] = useState<string>(ttsStyleOptions[0].value);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [generatedAsset, setGeneratedAsset] = useState<ProjectAsset | null>(null);
@@ -65,21 +50,21 @@ export function ProjectVoiceoverGenerator({
         <div>
           <span className="overline">MASTER NARRATION</span>
           <strong>One continuous voiceover for the entire video</strong>
-          <p className="field-help">Combines saved scene narration in one Gemini request. No per-scene TTS calls.</p>
+          <p className="field-help">Combines saved scene narration in one studio-grade TTS request. Natural mode lets the selected voice speak without extra acting instructions.</p>
         </div>
         <span>ONE TTS REQUEST</span>
       </div>
       <div className="voiceover-generator-controls">
         <label className="field-label">
-          Male voice
+          Voice profile
           <select value={voice} onChange={(event) => setVoice(event.target.value as TtsVoice)} disabled={generating || disabled}>
-            {voices.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
+            {ttsVoiceOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
           </select>
         </label>
         <label className="field-label">
           Delivery
           <select value={style} onChange={(event) => setStyle(event.target.value)} disabled={generating || disabled}>
-            {styles.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
+            {ttsStyleOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
           </select>
         </label>
         <button className="secondary-button voiceover-generate-button" type="button"
