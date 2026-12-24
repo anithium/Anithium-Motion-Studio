@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { visualTemplateIdSchema } from "./visual-templates.js";
 
 export const projectStatusSchema = z.enum([
   "DRAFT",
@@ -114,6 +115,7 @@ export const createProjectInputSchema = z.object({
   title: z.string().trim().min(1).max(160),
   description: z.string().trim().max(4000).nullable().optional(),
   aspectRatio: projectAspectRatioSchema.default("9:16"),
+  visualTemplate: visualTemplateIdSchema.default("NOIR_EDITORIAL"),
   scenes: z.array(projectSceneInputSchema).max(40).default([]),
 });
 
@@ -121,6 +123,7 @@ export const updateProjectInputSchema = z.object({
   title: z.string().trim().min(1).max(160).optional(),
   description: z.string().trim().max(4000).nullable().optional(),
   aspectRatio: projectAspectRatioSchema.optional(),
+  visualTemplate: visualTemplateIdSchema.optional(),
   status: editableProjectStatusSchema.optional(),
   backgroundMusicAssetId: z.string().trim().min(1).max(64).nullable().optional(),
   backgroundMusicVolume: z.number().min(0).max(1).optional(),

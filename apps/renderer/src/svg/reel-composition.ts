@@ -1,4 +1,4 @@
-import type { RenderScene } from "@anithium/shared";
+import { getVisualTemplate, type RenderScene, type VisualTemplateId } from "@anithium/shared";
 import { escapeXml } from "./escape.js";
 
 function clamp(value: number, min: number, max: number): number {
@@ -9,44 +9,6 @@ function easeOut(value: number): number {
   const progress = clamp(value, 0, 1);
   return 1 - Math.pow(1 - progress, 3);
 }
-
-function splitNarration(value: string): string[] {
-  const words = value.trim().replace(/\s+/g, " ").split(" ").filter(Boolean);
-  const segments: string[] = [];
-  let current: string[] = [];
-
-  for (const word of words) {
-    current.push(word);
-    if (current.length >= 5 || /[.!?]$/.test(word)) {
-      segments.push(current.join(" "));
-      current = [];
-    }
-  }
-
-  if (current.length > 0) segments.push(current.join(" "));
-  return segments;
-}
-
-function wrapWords(words: string[], maxChars: number): string[][] {
-  const lines: string[][] = [];
-  let line: string[] = [];
-  let count = 0;
-
-  for (const word of words) {
-    const nextCount = count + (line.length > 0 ? 1 : 0) + word.length;
-    if (line.length > 0 && nextCount > maxChars) {
-      lines.push(line);
-      line = [];
-      count = 0;
-    }
-    line.push(word);
-    count += (line.length > 1 ? 1 : 0) + word.length;
-  }
-
-  if (line.length > 0) lines.push(line);
-  return lines.slice(0, 2);
-}
-
 
 const ARIAL_WIDTHS: Record<string, number> = {
   A: .667, B: .667, C: .722, D: .722, E: .611, F: .556, G: .778, H: .722, I: .278,
@@ -132,10 +94,11 @@ export function createBrandMark(width: number, height: number, color = "#75C6B5"
     "</g>";
 }
 
-export function createKineticHero(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
-  const accent = scene.accentColor ?? "#75C6B5";
-  const coral = "#F17D78";
-  const paper = "#F4F6F7";
+export function createKineticHero(scene: RenderScene, width: number, height: number, localFrame: number, fps: number, templateId: VisualTemplateId = "NOIR_EDITORIAL"): string {
+  const theme = getVisualTemplate(templateId);
+  const accent = scene.accentColor ?? theme.accent;
+  const coral = theme.accentWarm;
+  const paper = theme.text;
   const direction = scene.visualDirection?.toUpperCase() ?? "";
   const titleMotion = /TITLE_MOTION:\s*(WORD_STAGGER|TYPE_ON|POP_BURST|ROTATE_IN|FLIP_UP|SLIDE_UP)/i.exec(direction)?.[1]?.toUpperCase() ?? "WORD_STAGGER";
   const style = direction.includes("MOTION_STYLE: TECH_EXPLAINER") ? "TECH_EXPLAINER"
@@ -200,7 +163,7 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
       titleMarkup += '<g opacity="' + reveal.toFixed(3) + '" transform="translate(' + cursorX.toFixed(1) + " " +
         (baseline + offsetY).toFixed(1) + ') rotate(' + rotate.toFixed(2) + ') scale(' + pop.toFixed(3) + " " +
         (pop * flipScaleY).toFixed(3) + ')">' +
-        '<text x="0" y="0" fill="' + fill + '" font-family="Arial,Helvetica,sans-serif" font-size="' +
+        '<text x="0" y="0" fill="' + fill + '" font-family="' + theme.fontFamily + '" font-size="' +
         fontSize + '" font-weight="800" letter-spacing="-1.1"' + textLength + '>' + escapeXml(visibleWord) + "</text></g>";
       cursorX += wordWidth + fontSize * .28;
       wordIndex += 1;
@@ -220,7 +183,7 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
 
   return '<g id="visual-kinetic-typography" data-motion-style="' + style + '" data-title-motion="' + titleMotion + '" data-layout-side="' + (visualOnRight ? "left" : "right") + '">' +
     '<text x="' + titleX + '" y="' + labelY + '" fill="' + accent +
-    '" font-family="Arial,Helvetica,sans-serif" font-size="' + Math.max(13, Math.round(width * .015)) +
+    '" font-family="' + theme.fontFamily + '" font-size="' + Math.max(13, Math.round(width * .015)) +
     '" font-weight="700" letter-spacing="2.6">' + escapeXml(kickerLabel) + "</text>" +
     titleMarkup +
     '<path d="M' + ruleStart + " " + ruleY + " H" + ruleEnd +
@@ -230,16 +193,25 @@ export function createKineticHero(scene: RenderScene, width: number, height: num
     "</g>";
 }
 
-export function createKineticNarration(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
+export function createKineticNarration(
+  scene: RenderScene,
+  width: number,
+  height: number,
+  localFrame: number,
+  fps: number,
+  templateId: VisualTemplateId = "NOIR_EDITORIAL",
+): string {
   const narration = scene.narration?.trim();
   if (!narration) return "";
-  const direction = scene.visualDirection?.toUpperCase() ?? "";
-  const hostMode = /PRESENTER_MODE:\s*ANIME_HOST/i.test(direction);
-  const fontSize = clamp(Math.round(width * (hostMode ? .026 : .029)), 23, 34);
-  const captionWidth = width * (hostMode ? .46 : .84);
-  const maxLines = 2;
-  let segmentText = "";
-  let segmentProgress = 0;
+
+  const theme = getVisualTemplate(templateId);
+  const hostMode = /PRESENTER_MODE:\s*ANIME_HOST/i.test(scene.visualDirection ?? "");
+  const allWords = narration.replace(/\s+/g, " ").split(" ").filter(Boolean);
+  if (allWords.length === 0) return "";
+
+  let activeWord = "";
+  let wordIndex = 0;
+  let wordProgress = 0;
   let segmentIndex = 0;
 
   if (scene.captionSegments && scene.captionSegments.length > 0) {
@@ -249,74 +221,74 @@ export function createKineticNarration(scene: RenderScene, width: number, height
     );
     const activeSegment = scene.captionSegments[segmentIndex];
     if (!activeSegment) return "";
-    segmentText = activeSegment.text;
-    segmentProgress = clamp(
-      (currentTime - activeSegment.startSeconds) / (activeSegment.endSeconds - activeSegment.startSeconds),
-      0,
-      .999,
-    );
+
+    const segmentWords = activeSegment.text.trim().replace(/\s+/g, " ").split(" ").filter(Boolean);
+    if (segmentWords.length === 0) return "";
+
+    const duration = Math.max(.001, activeSegment.endSeconds - activeSegment.startSeconds);
+    const segmentProgress = clamp((currentTime - activeSegment.startSeconds) / duration, 0, .999999);
+    const localWordIndex = Math.min(segmentWords.length - 1, Math.floor(segmentProgress * segmentWords.length));
+    activeWord = segmentWords[localWordIndex] ?? "";
+    wordProgress = segmentProgress * segmentWords.length - localWordIndex;
+    wordIndex = scene.captionSegments
+      .slice(0, segmentIndex)
+      .reduce((count, segment) => count + segment.text.trim().split(/\s+/).filter(Boolean).length, 0)
+      + localWordIndex;
   } else {
-    const segments = splitNarration(narration);
-    const totalWords = segments.reduce((sum, item) => sum + item.split(/\s+/).length, 0);
-    const wordProgress = clamp((localFrame + 1) / scene.durationFrames, 0, .999) * totalWords;
-    let passedWords = 0;
-    segmentIndex = Math.max(0, segments.length - 1);
-    for (let index = 0; index < segments.length; index += 1) {
-      const count = segments[index]?.split(/\s+/).length ?? 0;
-      if (wordProgress < passedWords + count) {
-        segmentIndex = index;
-        segmentProgress = clamp((wordProgress - passedWords) / Math.max(1, count), 0, .999);
-        break;
-      }
-      passedWords += count;
-    }
-    segmentText = segments[segmentIndex] ?? "";
+    const sceneProgress = clamp(localFrame / Math.max(1, scene.durationFrames), 0, .999999);
+    wordIndex = Math.min(allWords.length - 1, Math.floor(sceneProgress * allWords.length));
+    activeWord = allWords[wordIndex] ?? "";
+    wordProgress = sceneProgress * allWords.length - wordIndex;
   }
 
-  const words = segmentText.split(/\s+/).filter(Boolean);
-  if (words.length === 0) return "";
-  let visibleWords = Math.max(1, Math.min(words.length, Math.ceil(segmentProgress * words.length)));
-  let visible = words.slice(0, visibleWords);
-  let effectiveFontSize = fontSize;
-  let lines = wrapWordsByWidth(visible, captionWidth, effectiveFontSize, -.35);
-  while (lines.length > maxLines && effectiveFontSize > 18) {
-    effectiveFontSize -= 1;
-    lines = wrapWordsByWidth(visible, captionWidth, effectiveFontSize, -.35);
-  }
-  const xStart = Math.round(width * .08);
-  const yStart = Math.round(height * .612);
-  const lineHeight = Math.round(effectiveFontSize * 1.16);
-  let wordIndex = 0;
-  let textMarkup = "";
+  if (!activeWord) return "";
 
-  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
-    const currentLine = lines[lineIndex] ?? [];
-    let cursorX = xStart;
-    const baseline = yStart + lineIndex * lineHeight;
-    for (const word of currentLine) {
-      const progress = clamp((segmentProgress * words.length - wordIndex) / .58, 0, 1);
-      const reveal = easeOut(progress);
-      const isActive = wordIndex === visibleWords - 1;
-      const isWarning = /BREACH|RISK|DANGER|ALERT|EXPOSED|ATTACK|LEAK|VULNERABLE|HACK|THREAT/i.test(word);
-      const fill = isWarning ? "#F17D78" : isActive ? "#75C6B5" : "#F4F6F7";
-      const wordWidth = measureSvgText(word, effectiveFontSize, -.35);
-      textMarkup += '<g opacity="' + reveal.toFixed(3) + '" transform="translate(' + cursorX.toFixed(1) + " " +
-        (baseline + 9 * (1 - reveal)).toFixed(1) + ') scale(' + (.94 + .06 * reveal).toFixed(3) + ')">' +
-        '<text x="0" y="0" fill="' + fill + '" font-family="Arial,Helvetica,sans-serif" font-size="' +
-        effectiveFontSize + '" font-weight="' + (isActive ? "750" : "600") + '" letter-spacing="-.35">' +
-        escapeXml(word) + "</text></g>";
-      cursorX += wordWidth + effectiveFontSize * .23;
-      wordIndex += 1;
-    }
+  const maxTextWidth = width * (hostMode ? .54 : .86);
+  let fontSize = Math.round(Math.min(width * (hostMode ? .071 : .079), height * .085));
+  fontSize = clamp(fontSize, hostMode ? 54 : 60, hostMode ? 82 : 94);
+  while (measureSvgText(activeWord, fontSize, -.35) > maxTextWidth && fontSize > 38) {
+    fontSize -= 2;
   }
 
-  return '<g id="kinetic-narration" data-segment-index="' + segmentIndex + '" data-word-count="' + visibleWords + '">' +
-    '<path d="M' + xStart + " " + Math.round(height * .59) + " H" + Math.round(width * .92) +
-    '" stroke="#75C6B5" stroke-opacity=".26" stroke-width="1"/>' +
-    textMarkup +
-    "</g>";
+  const measuredTextWidth = measureSvgText(activeWord, fontSize, -.35);
+  const horizontalPadding = Math.round(fontSize * .58);
+  const panelWidth = Math.min(maxTextWidth + horizontalPadding, measuredTextWidth + horizontalPadding * 2);
+  const panelHeight = Math.round(fontSize * 1.72);
+  const centerX = Math.round(width * (hostMode ? .33 : .5));
+  const centerY = Math.round(height * .755);
+  const panelX = Math.round(centerX - panelWidth / 2);
+  const panelY = Math.round(centerY - panelHeight / 2);
+  const wordEnter = easeOut(clamp(wordProgress / .23, 0, 1));
+  const popScale = .72 + .34 * wordEnter + .025 * Math.sin(wordEnter * Math.PI);
+  const lift = Math.round((1 - wordEnter) * fontSize * .34);
+  const baseline = Math.round(centerY + fontSize * .31 + lift);
+  const opacity = clamp(wordProgress / .08, 0, 1);
+
+  const card = templateId === "TERMINAL_GREEN"
+    ? '<rect x="' + panelX + '" y="' + panelY + '" width="' + panelWidth + '" height="' + panelHeight + '" rx="12" fill="' + theme.surface + '" fill-opacity=".99" stroke="' + theme.accent + '" stroke-width="3"/>'
+    : templateId === "CINEMA_STILL"
+      ? '<rect x="' + panelX + '" y="' + panelY + '" width="' + panelWidth + '" height="' + panelHeight + '" rx="5" fill="#080808" fill-opacity=".96"/><rect x="' + panelX + '" y="' + panelY + '" width="8" height="' + panelHeight + '" fill="' + theme.accent + '"/>'
+      : templateId === "PAPER_CUT" || templateId === "MAGAZINE_COLLAGE"
+        ? '<rect x="' + (panelX + 5) + '" y="' + (panelY + 7) + '" width="' + panelWidth + '" height="' + panelHeight + '" rx="8" fill="' + theme.accentAlt + '" opacity=".35"/><rect x="' + panelX + '" y="' + panelY + '" width="' + panelWidth + '" height="' + panelHeight + '" rx="8" fill="' + theme.text + '" stroke="' + theme.accent + '" stroke-width="3"/>'
+        : '<rect x="' + panelX + '" y="' + panelY + '" width="' + panelWidth + '" height="' + panelHeight + '" rx="24" fill="' + theme.surface + '" fill-opacity=".98" stroke="' + theme.accent + '" stroke-width="3"/>';
+
+  const accentBar = templateId === "CINEMA_STILL"
+    ? ""
+    : '<rect x="' + (panelX + 16) + '" y="' + (panelY + 15) + '" width="' + Math.max(24, Math.round(fontSize * .42)) + '" height="5" rx="2.5" fill="' + theme.accentWarm + '"/>';
+  const textX = Math.round(centerX);
+  const textLength = measuredTextWidth > maxTextWidth
+    ? ' textLength="' + maxTextWidth + '" lengthAdjust="spacingAndGlyphs"'
+    : "";
+
+  return '<g id="kinetic-narration" data-pop-style="word" data-word-index="' + wordIndex +
+    '" data-word-count="1" data-segment-index="' + segmentIndex + '" opacity="' + opacity.toFixed(3) +
+    '" transform="translate(0 ' + lift + ')">' +
+    card + accentBar +
+    '<g transform="translate(' + textX + ' ' + (baseline - lift) + ') scale(' + popScale.toFixed(3) + ')">' +
+    '<text x="0" y="0" text-anchor="middle" fill="' + theme.text + '" font-family="' + theme.fontFamily +
+    '" font-size="' + fontSize + '" font-weight="900" letter-spacing="-.7"' + textLength + '>' +
+    escapeXml(activeWord) + '</text></g></g>';
 }
-
 export function createPresenterCharacter(
   width: number,
   height: number,
@@ -347,7 +319,7 @@ export function createPresenterCharacter(
     }
   } else {
     const narration = scene.narration?.trim() ?? "";
-    const words = narration.split(/\\s+/).filter(Boolean);
+    const words = narration.split(/\s+/).filter(Boolean);
     const estimatedSpeechDuration = Math.min(scene.durationFrames / fps, words.length / 2.55);
     if (narration && estimatedSpeechDuration > 0 && time < estimatedSpeechDuration) {
       speechText = narration;
@@ -379,7 +351,7 @@ export function createPresenterCharacter(
           ? '<ellipse cx="143" cy="187" rx="7" ry="4" fill="#773E48"/>'
           : '<path d="M134 185 Q143 191 152 185" fill="none" stroke="#8D4C50" stroke-width="3" stroke-linecap="round"/>';
 
-  const emphasis = /\\b(important|critical|secure|security|threat|danger|protect|remember|never|always)\\b/i.test(speechText) || /[!?]/.test(speechText);
+  const emphasis = /\b(important|critical|secure|security|threat|danger|protect|remember|never|always)\b/i.test(speechText) || /[!?]/.test(speechText);
   const gestureBeat = speaking ? Math.sin(speechProgress * Math.PI) : 0;
   const bob = Math.sin(time * 4.2) * 2.2 + gestureBeat * (emphasis ? 3.8 : 1.6);
   const armAngle = Math.sin(time * 2.8) * 4 - 9 - gestureBeat * (emphasis ? 26 : 14);
@@ -394,7 +366,7 @@ export function createPresenterCharacter(
   const y = Math.round(height * 0.35 + bob);
 
   return '<g id="anime-presenter" data-speaking="' + (speaking ? "true" : "false") +
-    '" data-viseme="' + viseme.toLowerCase() + '" data-gesture="' + (emphasis && speaking ? "emphasis" : speaking ? "talking" : "rest") +
+    '" data-layout-side="left" data-viseme="' + viseme.toLowerCase() + '" data-gesture="' + (emphasis && speaking ? "emphasis" : speaking ? "talking" : "rest") +
     '" opacity="' + enter.toFixed(3) + '" transform="translate(' + x + " " + y + ') scale(' + (0.78 + 0.04 * enter).toFixed(3) + ')">' +
     '<ellipse cx="144" cy="520" rx="85" ry="12" fill="#02080D" opacity=".45"/>' +
     '<path d="M80 250 Q94 222 119 218 L167 218 Q196 225 211 256 L233 429 Q221 471 188 480 L91 480 Q59 465 58 429 Z" fill="#102E43" stroke="#75C6B5" stroke-width="4"/>' +
@@ -428,7 +400,15 @@ export function createPresenterCharacter(
 }
 
 
-export function createMotionGraphicsBed(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
+export function createMotionGraphicsBed(
+  scene: RenderScene,
+  width: number,
+  height: number,
+  localFrame: number,
+  fps: number,
+  templateId: VisualTemplateId = "NOIR_EDITORIAL",
+): string {
+  const theme = getVisualTemplate(templateId);
   const direction = scene.visualDirection?.toUpperCase() ?? "";
   const style = direction.includes("MOTION_STYLE: TECH_EXPLAINER") ? "TECH_EXPLAINER"
     : direction.includes("MOTION_STYLE: DATA_STORY") ? "DATA_STORY"
@@ -447,10 +427,10 @@ export function createMotionGraphicsBed(scene: RenderScene, width: number, heigh
   const centerY = Math.round(height * (.405 + random() * .045));
   const scale = Math.min(width, height);
   const phase = (localFrame / fps) * intensity;
-  const teal = "#75C6B5";
-  const amber = "#F0B86D";
-  const coral = "#F17D78";
-  const paper = "#F4F6F7";
+  const teal = scene.accentColor ?? theme.accent;
+  const amber = theme.accentWarm;
+  const coral = theme.accentAlt;
+  const paper = theme.text;
   const entrance = easeOut((localFrame - Math.round(fps * .16)) / Math.max(1, Math.round(fps * .58)));
   const presetId = (/ASSET_PRESET:\s*([a-z-]+)/i.exec(direction)?.[1] ?? "").toLowerCase();
   const presetOpacity = (.2 + .8 * entrance).toFixed(2);
@@ -782,16 +762,36 @@ export function createMotionGraphicsBed(scene: RenderScene, width: number, heigh
     '" r="7" fill="' + amber + '"/></g>';
 }
 
-export function createSceneTransition(scene: RenderScene, width: number, height: number, localFrame: number, fps: number): string {
+export function createSceneTransition(
+  scene: RenderScene,
+  width: number,
+  height: number,
+  localFrame: number,
+  fps: number,
+  templateId: VisualTemplateId = "NOIR_EDITORIAL",
+): string {
+  const theme = getVisualTemplate(templateId);
   const direction = scene.visualDirection ?? "";
-  const transition = /SCENE_TRANSITION:\s*([A-Z_]+)/i.exec(direction)?.[1]?.toUpperCase() ?? "CUT";
+  const defaultTransitions: Record<VisualTemplateId, string> = {
+    NOIR_EDITORIAL: "LIGHT_SWEEP",
+    NEON_CYBER: "GLITCH",
+    PAPER_CUT: "WIPE",
+    DATA_LAB: "WIPE",
+    TERMINAL_GREEN: "GLITCH",
+    CINEMA_STILL: "LIGHT_SWEEP",
+    POP_BRUTALIST: "ZOOM",
+    ORBITAL_3D: "LIGHT_SWEEP",
+    MAGAZINE_COLLAGE: "WIPE",
+    MINIMAL_MONO: "WIPE",
+  };
+  const transition = /SCENE_TRANSITION:\s*([A-Z_]+)/i.exec(direction)?.[1]?.toUpperCase() ?? defaultTransitions[templateId];
   if (transition === "CUT") return "";
 
   const durationFrames = Math.max(1, Math.round(fps * .45));
   if (localFrame >= durationFrames) return "";
   const progress = easeOut(localFrame / durationFrames);
   const remaining = 1 - progress;
-  const accent = scene.accentColor ?? "#75C6B5";
+  const accent = scene.accentColor ?? theme.accent;
   const seed = hashSceneSeed(scene.id + "|transition|" + transition);
 
   if (transition === "WIPE") {
@@ -799,7 +799,7 @@ export function createSceneTransition(scene: RenderScene, width: number, height:
     const coverWidth = width * remaining;
     return '<g id="scene-transition" data-transition="WIPE"><rect x="' + x.toFixed(1) +
       '" y="0" width="' + coverWidth.toFixed(1) + '" height="' + height +
-      '" fill="#101B27"/><path d="M' + x.toFixed(1) + " 0 V" + height +
+      '" fill="' + theme.background + '"/><path d="M' + x.toFixed(1) + " 0 V" + height +
       '" stroke="' + accent + '" stroke-width="' + Math.max(3, width * .008).toFixed(1) +
       '" stroke-opacity="' + remaining.toFixed(2) + '"/></g>';
   }
@@ -807,7 +807,7 @@ export function createSceneTransition(scene: RenderScene, width: number, height:
   if (transition === "ZOOM") {
     const radius = Math.min(width, height) * (.08 + progress * .82);
     return '<g id="scene-transition" data-transition="ZOOM">' +
-      '<rect width="' + width + '" height="' + height + '" fill="#101B27" opacity="' + (remaining * .76).toFixed(3) + '"/>' +
+      '<rect width="' + width + '" height="' + height + '" fill="' + theme.background + '" opacity="' + (remaining * .76).toFixed(3) + '"/>' +
       '<circle cx="' + (width / 2) + '" cy="' + (height / 2) + '" r="' + radius.toFixed(1) +
       '" fill="none" stroke="' + accent + '" stroke-width="' + Math.max(3, width * .006).toFixed(1) +
       '" stroke-opacity="' + (remaining * .8).toFixed(3) + '"/></g>';
@@ -820,7 +820,7 @@ export function createSceneTransition(scene: RenderScene, width: number, height:
       const y = (height / 8) * index + (random() - .5) * bandHeight;
       const shift = (random() - .5) * width * .16 * remaining;
       const bandWidth = width * (.48 + random() * .52);
-      const colour = index % 3 === 0 ? "#F17D78" : index % 3 === 1 ? accent : "#F4F6F7";
+      const colour = index % 3 === 0 ? theme.accentAlt : index % 3 === 1 ? accent : theme.text;
       return '<rect x="' + shift.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bandWidth.toFixed(1) +
         '" height="' + bandHeight.toFixed(1) + '" fill="' + colour + '" opacity="' + (remaining * .32).toFixed(3) + '"/>';
     }).join("");
@@ -835,7 +835,7 @@ export function createSceneTransition(scene: RenderScene, width: number, height:
       (x + skew).toFixed(1) + " 0 L" + (x - skew).toFixed(1) + " " + height + " L" +
       (x - skew * 2).toFixed(1) + " " + height + ' Z" fill="' + accent + '" opacity="' + opacity.toFixed(3) + '"/>' +
       '<path d="M' + (x + skew * .12).toFixed(1) + " 0 L" + (x - skew * .88).toFixed(1) + " " + height +
-      '" stroke="#F4F6F7" stroke-width="' + Math.max(2, width * .004).toFixed(1) + '" stroke-opacity="' +
+      '" stroke="' + theme.text + '" stroke-width="' + Math.max(2, width * .004).toFixed(1) + '" stroke-opacity="' +
       (opacity * .65).toFixed(3) + '"/></g>';
   }
 
@@ -848,7 +848,9 @@ export function createParticleField(
   height: number,
   localFrame: number,
   fps: number,
+  templateId: VisualTemplateId = "NOIR_EDITORIAL",
 ): string {
+  const theme = getVisualTemplate(templateId);
   const mode = /PARTICLE_MODE:\s*(DUST|DIGITAL|SPARKS)/i.exec(scene.visualDirection ?? "")?.[1]?.toUpperCase() ?? "NONE";
   if (mode === "NONE") return "";
 
@@ -856,7 +858,7 @@ export function createParticleField(
   const random = createSeededRandom(seed);
   const time = localFrame / fps;
   const count = mode === "DUST" ? 26 : mode === "DIGITAL" ? 18 : 14;
-  const teal = scene.accentColor ?? "#75C6B5";
+  const teal = scene.accentColor ?? theme.accent;
   const particles = Array.from({ length: count }, (_, index) => {
     const baseX = random() * width;
     const baseY = height * (.12 + random() * .76);
@@ -866,7 +868,7 @@ export function createParticleField(
     const driftY = baseY + Math.sin(time * (1.1 + random() * .7) + index) * height * .012;
     const pulse = .5 + .5 * Math.sin(time * (mode === "SPARKS" ? 5.8 : 2.1) + index * 1.7);
     const opacity = mode === "SPARKS" ? .1 + .48 * pulse : .12 + .2 * pulse;
-    const fill = index % 7 === 0 ? "#F0B86D" : teal;
+    const fill = index % 7 === 0 ? theme.accentWarm : teal;
 
     if (mode === "SPARKS") {
       const length = radius * (2.5 + pulse * 2.2);

@@ -85,7 +85,7 @@ The project media library includes **Auto-create visuals**. The visual planner c
 
 Generated and discovered files are downloaded into project media storage and attached only when the scene has no existing image or video. Manual media is never silently replaced. Each acquired asset records its source, license or generation provider/model. Image generation is capped at four images per discovery run; up to twelve scenes are processed per run. When Gemini image generation fails, the flow falls back to licensed discovery.
 
-Gemini image generation uses the existing `GEMINI_API_KEY` credential pool through the Interactions API. Configure `GEMINI_IMAGE_MODEL` (default `gemini-nano-banana-3`) and `GEMINI_IMAGE_TIMEOUT_MS` (default 180 seconds) to tune it. If no Gemini key is configured, scene-derived search terms still allow licensed image discovery. Automatic stock video, audio, independent sticker/icon layers and transparent cutouts remain planned follow-on work; the current renderer still has one background visual per scene.
+Gemini image generation uses the existing `GEMINI_API_KEY` credential pool through the Interactions API. Configure `GEMINI_IMAGE_MODEL` (default `gemini-nano-banana-3`) and `GEMINI_IMAGE_TIMEOUT_MS` (default 180 seconds) to tune it. If no Gemini key is configured, scene-derived search terms still allow licensed image discovery. Automatic stock-video acquisition remains a follow-on feature. Separate transparent foreground stickers are supported. Background music and sound-effect generation remain optional Audio Studio actions and are not triggered by Auto-produce, so video production works without a background-music track.
 
 ## AI generation request guard
 
@@ -94,6 +94,20 @@ Storyboard generation, scene voiceover, project voiceover and automatic scene-vi
 ## Shared AI provider and quota failover
 
 Storyboard generation and voice synthesis use one provider registry and one Gemini credential pool. There are no separate LLM and TTS keys. Optional additional keys can be supplied as a comma-separated `GEMINI_API_KEYS` list, but automatic quota failover is enabled only when each key is mapped to a distinct Google Cloud project ID in `GEMINI_API_PROJECT_IDS`, using the same order. Keys created inside one Google project share that project's quota; adding more keys to that same project does not create more free quota. The adapter tries the next distinct project after an authorization or quota response (401/403/429). Only use Google projects you own and are allowed to use under the provider's terms. The provider interface allows another provider adapter to be added later without adding task-specific keys, but Gemini is the only active adapter in this build.
+
+
+## Automatic music and sound effects
+
+Choose **Auto-create music & SFX** in Audio Studio to create an original instrumental soundtrack and scene-timed procedural sound effects without uploading audio. The soundtrack is generated through Google Lyria using Vertex AI; the sound effects are synthesized locally by the ANITHIUM SFX engine. Existing music selections and manually configured audio layers are preserved. Generated files are added to the project media library with provider and licence metadata, and the project version is saved.
+
+To enable Lyria, configure Google Cloud Application Default Credentials and Vertex AI access:
+
+```bash
+gcloud auth application-default login
+gcloud services enable aiplatform.googleapis.com
+```
+
+Set `GOOGLE_CLOUD_PROJECT_ID` (or use credentials containing `project_id`) and confirm that the project has the required Vertex AI permissions, billing and access to the configured `LYRIA_MUSIC_MODEL`. `GEMINI_API_KEY` alone does not authenticate Lyria. When Lyria is unavailable, automatic sound effects can still be generated; the existing music track is never replaced. The music call is optional and failures are reported in the Audio Studio result.
 
 ## AI script and storyboard generation
 
@@ -118,6 +132,18 @@ bash scripts/setup-whisper-aligner.sh
 ```
 
 Then add the printed `WHISPER_CPP_PATH`, `WHISPER_MODEL_PATH` and `WHISPER_THREADS` values to `apps/api/.env`, and restart the render worker. The multilingual Whisper model is downloaded and run locally; no additional API key or paid token usage is needed. The first aligned render takes longer because speech recognition runs on your machine.
+
+## Visual templates and scene art direction
+
+Every project can select one of ten genuinely different visual templates: Noir Editorial, Neon Cyber, Paper Cut, Data Lab, Terminal Green, Cinema Still, Pop Brutalist, Orbital 3D, Magazine Collage and Minimal Mono. The selected template is persisted on the project, validated in shared contracts and copied into each render manifest, so the same art direction is used by SVG previews and exported MP4s.
+
+Templates change more than the palette: each has its own background treatment, typography, graphic motifs, caption-panel treatment and default scene-transition language. New projects can choose a template during creation; existing projects can switch it from the project editor. Changing the template does not rewrite the narration or discard media.
+
+Storyboard creation adds varied scene-level vector presets, title entrance styles, transition types, mask reveals and particle treatments. Diagram scenes can render illustrative bar, signal-wave and metric-ring compositions. Illustrative chart shapes are labelled as non-statistical and must not be presented as factual numbers unless the source script supplies those values. Topic-aware vector icons are generated for typography-led scenes.
+
+Narration captions render as a larger animated lower-third, with word-by-word reveals and emphasis styling that follows the selected template. Main headlines and spoken captions use separate visual zones so the script remains readable on a phone.
+
+When **Auto-create visuals** or **Auto-produce MP4** runs, unassigned image/video uploads in the project media library are matched to scenes using filename/topic word overlap and reused before new AI/stock visual acquisition. A new user upload can replace a background that the automatic visual engine previously attached; an explicitly user-selected background and assigned foreground visual layers are preserved. To place a particular image on a particular scene, use that scene's **Background image** selector. Images remaining only in the media library are not silently forced into unrelated scenes.
 
 ## One-input production workflow
 
@@ -214,6 +240,7 @@ pnpm --filter @anithium/renderer render:sample
 - Project CRUD API with pagination, search, status filtering, archiving and scene replacement.
 - Immutable project snapshots and optimistic version checks for edits.
 - Project-level media upload/library with file-signature checks, SHA-256 checksums, local storage, download and deletion.
+- Automatic instrumental soundtrack generation through Google Lyria plus scene-timed procedural SFX, preserving existing user audio.
 - Scene-to-image/video/audio assignments with database-backed relationships and version snapshots.
 - Automatic on-screen captions generated from scene narration, with optional local Whisper word-level timing, estimated fallback and SVG/MP4 parity.
 - Gemini TTS scene voiceover generation with voice and delivery presets, validated WAV storage, scene attachment and versioned narration updates.

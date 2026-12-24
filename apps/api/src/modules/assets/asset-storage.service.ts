@@ -232,6 +232,7 @@ export async function createProjectAsset(
         checksumSha256,
         metadata: {
           source: {
+            origin: "USER_UPLOAD",
             license: sourceMetadata.license,
             ...(sourceMetadata.sourceUrl ? { sourceUrl: sourceMetadata.sourceUrl } : {}),
             ...(sourceMetadata.attribution ? { attribution: sourceMetadata.attribution } : {}),
@@ -296,6 +297,7 @@ export async function createProjectAssetFromBuffer(
         checksumSha256,
         metadata: {
           source: {
+            origin: "AUTO_ACQUIRED",
             license: sourceMetadata.license,
             ...(sourceMetadata.sourceUrl ? { sourceUrl: sourceMetadata.sourceUrl } : {}),
             ...(sourceMetadata.attribution ? { attribution: sourceMetadata.attribution } : {}),

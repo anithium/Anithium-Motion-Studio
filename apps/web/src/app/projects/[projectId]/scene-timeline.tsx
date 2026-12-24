@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { createFrameSvg } from "@anithium/renderer/svg";
-import type { ProjectAudioLayerInput, RenderManifest } from "@anithium/shared";
+import type { ProjectAudioLayerInput, RenderManifest, VisualTemplateId } from "@anithium/shared";
 import { getAssetContentUrl } from "../../../lib/api/assets";
 import type { ProjectScene } from "../../../lib/api/projects";
 
 type SceneTimelineProps = {
+  visualTemplate: VisualTemplateId;
   scenes: ProjectScene[];
   width: number;
   height: number;
@@ -99,6 +100,7 @@ function buildPreviewCaptionSegments(narration: string, durationSeconds: number)
 }
 
 export function SceneTimeline({
+  visualTemplate,
   scenes,
   width,
   height,
@@ -471,12 +473,13 @@ export function SceneTimeline({
       width,
       height,
       fps,
+      visualTemplate,
       scenes: sequenceMode ? scenes.map(toRenderScene) : [toRenderScene(selectedScene)],
     };
 
     const svg = createFrameSvg(manifest, sequenceMode ? safeSequenceFrame : frame, Boolean(backgroundImageUrl || backgroundVideoUrl));
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  }, [scenes, selectedScene, previewScene, sceneFrameDurations, width, height, fps, sequenceMode, safeSequenceFrame, frame, backgroundImageUrl, backgroundVideoUrl]);
+  }, [visualTemplate, scenes, selectedScene, previewScene, sceneFrameDurations, width, height, fps, sequenceMode, safeSequenceFrame, frame, backgroundImageUrl, backgroundVideoUrl]);
 
   if (scenes.length === 0 || !selectedScene) {
     return (

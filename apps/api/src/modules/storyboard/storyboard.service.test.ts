@@ -57,8 +57,8 @@ test("prompt includes brand direction and supplied brief constraints", () => {
     presenterMode: "NONE",
     callToAction: "Follow ANITHIUM",
   }, "9:16");
-  assert.match(prompt, /Midnight Navy \(#101B27\)/i);
-  assert.match(prompt, /Calm Teal \(#75C6B5\)/i);
+  assert.match(prompt, /one of ten selectable project art directions/i);
+  assert.match(prompt, /do not override the project template palette/i);
   assert.match(prompt, /Motion graphics style: KINETIC_EDITORIAL/i);
   assert.match(prompt, /How prompt injection affects AI agents/);
   assert.match(prompt, /LINKEDIN/);

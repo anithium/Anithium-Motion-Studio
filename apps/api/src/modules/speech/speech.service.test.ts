@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { AppError } from "../../errors/app-error.js";
 import {
+  buildProjectVoiceoverNarration,
   buildTtsInteractionRequest,
   extractGeneratedWav,
 } from "./speech.service.js";
@@ -37,6 +38,22 @@ test("Gemini TTS request uses the documented Interactions API schema and selecte
   assert.equal(input[0]?.content[0]?.text, "A clear narration.");
   assert.equal(input[0]?.content[0]?.annotations[0]?.style, "confident and warm");
   assert.deepEqual(request.generation_config, { speech_config: [{ voice: "Kore" }] });
+
+  const naturalRequest = buildTtsInteractionRequest({
+    narration: "A natural spoken sentence.",
+    voice: "Iapetus",
+    style: "",
+  }, "gemini-3.8-flash-tts");
+  const naturalPart = (naturalRequest.input as Array<{ content: Array<Record<string, unknown>> }>)[0]?.content[0];
+  assert.equal("annotations" in (naturalPart ?? {}), false);
+});
+
+test("adds a short non-spoken pause only between project scene narration blocks", () => {
+  assert.equal(
+    buildProjectVoiceoverNarration(["  First scene ends here. ", "", "Second scene starts here."]),
+    ["First scene ends here.", "<short pause>", "Second scene starts here."].join("\n\n"),
+  );
+  assert.equal(buildProjectVoiceoverNarration(["One scene only."]), "One scene only.");
 });
 
 test("Gemini TTS response extracts a playable PCM WAV file from the model output step", () => {

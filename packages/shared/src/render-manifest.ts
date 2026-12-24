@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { projectSceneVisualTypeSchema } from "./project.js";
+import { visualTemplateIdSchema } from "./visual-templates.js";
 
 const safeImageStorageKeySchema = z.string().min(1).max(500).refine(
   (key) => !key.startsWith("/") && !key.includes("..") && !key.includes("\\"),
@@ -86,6 +87,7 @@ export const renderManifestSchema = z.object({
   width: z.number().int().min(360).max(3840),
   height: z.number().int().min(360).max(3840),
   fps: z.number().int().min(12).max(60),
+  visualTemplate: visualTemplateIdSchema.default("NOIR_EDITORIAL"),
   voiceoverTrack: z.object({
     storageKey: z.string().min(1).max(500).refine((key) => !key.startsWith("/") && !key.includes("..") && !key.includes("\\"), {
       message: "Voiceover storage keys must be relative and may not contain traversal segments.",

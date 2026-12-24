@@ -73,8 +73,20 @@ test("one Gemini adapter builds requests for both structured text and speech", (
   });
   assert.equal(voice.model, "gemini-3.8-flash-lite-tts");
   assert.deepEqual(voice.response_format, { type: "audio" });
-  const input = voice.input as Array<{ content: Array<{ text: string }> }>;
+  const input = voice.input as Array<{ content: Array<{ text: string; annotations?: Array<{ type: string; style: string }> }> }>;
   assert.equal(input[0]?.content[0]?.text, "AI agents ko safe rakhna zaroori hai.");
+  assert.deepEqual(input[0]?.content[0]?.annotations, [{ type: "speech_metadata", style: "clear Hinglish narration" }]);
+
+  const naturalVoice = buildGeminiInteractionBody({
+    task: "speech",
+    model: "gemini-3.8-flash-tts",
+    text: "This should sound like a person speaking naturally.",
+    voice: "Iapetus",
+    style: "",
+  });
+  const naturalPart = (naturalVoice.input as Array<{ content: Array<Record<string, unknown>> }>)[0]?.content[0];
+  assert.equal(naturalPart?.text, "This should sound like a person speaking naturally.");
+  assert.equal("annotations" in (naturalPart ?? {}), false, "Natural mode must not force extra acting instructions.");
 });
 
 test("builds Gemini native image generation requests with scene aspect ratio and 1K output", () => {

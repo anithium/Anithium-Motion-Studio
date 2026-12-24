@@ -30,15 +30,21 @@ export function buildTtsInteractionRequest(
   input: GenerateSceneVoiceInput,
   model = env.GEMINI_TTS_MODEL,
 ): JsonRecord {
+  const transcriptPart: Record<string, unknown> = {
+    type: "text",
+    text: input.narration,
+  };
+  if (input.style.trim()) {
+    transcriptPart.annotations = [{
+      type: "speech_metadata",
+      style: input.style.trim(),
+    }];
+  }
   return {
     model,
     input: [{
       type: "user_input",
-      content: [{
-        type: "text",
-        text: input.narration,
-        annotations: [{ type: "speech_metadata", style: input.style }],
-      }],
+      content: [transcriptPart],
     }],
     response_format: { type: "audio" },
     generation_config: { speech_config: [{ voice: input.voice }] },
@@ -122,7 +128,7 @@ async function requestGeminiVoiceoverAudio(
     text: narration,
     voice: input.voice,
     style: input.style,
-  }, env.GEMINI_API_TIMEOUT_MS);
+  }, env.GEMINI_TTS_TIMEOUT_MS);
 
   if (!response.ok) {
     const failure = providerFailureMessage(response.status);
@@ -157,6 +163,16 @@ export async function generateSceneVoiceover(
   return { asset, voice: input.voice, model: env.GEMINI_TTS_MODEL };
 }
 
+export function buildProjectVoiceoverNarration(sceneNarrations: readonly string[]): string {
+  const blocks = sceneNarrations.map((value) => value.trim()).filter(Boolean);
+  const plainNarration = blocks.join("\n\n");
+  if (blocks.length < 2) return plainNarration;
+
+  // Keep a brief, human pause at scene boundaries without changing the spoken words.
+  const narrationWithPauses = blocks.join("\n\n<short pause>\n\n");
+  return narrationWithPauses.length <= 6000 ? narrationWithPauses : plainNarration;
+}
+
 export async function generateProjectVoiceover(
   projectId: string,
   input: Omit<GenerateSceneVoiceInput, "narration">,
@@ -167,8 +183,8 @@ export async function generateProjectVoiceover(
   });
   if (!project) throw new AppError(404, "PROJECT_NOT_FOUND", "The requested project was not found.");
 
-  // Reuse the scene script verbatim: one paid TTS request for the whole timeline.
-  const narration = project.scenes.map((scene) => scene.narration.trim()).filter(Boolean).join("\n\n");
+  // Keep the saved words in one request and add only non-spoken pause cues between scenes.
+  const narration = buildProjectVoiceoverNarration(project.scenes.map((scene) => scene.narration));
   if (!narration) {
     throw new AppError(422, "NARRATION_REQUIRED", "Add narration to at least one saved scene before generating the project voiceover.");
   }
