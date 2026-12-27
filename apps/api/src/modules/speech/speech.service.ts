@@ -194,7 +194,7 @@ export async function generateProjectVoiceover(
   });
   if (!project) throw new AppError(404, "PROJECT_NOT_FOUND", "The requested project was not found.");
 
-  // Keep the saved words in one request and add only non-spoken pause cues between scenes.
+  // Keep the saved narration in order; paragraph breaks are non-spoken scene boundaries.
   const narration = buildProjectVoiceoverNarration(project.scenes.map((scene) => scene.narration));
   if (!narration) {
     throw new AppError(422, "NARRATION_REQUIRED", "Add narration to at least one saved scene before generating the project voiceover.");
