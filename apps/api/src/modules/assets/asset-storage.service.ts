@@ -3,6 +3,7 @@ import { createReadStream } from "node:fs";
 import { mkdir, open, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import type { Express } from "express";
+import type { ProjectVoiceoverAlignment } from "@anithium/shared";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../infrastructure/database/prisma.js";
 import { AppError } from "../../errors/app-error.js";
@@ -459,7 +460,7 @@ export async function createSceneAudioAsset(
 export async function createProjectVoiceoverAsset(
   projectId: string,
   audioBuffer: Buffer,
-  metadata: { model: string; voice: string; style: string },
+  metadata: { model: string; voice: string; style: string; alignment?: ProjectVoiceoverAlignment },
 ) {
   const specification = supportedAssetTypes["audio/wav"];
   if (!specification || audioBuffer.length <= 44 || audioBuffer.length > specification.maxBytes) {
@@ -513,6 +514,7 @@ export async function createProjectVoiceoverAsset(
             model: metadata.model,
             voice: metadata.voice,
             style: metadata.style,
+            ...(metadata.alignment ? { alignment: metadata.alignment as Prisma.InputJsonValue } : {}),
           },
         },
       });
