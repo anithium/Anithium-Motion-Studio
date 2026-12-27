@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { projectVoiceoverAlignmentSchema } from "@anithium/shared";
 import { AppError } from "../../errors/app-error.js";
 import {
   buildProjectVoiceoverNarration,
@@ -48,12 +49,45 @@ test("Gemini TTS request uses the documented Interactions API schema and selecte
   assert.equal("annotations" in (naturalPart ?? {}), false);
 });
 
-test("adds a short non-spoken pause only between project scene narration blocks", () => {
-  assert.equal(
-    buildProjectVoiceoverNarration(["  First scene ends here. ", "", "Second scene starts here."]),
-    ["First scene ends here.", "<short pause>", "Second scene starts here."].join("\n\n"),
-  );
+test("keeps the master script verbatim without inserting synthetic words between scenes", () => {
+  const narration = buildProjectVoiceoverNarration([
+    "  First scene ends here. ",
+    "",
+    "Second scene starts here.",
+  ]);
+  assert.equal(narration, "First scene ends here.\n\nSecond scene starts here.");
+  assert.doesNotMatch(narration, /short pause/i);
   assert.equal(buildProjectVoiceoverNarration(["One scene only."]), "One scene only.");
+});
+
+test("validates persisted word timings against each scene's frame boundaries", () => {
+  const valid = projectVoiceoverAlignmentSchema.safeParse({
+    version: 1,
+    fps: 30,
+    scenes: [{
+      sceneId: "scene-one",
+      durationFrames: 30,
+      captionSegments: [
+        { text: "Hello", startSeconds: 0, endSeconds: 0.2 },
+        { text: "world.", startSeconds: 0.2, endSeconds: 0.6 },
+      ],
+    }],
+  });
+  assert.equal(valid.success, true);
+
+  const overlapping = projectVoiceoverAlignmentSchema.safeParse({
+    version: 1,
+    fps: 30,
+    scenes: [{
+      sceneId: "scene-one",
+      durationFrames: 30,
+      captionSegments: [
+        { text: "Hello", startSeconds: 0, endSeconds: 0.3 },
+        { text: "world.", startSeconds: 0.2, endSeconds: 0.6 },
+      ],
+    }],
+  });
+  assert.equal(overlapping.success, false);
 });
 
 test("Gemini TTS response extracts a playable PCM WAV file from the model output step", () => {
