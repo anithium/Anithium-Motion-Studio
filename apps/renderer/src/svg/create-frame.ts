@@ -219,6 +219,8 @@ function createLiveHeatmapFlowVisual(scene: RenderScene, width: number, height: 
     stages = ["DRIVER HEARTBEAT", "30s TTL", "EXPIRE DRIVER", "REMOVE FROM COUNT"];
   } else if (/old cell|new cell|moves?|moved|increment|decrement/.test(subject)) {
     stages = ["OLD CELL", "COUNT −1", "NEW CELL", "COUNT +1"];
+  } else if (/kafka|queue|spike|surge|10\s*x|10x|gps update|driver app/.test(subject)) {
+    stages = ["DRIVER APP", "KAFKA QUEUE", "H3 HEX CELL", "REDIS COUNTER"];
   } else if (/redis|counter|ram|in-memory/.test(subject)) {
     stages = ["GPS UPDATE", "OLD CELL −1", "NEW CELL +1", "REDIS / RAM"];
   } else if (/shard|partition|city server|database/.test(subject)) {
