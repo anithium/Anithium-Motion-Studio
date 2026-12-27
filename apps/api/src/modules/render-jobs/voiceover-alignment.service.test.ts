@@ -3,6 +3,7 @@ import test from "node:test";
 import { renderManifestSchema } from "@anithium/shared";
 import {
   alignVoiceoverManifest,
+  buildWhisperArgs,
   parseWhisperSrt,
 } from "./voiceover-alignment.service.js";
 
@@ -70,13 +71,16 @@ test("aligns scene durations and captions to local speech timestamps", () => {
   assert.equal(aligned.scenes.reduce((sum, scene) => sum + scene.durationFrames, 0), 75);
   assert.ok(aligned.scenes[0]!.durationFrames < aligned.scenes[1]!.durationFrames);
 
-  const firstCaption = aligned.scenes[0]!.captionSegments?.[0];
-  const secondCaption = aligned.scenes[1]!.captionSegments?.[0];
-  assert.equal(firstCaption?.text, "Protect the API.");
-  assert.equal(firstCaption?.startSeconds, 0);
-  assert.ok((firstCaption?.endSeconds ?? 0) <= 1);
-  assert.equal(secondCaption?.text, "Use least privilege.");
-  assert.ok((secondCaption?.startSeconds ?? 0) >= 0);
+  const firstCaptions = aligned.scenes[0]!.captionSegments ?? [];
+  const secondCaptions = aligned.scenes[1]!.captionSegments ?? [];
+  assert.deepEqual(firstCaptions.map((caption) => caption.text), ["Protect", "the", "API."]);
+  assert.equal(firstCaptions[0]?.startSeconds, 0);
+  assert.equal(firstCaptions[1]?.startSeconds, 0.3);
+  assert.equal(firstCaptions[2]?.startSeconds, 0.42);
+  assert.deepEqual(secondCaptions.map((caption) => caption.text), ["Use", "least", "privilege."]);
+  assert.ok((secondCaptions[0]?.startSeconds ?? 0) > 0);
+  assert.ok(firstCaptions.every((caption) => caption.endSeconds > caption.startSeconds));
+  assert.ok(secondCaptions.every((caption) => caption.endSeconds > caption.startSeconds));
 });
 
 test("keeps existing estimated scene timing when no speech timestamps are available", () => {
@@ -97,4 +101,12 @@ test("keeps existing estimated scene timing when no speech timestamps are availa
   });
   const unchanged = alignVoiceoverManifest(manifest, []);
   assert.deepEqual(unchanged, manifest);
+});
+
+test("builds a Whisper command that uses word-level SRT timestamps and automatic language detection", () => {
+  const args = buildWhisperArgs("/models/ggml-base.bin", "/tmp/voice.wav", "/tmp/alignment", 2);
+  assert.ok(args.includes("-sow"), "Whisper must split the output on words.");
+  assert.ok(args.includes("-osrt"), "The alignment pipeline consumes SRT timestamps.");
+  assert.ok(args.includes("-l") && args[args.indexOf("-l") + 1] === "auto");
+  assert.ok(!args.includes("-ml"), "A one-character max length must not fragment speech tokens.");
 });
