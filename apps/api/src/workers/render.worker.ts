@@ -310,7 +310,13 @@ async function processJob(job: ClaimedRenderJob): Promise<void> {
     const voiceoverBuffer = manifest.voiceoverTrack
       ? audioAssetBuffers[manifest.voiceoverTrack.storageKey]
       : undefined;
-    const alignedManifest = voiceoverBuffer
+    const manifestHasWordTiming = Boolean(
+      manifest.voiceoverTrack &&
+      manifest.scenes.every((scene) =>
+        !scene.narration?.trim() || (scene.captionSegments?.length ?? 0) > 0,
+      ),
+    );
+    const alignedManifest = voiceoverBuffer && !manifestHasWordTiming
       ? await alignProjectVoiceoverLocally(manifest, voiceoverBuffer, {
           command: env.WHISPER_CPP_PATH,
           modelPath: env.WHISPER_MODEL_PATH,
