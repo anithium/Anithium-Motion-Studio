@@ -186,6 +186,7 @@ export async function generateProjectVoiceover(
       width: true,
       height: true,
       fps: true,
+      visualTemplate: true,
       scenes: {
         orderBy: { position: "asc" },
         select: { id: true, title: true, headline: true, narration: true, durationSeconds: true },
@@ -209,6 +210,7 @@ export async function generateProjectVoiceover(
     width: project.width,
     height: project.height,
     fps: project.fps,
+    visualTemplate: project.visualTemplate,
     voiceoverTrack: {
       storageKey: "audios/project-voiceover-alignment.wav",
       mimeType: "audio/wav",
