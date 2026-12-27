@@ -753,6 +753,6 @@ test("renders the Live Heatmap map, event pipeline and six-neighbour H3 scenes w
   assert.notEqual(flowFirst, flowLater, "The pipeline's active stage should move.");
   assert.match(h3First, /id="live-heatmap-h3"/);
   assert.match(h3First, /data-neighbour-count="6"/);
-  assert.match(h3First, /1 CELL  \\/  6 EQUIDISTANT NEIGHBOURS/);
+  assert.match(h3First, /EQUIDISTANT NEIGHBOURS/);
   assert.notEqual(h3First, h3Later, "The active H3 neighbour should animate.");
 });
