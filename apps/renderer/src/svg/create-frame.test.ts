@@ -784,10 +784,10 @@ test("pops one caption word at its aligned audio timestamp and hides it during s
   const speechGap = createFrameSvg(wordTimedManifest, 28);
 
   assert.match(firstWord, /id="kinetic-narration"[^>]*data-word-index="0"/);
-  assert.match(firstWord, />Protect<\\/text>/);
+  assert.ok(firstWord.includes(">Protect</text>"));
   assert.match(secondWord, /id="kinetic-narration"[^>]*data-word-index="1"/);
-  assert.match(secondWord, />the<\\/text>/);
+  assert.ok(secondWord.includes(">the</text>"));
   assert.match(thirdWord, /id="kinetic-narration"[^>]*data-word-index="2"/);
-  assert.match(thirdWord, />API\\.<\\/text>/);
+  assert.ok(thirdWord.includes(">API.</text>"));
   assert.doesNotMatch(speechGap, /id="kinetic-narration"/);
 });
