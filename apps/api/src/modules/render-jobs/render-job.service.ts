@@ -1,4 +1,4 @@
-import { renderManifestSchema } from "@anithium/shared";
+import { projectVoiceoverAlignmentSchema, renderManifestSchema } from "@anithium/shared";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { AppError } from "../../errors/app-error.js";
 import { prisma } from "../../infrastructure/database/prisma.js";
@@ -75,7 +75,7 @@ export async function createProjectRenderJob(projectId: string) {
           type: "AUDIO",
         },
         orderBy: { createdAt: "desc" },
-        select: { id: true, originalName: true, storageKey: true, mimeType: true, durationSeconds: true },
+        select: { id: true, originalName: true, storageKey: true, mimeType: true, durationSeconds: true, metadata: true },
       },
       scenes: {
         orderBy: { position: "asc" },
@@ -101,6 +101,25 @@ export async function createProjectRenderJob(projectId: string) {
   }
 
   const projectVoiceover = project.assets.find((asset) => asset.originalName.startsWith("project-voiceover-"));
+  const voiceoverMetadata = projectVoiceover?.metadata;
+  const alignmentCandidate = voiceoverMetadata && typeof voiceoverMetadata === "object" && !Array.isArray(voiceoverMetadata)
+    ? (voiceoverMetadata as Record<string, unknown>).alignment
+    : undefined;
+  const parsedVoiceoverAlignment = projectVoiceoverAlignmentSchema.safeParse(alignmentCandidate);
+  const candidateAlignment = parsedVoiceoverAlignment.success ? parsedVoiceoverAlignment.data : null;
+  const hasCompleteVoiceoverAlignment = Boolean(
+    candidateAlignment &&
+    candidateAlignment.fps === project.fps &&
+    candidateAlignment.scenes.length === project.scenes.length &&
+    candidateAlignment.scenes.every((alignedScene, index) =>
+      alignedScene.sceneId === project.scenes[index]!.id &&
+      (!project.scenes[index]!.narration.trim() || alignedScene.captionSegments.length > 0),
+    ),
+  );
+  const voiceoverAlignment = hasCompleteVoiceoverAlignment ? candidateAlignment : null;
+  const alignedScenesById = voiceoverAlignment
+    ? new Map(voiceoverAlignment.scenes.map((scene) => [scene.sceneId, scene]))
+    : null;
   const backgroundMusic = project.backgroundMusicAssetId
     ? project.assets.find((asset) => asset.id === project.backgroundMusicAssetId)
     : undefined;
@@ -139,9 +158,10 @@ export async function createProjectRenderJob(projectId: string) {
   const originalFrames = project.scenes.map((scene) => Math.max(1, Math.round(scene.durationSeconds * project.fps)));
   let sceneFrames = originalFrames;
 
-  if (projectVoiceover?.durationSeconds) {
-    // Before local word alignment runs, distribute the master track by spoken
-    // word count rather than arbitrary editor durations.
+  if (voiceoverAlignment) {
+    sceneFrames = voiceoverAlignment.scenes.map((scene) => scene.durationFrames);
+  } else if (projectVoiceover?.durationSeconds) {
+    // Legacy voiceovers without saved word timing are aligned by the render worker.
     const narrationWeights = project.scenes.map((scene, index) => {
       const wordCount = scene.narration.trim().split(/\s+/).filter(Boolean).length;
       return wordCount > 0 ? wordCount : (originalFrames[index] ?? 1);
@@ -218,6 +238,9 @@ export async function createProjectRenderJob(projectId: string) {
     ...(scene.narration.trim() ? { narration: scene.narration } : {}),
     ...(scene.visualBrief ? { visualDirection: scene.visualBrief } : {}),
     durationFrames: sceneFrames[sceneIndex] ?? Math.max(1, Math.round(scene.durationSeconds * project.fps)),
+    ...(alignedScenesById?.get(scene.id) ? {
+      captionSegments: alignedScenesById.get(scene.id)!.captionSegments,
+    } : {}),
     ...(scene.accentColor ? { accentColor: scene.accentColor } : {}),
     ...(visualLayers.length > 0 ? { visualLayers } : {}),
     ...(backgroundAsset?.asset.type === "IMAGE" ? {
