@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
-import { VISUAL_TEMPLATE_OPTIONS, type ProjectAudioLayerInput, type ProjectSceneInput, type ProjectStatusValue, type ProjectVisualLayerInput, type VisualTemplateId } from "@anithium/shared";
+import { projectVoiceoverAlignmentSchema, VISUAL_TEMPLATE_OPTIONS, type ProjectAudioLayerInput, type ProjectSceneInput, type ProjectStatusValue, type ProjectVisualLayerInput, type VisualTemplateId } from "@anithium/shared";
 import {
   archiveProject,
   getProject,
@@ -194,6 +194,8 @@ export default function ProjectDetailsPage() {
   const projectVoiceoverAsset = assets.find((asset) =>
     asset.type === "AUDIO" && asset.originalName.startsWith("project-voiceover-"),
   ) ?? null;
+  const voiceoverAlignmentResult = projectVoiceoverAlignmentSchema.safeParse(projectVoiceoverAsset?.metadata?.alignment);
+  const projectVoiceoverAlignment = voiceoverAlignmentResult.success ? voiceoverAlignmentResult.data : null;
   const sceneAudioAssetIds = new Set((project?.scenes ?? []).flatMap((scene) =>
     scene.assets.filter((assignment) => assignment.asset.type === "AUDIO").map((assignment) => assignment.assetId),
   ));
@@ -1028,6 +1030,7 @@ export default function ProjectDetailsPage() {
         fps={project.fps}
         masterVoiceoverUrl={projectVoiceoverAsset ? getAssetContentUrl(projectVoiceoverAsset.id) : null}
         masterVoiceoverDurationSeconds={projectVoiceoverAsset?.durationSeconds ?? null}
+        masterVoiceoverAlignment={projectVoiceoverAlignment}
         masterMusicUrl={backgroundMusicAsset ? getAssetContentUrl(backgroundMusicAsset.id) : null}
         masterMusicVolume={backgroundMusicVolume}
         masterMusicFadeInSeconds={backgroundMusicFadeInSeconds}
