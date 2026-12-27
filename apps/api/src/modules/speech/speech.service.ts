@@ -1,8 +1,10 @@
+import { projectVoiceoverAlignmentSchema, type RenderManifest } from "@anithium/shared";
 import { AppError } from "../../errors/app-error.js";
 import { env } from "../../config/env.js";
 import { prisma } from "../../infrastructure/database/prisma.js";
 import { createProjectVoiceoverAsset, createSceneAudioAsset, inspectPcmWav } from "../assets/asset-storage.service.js";
 import { getAiProvider } from "../ai/provider-registry.js";
+import { alignProjectVoiceoverLocally } from "../render-jobs/voiceover-alignment.service.js";
 
 export const ttsVoiceNames = [
   "Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda", "Orus", "Aoede",
@@ -168,9 +170,9 @@ export function buildProjectVoiceoverNarration(sceneNarrations: readonly string[
   const plainNarration = blocks.join("\n\n");
   if (blocks.length < 2) return plainNarration;
 
-  // Keep a brief, human pause at scene boundaries without changing the spoken words.
-  const narrationWithPauses = blocks.join("\n\n<short pause>\n\n");
-  return narrationWithPauses.length <= 6000 ? narrationWithPauses : plainNarration;
+  // Blank paragraphs create a natural scene boundary without adding words the
+  // aligner could mistake for spoken narration.
+  return plainNarration;
 }
 
 export async function generateProjectVoiceover(
@@ -179,7 +181,16 @@ export async function generateProjectVoiceover(
 ) {
   const project = await prisma.project.findFirst({
     where: { id: projectId, archivedAt: null },
-    select: { id: true, scenes: { orderBy: { position: "asc" }, select: { narration: true } } },
+    select: {
+      id: true,
+      width: true,
+      height: true,
+      fps: true,
+      scenes: {
+        orderBy: { position: "asc" },
+        select: { id: true, title: true, headline: true, narration: true, durationSeconds: true },
+      },
+    },
   });
   if (!project) throw new AppError(404, "PROJECT_NOT_FOUND", "The requested project was not found.");
 
@@ -192,8 +203,51 @@ export async function generateProjectVoiceover(
   const audioBuffer = await requestGeminiVoiceoverAudio(narration, {
     narration, voice: input.voice, style: input.style,
   });
+  const voiceoverDuration = inspectPcmWav(audioBuffer).durationSeconds;
+  const alignmentManifest: RenderManifest = {
+    version: 1,
+    width: project.width,
+    height: project.height,
+    fps: project.fps,
+    voiceoverTrack: {
+      storageKey: "audios/project-voiceover-alignment.wav",
+      mimeType: "audio/wav",
+      durationSeconds: voiceoverDuration,
+    },
+    scenes: project.scenes.map((scene) => ({
+      id: scene.id,
+      visualType: "KINETIC_TYPOGRAPHY",
+      headline: scene.headline?.trim() || scene.title,
+      narration: scene.narration,
+      durationFrames: Math.max(1, Math.round(scene.durationSeconds * project.fps)),
+    })),
+  };
+  const alignedManifest = await alignProjectVoiceoverLocally(alignmentManifest, audioBuffer, {
+    command: env.WHISPER_CPP_PATH,
+    modelPath: env.WHISPER_MODEL_PATH,
+    threads: env.WHISPER_THREADS,
+  });
+  const hasWordTimingForEveryNarratedScene = alignedManifest.scenes.every((scene, index) =>
+    !project.scenes[index]!.narration.trim() || (scene.captionSegments?.length ?? 0) > 0,
+  );
+  const parsedAlignment = hasWordTimingForEveryNarratedScene
+    ? projectVoiceoverAlignmentSchema.safeParse({
+        version: 1,
+        fps: project.fps,
+        scenes: alignedManifest.scenes.map((scene, index) => ({
+          sceneId: project.scenes[index]!.id,
+          durationFrames: scene.durationFrames,
+          captionSegments: scene.captionSegments ?? [],
+        })),
+      })
+    : null;
+  const alignment = parsedAlignment?.success ? parsedAlignment.data : undefined;
+
   const asset = await createProjectVoiceoverAsset(projectId, audioBuffer, {
-    model: env.GEMINI_TTS_MODEL, voice: input.voice, style: input.style,
+    model: env.GEMINI_TTS_MODEL,
+    voice: input.voice,
+    style: input.style,
+    ...(alignment ? { alignment } : {}),
   });
   return { asset, voice: input.voice, model: env.GEMINI_TTS_MODEL };
 }
