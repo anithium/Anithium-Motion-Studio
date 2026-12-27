@@ -935,7 +935,7 @@ export default function ProjectDetailsPage() {
       <section className="visual-template-panel">
         <div className="visual-template-heading">
           <div>
-            <p className="overline">ART DIRECTION / 10 DISTINCT SYSTEMS</p>
+            <p className="overline">ART DIRECTION / 11 DISTINCT SYSTEMS</p>
             <h2>Choose your video template</h2>
             <p>Each template changes the rendered colour system, typography, graphic language, caption treatment and scene transitions.</p>
           </div>
@@ -957,7 +957,7 @@ export default function ProjectDetailsPage() {
               >
                 <span className="visual-template-preview" style={{ background: template.background, color: template.text, fontFamily: template.fontFamily }}>
                   <span className="visual-template-preview-index" style={{ color: template.accent }}>AN / 0{VISUAL_TEMPLATE_OPTIONS.indexOf(template) + 1}</span>
-                  <span className="visual-template-preview-title">{template.id === "TERMINAL_GREEN" ? ">_ SYSTEM" : template.id === "PAPER_CUT" ? "CUT / PASTE" : template.id === "CINEMA_STILL" ? "FRAME ONE" : template.id === "DATA_LAB" ? "DATA / FLOW" : template.id === "ORBITAL_3D" ? "IN ORBIT" : template.id === "POP_BRUTALIST" ? "LOUD IDEA" : template.id === "MAGAZINE_COLLAGE" ? "THE SIGNAL" : template.id === "MINIMAL_MONO" ? "LESS / MORE" : template.id === "NEON_CYBER" ? "LIVE / NOW" : "NOIR / FORM"}</span>
+                  <span className="visual-template-preview-title">{template.id === "LIVE_HEATMAP" ? "LIVE GRID" : template.id === "TERMINAL_GREEN" ? ">_ SYSTEM" : template.id === "PAPER_CUT" ? "CUT / PASTE" : template.id === "CINEMA_STILL" ? "FRAME ONE" : template.id === "DATA_LAB" ? "DATA / FLOW" : template.id === "ORBITAL_3D" ? "IN ORBIT" : template.id === "POP_BRUTALIST" ? "LOUD IDEA" : template.id === "MAGAZINE_COLLAGE" ? "THE SIGNAL" : template.id === "MINIMAL_MONO" ? "LESS / MORE" : template.id === "NEON_CYBER" ? "LIVE / NOW" : "NOIR / FORM"}</span>
                   <span className="visual-template-preview-rule" style={{ background: template.accent }} />
                   <span className="visual-template-preview-swatches">
                     <i style={{ background: template.accent }} />

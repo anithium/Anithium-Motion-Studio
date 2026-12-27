@@ -79,6 +79,36 @@ function toSceneInput(scene: ProjectScene): ProjectSceneInput {
   };
 }
 
+
+function getLiveHeatmapSceneCue(subject: string): string {
+  const accuracy = "Use no invented driver totals, exact coordinates or unprovided city names; preserve only values from the supplied script.";
+  if (/same cell|duplicate|red light|stationary|last cell|repeat|idempotent/.test(subject)) {
+    return "LIVE HEATMAP SCENE: Keep one driver marker at a traffic signal. Animate repeated GPS pings into the same H3 cell, then show the remembered last-cell check returning SAME CELL → NO COUNTER CHANGE. " + accuracy;
+  }
+  if (/expiry|expire|expired|offline|network|30\s*(s|sec|second)|ttl|heartbeat/.test(subject)) {
+    return "LIVE HEATMAP SCENE: Show a driver's heartbeat fading on a visible 30-second TTL ring; when it expires, remove that driver's marker and decrement the cell count once. " + accuracy;
+  }
+  if (/old cell|new cell|moves?|moved|increment|decrement|counter/.test(subject)) {
+    return "LIVE HEATMAP SCENE: Animate one driver moving between adjacent H3 cells. The previous cell counter changes by −1 and the new cell counter by +1; keep both changes visible and simultaneous. " + accuracy;
+  }
+  if (/kafka|queue|spike|surge|10\s*x|10x|gps update|driver app/.test(subject)) {
+    return "LIVE HEATMAP SCENE: Animate GPS update packets leaving driver phones and buffering in a Kafka queue before they flow into the map pipeline; show the 10× burst only when the script mentions it. " + accuracy;
+  }
+  if (/redis|ram|in-memory|milliseconds|counter/.test(subject)) {
+    return "LIVE HEATMAP SCENE: Show a compact Redis-in-RAM counter beside an H3 cell; animate a fast numeric change without inventing the current driver total. " + accuracy;
+  }
+  if (/shard|partition|city server|database|server/.test(subject)) {
+    return "LIVE HEATMAP SCENE: Split the country map into separate city regions and route each region to its own server/shard. Use clean animated partition boundaries and data-routing paths. " + accuracy;
+  }
+  if (/h3|hexagon|neighbou?r|latitude|longitude|grid|cell/.test(subject)) {
+    return "LIVE HEATMAP SCENE: Animate a latitude/longitude point snapping into an H3 hexagonal cell; when neighbours are discussed, show one centre hex with exactly six surrounding neighbours. " + accuracy;
+  }
+  if (/heat ?map|driver supply|stadium|concert|crowd|availability/.test(subject)) {
+    return "LIVE HEATMAP SCENE: Show a city supply heat map with dense-driver cells darker and low-supply cells lighter; mark the stadium area as low driver availability when the script says so. " + accuracy;
+  }
+  return "LIVE HEATMAP SCENE: Keep the city map visible with subtle H3 hex boundaries, moving GPS pings and restrained live-supply pulses. " + accuracy;
+}
+
 export function StoryboardGenerator({ projectId, visualTemplate, existingScenes, onApply, onProduce, disabled }: Props) {
   const template = getVisualTemplate(visualTemplate);
   const [sourceType, setSourceType] = useState<GenerateStoryboardInput["sourceType"]>("TOPIC");
@@ -147,7 +177,8 @@ export function StoryboardGenerator({ projectId, visualTemplate, existingScenes,
     const particles = ["DIGITAL", "DUST", "SPARKS"] as const;
     const templateAccents = [template.accent, template.accentAlt, template.accentWarm] as const;
     const generatedScenes: ProjectSceneInput[] = draftScenes.map((scene, index) => {
-      const lowerVisual = [scene.title, scene.headline, scene.body, scene.visualBrief].join(" ").toLowerCase();
+      const lowerVisual = [scene.title, scene.headline, scene.body, scene.narration, scene.visualBrief].join(" ").toLowerCase();
+      const liveHeatmapCue = visualTemplate === "LIVE_HEATMAP" ? getLiveHeatmapSceneCue(lowerVisual) : "";
       const selectedPreset = scene.visualType === "DIAGRAM"
         ? (index % 3 === 0 ? "flow-arrows" : index % 3 === 1 ? "data-bars" : "metric-ring")
         : scene.visualType === "ANIMATED_INTERFACE"
@@ -174,6 +205,7 @@ export function StoryboardGenerator({ projectId, visualTemplate, existingScenes,
           "MOTION_STYLE: " + motionStyle + ". MOTION_INTENSITY: " + motionIntensity + ". PRESENTER_MODE: " + presenterMode + ".",
           "TEMPLATE: " + template.name + " (" + visualTemplate + "). " + template.direction,
           "BRAND_PALETTE: background " + template.background + "; surface " + template.surface + "; text " + template.text + "; primary accent " + template.accent + "; secondary accent " + template.accentAlt + "; highlight " + template.accentWarm + ". Use this selected palette consistently.",
+          liveHeatmapCue,
           "ASSET_PRESET: " + selectedPreset,
           "SCENE_TRANSITION: " + transition,
           "TITLE_MOTION: " + titleMotion,

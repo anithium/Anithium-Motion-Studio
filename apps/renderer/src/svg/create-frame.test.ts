@@ -636,7 +636,7 @@ test("animates deterministic particle fields without changing the selected mode"
 });
 
 
-test("renders all ten project visual templates with distinct art direction and animated typography", () => {
+test("renders all eleven project visual templates with distinct art direction and animated typography", () => {
   const outputs = new Set<string>();
 
   for (const template of VISUAL_TEMPLATE_OPTIONS) {
@@ -668,7 +668,7 @@ test("renders all ten project visual templates with distinct art direction and a
     outputs.add(svg);
   }
 
-  assert.equal(outputs.size, 10, "Every project template must render a distinct composition.");
+  assert.equal(outputs.size, 11, "Every project template must render a distinct composition.");
 });
 
 test("renders an animated chart composition for data-bar diagram scenes without invented metrics", () => {
@@ -693,4 +693,66 @@ test("renders an animated chart composition for data-bar diagram scenes without 
   assert.match(first, /id="visual-data-chart"/);
   assert.match(first, /ILLUSTRATIVE VISUAL \/ NO INVENTED METRICS/);
   assert.notEqual(first, next, "Chart bars and transition geometry should animate over time.");
+});
+
+
+test("renders the Live Heatmap map, event pipeline and six-neighbour H3 scenes with motion", () => {
+  const base = {
+    version: 1 as const,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    visualTemplate: "LIVE_HEATMAP" as const,
+  };
+  const mapManifest = renderManifestSchema.parse({
+    ...base,
+    scenes: [{
+      id: "live-map",
+      visualType: "ANIMATED_INTERFACE",
+      headline: "FIND THE DRIVER SUPPLY",
+      body: "Every GPS update resolves into a live H3 cell.",
+      narration: "A city map shows moving drivers and changing cell density.",
+      durationFrames: 180,
+    }],
+  });
+  const flowManifest = renderManifestSchema.parse({
+    ...base,
+    scenes: [{
+      id: "live-flow",
+      visualType: "DIAGRAM",
+      headline: "BUFFER THE GPS SURGE",
+      body: "Kafka absorbs the incoming location updates before they are processed.",
+      narration: "A ten times spike flows through Kafka into H3 and Redis.",
+      durationFrames: 180,
+    }],
+  });
+  const h3Manifest = renderManifestSchema.parse({
+    ...base,
+    scenes: [{
+      id: "live-h3",
+      visualType: "OBJECT_ANIMATION",
+      headline: "ONE CELL, SIX NEIGHBOURS",
+      body: "H3 maps a location into a hexagonal cell with six neighbours.",
+      narration: "One H3 hexagon has six equally spaced neighbours.",
+      durationFrames: 180,
+    }],
+  });
+
+  const mapFirst = createFrameSvg(mapManifest, 8);
+  const mapLater = createFrameSvg(mapManifest, 40);
+  const flowFirst = createFrameSvg(flowManifest, 8);
+  const flowLater = createFrameSvg(flowManifest, 40);
+  const h3First = createFrameSvg(h3Manifest, 8);
+  const h3Later = createFrameSvg(h3Manifest, 40);
+
+  assert.match(mapFirst, /id="live-heatmap-map"/);
+  assert.match(mapFirst, /data-grid="h3"/);
+  assert.notEqual(mapFirst, mapLater, "Driver pings and heat cells should animate.");
+  assert.match(flowFirst, /id="live-heatmap-flow"/);
+  assert.match(flowFirst, /KAFKA QUEUE/);
+  assert.notEqual(flowFirst, flowLater, "The pipeline's active stage should move.");
+  assert.match(h3First, /id="live-heatmap-h3"/);
+  assert.match(h3First, /data-neighbour-count="6"/);
+  assert.match(h3First, /1 CELL  \\/  6 EQUIDISTANT NEIGHBOURS/);
+  assert.notEqual(h3First, h3Later, "The active H3 neighbour should animate.");
 });

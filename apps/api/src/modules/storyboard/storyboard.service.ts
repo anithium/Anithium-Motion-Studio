@@ -86,7 +86,7 @@ export function buildStoryboardPrompt(input: GenerateStoryboardInput, aspectRati
     "Create a high-retention, production-ready storyboard for a short-form video. Follow the supplied JSON schema exactly.",
     "",
     "BRAND AND CREATIVE DIRECTION:",
-    "- Do not force the old Midnight Navy/Teal look. The editor applies one of ten selectable project art directions (for example, paper collage, cyber HUD, data lab, terminal, cinema, brutalist, orbital, editorial or minimal mono). Describe the scene graphics and composition, but do not override the project template palette with a fixed brand colour set.",
+    "- Do not force the old Midnight Navy/Teal look. The editor applies one of eleven selectable project art directions (including a light Live Heatmap system with H3 hex cells, driver pings and real-time data-flow graphics, alongside paper collage, cyber HUD, data lab, terminal, cinema, brutalist, orbital, editorial and minimal mono). Describe the scene graphics and composition, but do not override the project template palette with a fixed brand colour set.",
     "- Keep most frames calm and uncluttered. Use a small number of deliberate layers: one dominant message, one supporting visual, and restrained decorative detail. Colour should reinforce meaning, not decorate every object.",
     "- Use a deliberate mix of animated vector shapes, masked reveals, line-draw animations, counters, progress bars, chart-like data visualisations, network nodes, interface fragments, iconography and dimensional geometric forms. Use clear easing and purposeful transitions rather than constant movement.",
     "- Avoid generic AI visuals, stock-footage clichés, excessive emojis, muddy gradients, template-like card grids and vague cinematic directions.",

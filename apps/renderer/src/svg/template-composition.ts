@@ -24,7 +24,7 @@ export function createTemplateBackground(
   const diagonal = (time * width * 0.16) % (width * 1.4);
   const baseRect = hasBackgroundImage ? "" : '<rect width="' + width + '" height="' + height + '" fill="url(#reel-base)"/>';
   const imageScrim = hasBackgroundImage
-    ? '<rect width="' + width + '" height="' + height + '" fill="' + theme.background + '" fill-opacity="' + (templateId === "CINEMA_STILL" ? ".30" : ".13") + '"/>'
+    ? '<rect width="' + width + '" height="' + height + '" fill="' + theme.background + '" fill-opacity="' + (templateId === "CINEMA_STILL" ? ".30" : templateId === "LIVE_HEATMAP" ? ".24" : ".13") + '"/>'
     : "";
 
   let motif = "";
@@ -123,6 +123,42 @@ export function createTemplateBackground(
         '<circle cx="' + Math.round(width * .84) + '" cy="' + Math.round(height * .18) + '" r="' + Math.round(width * (.018 + pulse * .004)) + '" fill="' + theme.accent + '"/>' +
         '<path d="M' + Math.round(width * .74) + ' ' + Math.round(height * .85) + ' H' + Math.round(width * .93) + '" stroke="' + theme.accentAlt + '" stroke-width="4"/>';
       break;
+    case "LIVE_HEATMAP": {
+      const radius = Math.max(14, Math.round(Math.min(width * .043, height * .024)));
+      const cells = Array.from({ length: 72 }, (_, index) => {
+        const row = Math.floor(index / 8);
+        const column = index % 8;
+        const cx = width * (.065 + column * .122 + (row % 2 ? .055 : 0));
+        const cy = height * (.065 + row * .092);
+        const points = Array.from({ length: 6 }, (_, pointIndex) => {
+          const angle = Math.PI / 3 * pointIndex - Math.PI / 6;
+          return (cx + Math.cos(angle) * radius).toFixed(1) + "," + (cy + Math.sin(angle) * radius).toFixed(1);
+        }).join(" ");
+        const heat = (index * 7 % 13) / 12;
+        const color = index % 19 === 0 ? theme.accentWarm : heat > .58 ? theme.accent : theme.accentAlt;
+        const opacity = index % 19 === 0 ? .10 + pulse * .035 : .045 + heat * .085;
+        return '<polygon points="' + points + '" fill="' + color + '" fill-opacity="' + opacity.toFixed(3) + '" stroke="' + theme.muted + '" stroke-opacity=".18" stroke-width="1.5"/>';
+      }).join("");
+      const roads = [
+        'M' + Math.round(width * .02) + ' ' + Math.round(height * .27) + ' C' + Math.round(width * .28) + ' ' + Math.round(height * .22) + ' ' + Math.round(width * .58) + ' ' + Math.round(height * .34) + ' ' + Math.round(width * .98) + ' ' + Math.round(height * .25),
+        'M' + Math.round(width * .01) + ' ' + Math.round(height * .69) + ' C' + Math.round(width * .31) + ' ' + Math.round(height * .75) + ' ' + Math.round(width * .62) + ' ' + Math.round(height * .61) + ' ' + Math.round(width * .99) + ' ' + Math.round(height * .73),
+        'M' + Math.round(width * .24) + ' 0 C' + Math.round(width * .32) + ' ' + Math.round(height * .28) + ' ' + Math.round(width * .21) + ' ' + Math.round(height * .63) + ' ' + Math.round(width * .36) + ' ' + height,
+        'M' + Math.round(width * .76) + ' 0 C' + Math.round(width * .68) + ' ' + Math.round(height * .29) + ' ' + Math.round(width * .82) + ' ' + Math.round(height * .66) + ' ' + Math.round(width * .69) + ' ' + height,
+      ].map((path) => '<path d="' + path + '" fill="none" stroke="' + theme.muted + '" stroke-opacity=".16" stroke-width="5" stroke-linecap="round"/>').join("");
+      const drivers = Array.from({ length: 12 }, (_, index) => {
+        const x = width * (.11 + ((index * .173 + time * .045) % .78));
+        const y = height * (.14 + ((index * .137 + Math.sin(time * .7 + index) * .055 + .7) % .72));
+        const radiusPulse = 5 + (index % 3) * 1.5;
+        return '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (radiusPulse + 9).toFixed(1) + '" fill="none" stroke="' + theme.accent + '" stroke-opacity="' + (.12 + pulse * .14).toFixed(3) + '" stroke-width="2"/>' +
+          '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + radiusPulse.toFixed(1) + '" fill="' + theme.accent + '" stroke="#FFFFFF" stroke-width="2"/>';
+      }).join("");
+      motif =
+        '<g id="live-heatmap-atmosphere" data-grid="h3">' + roads + cells + drivers +
+        '<text x="' + Math.round(width * .08) + '" y="' + Math.round(height * .12) + '" fill="' + theme.muted + '" font-family="Arial,sans-serif" font-size="' + Math.round(width * .018) + '" font-weight="700" letter-spacing="3">CITY GRID / LIVE</text>' +
+        '<text x="' + Math.round(width * .92) + '" y="' + Math.round(height * .12) + '" fill="' + theme.accent + '" font-family="Arial,sans-serif" font-size="' + Math.round(width * .018) + '" font-weight="700" text-anchor="end" letter-spacing="3">H3 CELLS</text>' +
+        '</g>';
+      break;
+    }
     default:
       motif = "";
   }
@@ -179,8 +215,8 @@ export function createTemplateTitle(
     : templateId === "PAPER_CUT" || templateId === "MINIMAL_MONO" || templateId === "MAGAZINE_COLLAGE" ? width * .084
     : width * .092;
   const maxWidth = width * (templateId === "ORBITAL_3D" ? .78 : .82);
-  const x = templateId === "NOIR_EDITORIAL" || templateId === "TERMINAL_GREEN" ? width * .09 : width * .5;
-  const anchor = templateId === "NOIR_EDITORIAL" || templateId === "TERMINAL_GREEN" ? "start" : "middle";
+  const x = templateId === "NOIR_EDITORIAL" || templateId === "TERMINAL_GREEN" || templateId === "LIVE_HEATMAP" ? width * .09 : width * .5;
+  const anchor = templateId === "NOIR_EDITORIAL" || templateId === "TERMINAL_GREEN" || templateId === "LIVE_HEATMAP" ? "start" : "middle";
   let fontSize = clamp(Math.round(Math.min(typeSize, width * .092, height * .105)), 34, 100);
   let lines = wrapTemplateText(headline, maxWidth, fontSize, -1.5);
 
@@ -190,7 +226,7 @@ export function createTemplateTitle(
   }
 
   const lineHeight = Math.round(fontSize * 1.06);
-  const titleTopY = Math.round(height * .245);
+  const titleTopY = Math.round(height * (templateId === "LIVE_HEATMAP" ? .225 : .245));
   const entrance = 1 - Math.pow(1 - clamp(localFrame / Math.max(1, fps * .55), 0, 1), 3);
   const baseY = titleTopY + (1 - entrance) * fontSize * .35;
   const titleBottom = titleTopY + Math.max(0, lines.length - 1) * lineHeight + fontSize * .24;
@@ -215,7 +251,8 @@ export function createTemplateTitle(
       escapeText(visibleLine) + '</tspan>';
   }).join("");
 
-  const marker = templateId === "TERMINAL_GREEN" ? "> "
+  const marker = templateId === "LIVE_HEATMAP" ? "LIVE / CITY MAP"
+    : templateId === "TERMINAL_GREEN" ? "> "
     : templateId === "NEON_CYBER" ? "// "
     : templateId === "DATA_LAB" ? "01 / "
     : templateId === "MAGAZINE_COLLAGE" ? "FEATURE / "
@@ -276,7 +313,9 @@ export function createTopicIcon(
   const theme = getVisualTemplate(templateId);
   const subject = [scene.headline, scene.body, scene.narration, scene.visualDirection]
     .filter(Boolean).join(" ").toLowerCase();
-  const iconPath = /security|cyber|threat|attack|protect|shield|firewall|malware|risk/.test(subject)
+  const iconPath = templateId === "LIVE_HEATMAP"
+    ? '<path d="M32 58 C22 44 12 34 12 23 C12 12 21 4 32 4 C43 4 52 12 52 23 C52 34 42 44 32 58 Z" fill="none" stroke="' + theme.accent + '" stroke-width="4"/><circle cx="32" cy="23" r="8" fill="' + theme.accentWarm + '"/>'
+    : /security|cyber|threat|attack|protect|shield|firewall|malware|risk/.test(subject)
     ? '<path d="M32 5 L53 13 V29 C53 43 44 54 32 60 C20 54 11 43 11 29 V13 Z" fill="none" stroke="' + theme.accent + '" stroke-width="4" stroke-linejoin="round"/><path d="M21 32 L28 39 L44 23" fill="none" stroke="' + theme.accentAlt + '" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>'
     : /database|sql|postgres|mongo|storage|data store/.test(subject)
       ? '<ellipse cx="32" cy="14" rx="21" ry="8" fill="none" stroke="' + theme.accent + '" stroke-width="4"/><path d="M11 14 V48 C11 58 53 58 53 48 V14 M11 30 C11 40 53 40 53 30 M11 45 C11 55 53 55 53 45" fill="none" stroke="' + theme.accent + '" stroke-width="4"/>'
@@ -308,6 +347,12 @@ export function createTemplateDivider(templateId: VisualTemplateId, width: numbe
   const y = Math.round(height * .66);
   const x = Math.round(width * .08);
   const lineWidth = Math.round(width * .84 * progress);
+  if (templateId === "LIVE_HEATMAP") {
+    const markerX = x + lineWidth * (.5 + .5 * Math.sin((localFrame / Math.max(1, fps)) * 1.3));
+    const radius = Math.max(5, Math.round(width * .009));
+    return '<path d="M' + x + ' ' + y + ' H' + (x + lineWidth) + '" stroke="' + theme.accent + '" stroke-width="3" stroke-linecap="round" stroke-opacity=".55"/>' +
+      '<circle cx="' + markerX.toFixed(1) + '" cy="' + y + '" r="' + radius + '" fill="' + theme.accentWarm + '" stroke="#FFFFFF" stroke-width="3"/>';
+  }
   if (templateId === "NEON_CYBER") {
     return '<path d="M' + x + ' ' + y + ' H' + (x + lineWidth) + '" stroke="' + theme.accent + '" stroke-width="5" stroke-dasharray="12 9" filter="url(#template-glow)"/>';
   }

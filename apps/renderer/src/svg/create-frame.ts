@@ -140,7 +140,167 @@ function createKineticVisual(
     createTemplateDivider(templateId, width, height, localFrame, fps) + "</g>";
 }
 
+
+function hexagonPolygonPoints(cx: number, cy: number, radius: number): string {
+  return Array.from({ length: 6 }, (_, index) => {
+    const angle = Math.PI / 3 * index - Math.PI / 6;
+    return (cx + Math.cos(angle) * radius).toFixed(1) + "," +
+      (cy + Math.sin(angle) * radius).toFixed(1);
+  }).join(" ");
+}
+
+function createLiveHeatmapInterface(scene: RenderScene, width: number, height: number, localFrame: number, fps: number, templateId: VisualTemplateId): string {
+  const theme = getVisualTemplate(templateId);
+  const subject = [scene.headline, scene.body, scene.narration, scene.visualDirection].filter(Boolean).join(" ").toLowerCase();
+  const stadiumFocus = /stadium|concert|venue|crowd/.test(subject);
+  const mapX = Math.round(width * .075);
+  const mapY = Math.round(height * .405);
+  const mapWidth = Math.round(width * .85);
+  const mapHeight = Math.round(height * .285);
+  const radius = Math.max(18, Math.round(Math.min(width * .045, height * .027)));
+  const centers: Array<{ x: number; y: number; index: number }> = [];
+  const cells = Array.from({ length: 36 }, (_, index) => {
+    const row = Math.floor(index / 9);
+    const column = index % 9;
+    const cx = mapX + mapWidth * .07 + column * radius * 1.9 + (row % 2 ? radius * .9 : 0);
+    const cy = mapY + mapHeight * .17 + row * radius * 1.52;
+    centers.push({ x: cx, y: cy, index });
+    const heat = (index * 7 % 11) / 10;
+    const lowSupply = stadiumFocus && [19, 20, 28, 29].includes(index);
+    const fill = lowSupply ? theme.accentWarm : heat > .58 ? theme.accent : theme.accentAlt;
+    const opacity = lowSupply ? .14 : .10 + heat * .18;
+    return '<polygon points="' + hexagonPolygonPoints(cx, cy, radius) + '" fill="' + fill +
+      '" fill-opacity="' + opacity.toFixed(3) + '" stroke="' + theme.muted +
+      '" stroke-opacity=".45" stroke-width="2"/>';
+  }).join("");
+  const roads = [
+    'M' + (mapX + 10) + ' ' + (mapY + mapHeight * .35) + ' C' + (mapX + mapWidth * .3) + ' ' + (mapY + mapHeight * .18) + ' ' + (mapX + mapWidth * .65) + ' ' + (mapY + mapHeight * .48) + ' ' + (mapX + mapWidth - 8) + ' ' + (mapY + mapHeight * .28),
+    'M' + (mapX + 5) + ' ' + (mapY + mapHeight * .77) + ' C' + (mapX + mapWidth * .3) + ' ' + (mapY + mapHeight * .62) + ' ' + (mapX + mapWidth * .62) + ' ' + (mapY + mapHeight * .88) + ' ' + (mapX + mapWidth - 10) + ' ' + (mapY + mapHeight * .68),
+    'M' + (mapX + mapWidth * .35) + ' ' + (mapY + 6) + ' C' + (mapX + mapWidth * .28) + ' ' + (mapY + mapHeight * .4) + ' ' + (mapX + mapWidth * .43) + ' ' + (mapY + mapHeight * .64) + ' ' + (mapX + mapWidth * .34) + ' ' + (mapY + mapHeight - 6),
+  ].map((path) => '<path d="' + path + '" fill="none" stroke="#FFFFFF" stroke-opacity=".9" stroke-width="5" stroke-linecap="round"/>').join("");
+  const time = localFrame / Math.max(1, fps);
+  const driverDots = Array.from({ length: 13 }, (_, index) => {
+    const cell = centers[(index * 5 + 3) % centers.length]!;
+    if (stadiumFocus && [19, 20, 28, 29].includes(cell.index)) return "";
+    const angle = time * (index % 2 === 0 ? .55 : -.42) + index;
+    const x = cell.x + Math.cos(angle) * radius * .23;
+    const y = cell.y + Math.sin(angle) * radius * .2;
+    const pulse = .5 + .5 * Math.sin(time * 2.2 + index);
+    return '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (radius * (.18 + pulse * .055)).toFixed(1) +
+      '" fill="' + theme.accent + '" stroke="#FFFFFF" stroke-width="2"/>' +
+      '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (radius * (.36 + pulse * .11)).toFixed(1) +
+      '" fill="none" stroke="' + theme.accent + '" stroke-opacity="' + (.14 + pulse * .18).toFixed(2) + '" stroke-width="2"/>';
+  }).join("");
+  const stadiumTag = stadiumFocus
+    ? '<rect x="' + (mapX + mapWidth * .53) + '" y="' + (mapY + mapHeight * .78) + '" width="' + (mapWidth * .34) +
+      '" height="34" rx="17" fill="' + theme.accentWarm + '" fill-opacity=".16" stroke="' + theme.accentWarm + '"/>' +
+      text(mapX + mapWidth * .70, mapY + mapHeight * .78 + 23, "STADIUM / LOW SUPPLY", { fill: theme.text, size: 14, weight: 800, anchor: "middle", spacing: 1.2 })
+    : "";
+  const timeLabel = text(mapX + 20, mapY + mapHeight + 36, "LIVE GPS PINGS", { fill: theme.muted, size: 14, weight: 700, spacing: 1.5 });
+  const legend = '<circle cx="' + (mapX + mapWidth * .63) + '" cy="' + (mapY + mapHeight + 31) + '" r="7" fill="' + theme.accentWarm + '"/>' +
+    text(mapX + mapWidth * .63 + 15, mapY + mapHeight + 36, "FEWER", { fill: theme.muted, size: 13, weight: 700, spacing: 1 }) +
+    '<circle cx="' + (mapX + mapWidth * .80) + '" cy="' + (mapY + mapHeight + 31) + '" r="7" fill="' + theme.accent + '"/>' +
+    text(mapX + mapWidth * .80 + 15, mapY + mapHeight + 36, "MORE", { fill: theme.muted, size: 13, weight: 700, spacing: 1 });
+  return '<g id="live-heatmap-map" data-map-mode="' + (stadiumFocus ? "stadium-scarcity" : "driver-supply") + '">' +
+    primaryHeadline(scene.headline, width * .5, Math.round(height * .30), width, "middle", theme.text, theme.fontFamily) +
+    wrappedTextBlock(scene.body ?? "Driver locations resolve into live H3 cell supply.", width * .5, Math.round(height * .365), width * .78, 18, theme.muted, "middle", theme.fontFamily, 2) +
+    '<rect x="' + mapX + '" y="' + mapY + '" width="' + mapWidth + '" height="' + mapHeight + '" rx="28" fill="' + theme.surface +
+      '" stroke="' + theme.muted + '" stroke-opacity=".6" stroke-width="2"/>' +
+    roads + cells + driverDots + stadiumTag + timeLabel + legend + '</g>';
+}
+
+function createLiveHeatmapFlowVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number, templateId: VisualTemplateId): string {
+  const theme = getVisualTemplate(templateId);
+  const subject = [scene.headline, scene.body, scene.narration, scene.visualDirection].filter(Boolean).join(" ").toLowerCase();
+  let stages: string[];
+  if (/same cell|duplicate|red light|stationary|last cell|repeat|idempotent/.test(subject)) {
+    stages = ["DRIVER ID", "LAST KNOWN CELL", "SAME CELL", "COUNT UNCHANGED"];
+  } else if (/expiry|expire|expired|offline|network|30\s*(s|sec|second)|ttl|heartbeat/.test(subject)) {
+    stages = ["DRIVER HEARTBEAT", "30s TTL", "EXPIRE DRIVER", "REMOVE FROM COUNT"];
+  } else if (/old cell|new cell|moves?|moved|increment|decrement/.test(subject)) {
+    stages = ["OLD CELL", "COUNT −1", "NEW CELL", "COUNT +1"];
+  } else if (/redis|counter|ram|in-memory/.test(subject)) {
+    stages = ["GPS UPDATE", "OLD CELL −1", "NEW CELL +1", "REDIS / RAM"];
+  } else if (/shard|partition|city server|database/.test(subject)) {
+    stages = ["CITY REGION A", "SHARD / SERVER 01", "CITY REGION B", "SHARD / SERVER 02"];
+  } else if (/h3|hexagon|neighbou?r|latitude|longitude|grid|cell/.test(subject)) {
+    stages = ["LATITUDE + LONGITUDE", "MAP TO H3", "ONE HEX CELL", "SIX NEIGHBOURS"];
+  } else {
+    stages = ["DRIVER APP", "KAFKA QUEUE", "H3 HEX CELL", "REDIS COUNTER"];
+  }
+  const firstY = Math.round(height * .425);
+  const boxHeight = Math.round(height * .052);
+  const gap = Math.round(height * .026);
+  const boxX = Math.round(width * .13);
+  const boxWidth = Math.round(width * .74);
+  const time = localFrame / Math.max(1, fps);
+  const pathLength = boxHeight + gap;
+  const segment = ((time * .58) % 1) * (stages.length - 1);
+  const activeIndex = Math.min(stages.length - 1, Math.floor(segment + .18));
+  const nodes = stages.map((label, index) => {
+    const y = firstY + index * pathLength;
+    const active = index === activeIndex;
+    const fill = active ? theme.accent : theme.surfaceAlt;
+    const opacity = active ? .16 : .92;
+    const node = '<rect x="' + boxX + '" y="' + y + '" width="' + boxWidth + '" height="' + boxHeight +
+      '" rx="18" fill="' + fill + '" fill-opacity="' + opacity + '" stroke="' + (active ? theme.accent : theme.muted) +
+      '" stroke-opacity="' + (active ? ".95" : ".42") + '" stroke-width="' + (active ? "3" : "1.5") + '"/>';
+    return node +
+      text(boxX + 28, y + boxHeight * .64, "0" + (index + 1), { fill: theme.accent, size: 16, weight: 800, spacing: 1 }) +
+      text(width * .5, y + boxHeight * .64, label, { fill: theme.text, size: Math.round(width * .025), weight: 800, anchor: "middle", spacing: 1.1 });
+  }).join("");
+  const centerX = Math.round(width * .5);
+  const lineTop = firstY + boxHeight;
+  const lineBottom = firstY + (stages.length - 1) * pathLength;
+  const movingY = firstY + boxHeight + segment * pathLength;
+  const connectors = '<path d="M' + centerX + ' ' + lineTop + ' V' + lineBottom + '" stroke="' + theme.accentAlt +
+    '" stroke-width="4" stroke-opacity=".35" stroke-dasharray="8 12"/>' +
+    '<circle cx="' + centerX + '" cy="' + movingY.toFixed(1) + '" r="9" fill="' + theme.accentWarm +
+    '" stroke="#FFFFFF" stroke-width="3"/>';
+  return '<g id="live-heatmap-flow" data-active-stage="' + activeIndex + '">' +
+    primaryHeadline(scene.headline, width * .5, Math.round(height * .295), width, "middle", theme.text, theme.fontFamily) +
+    wrappedTextBlock(scene.body ?? "Each update is processed once and reflected in its cell counter.", width * .5, Math.round(height * .36), width * .78, 18, theme.muted, "middle", theme.fontFamily, 2) +
+    connectors + nodes +
+    text(width * .5, Math.round(height * .735), "EVENT → CELL → COUNTER", { fill: theme.muted, size: 16, weight: 700, anchor: "middle", spacing: 2.4 }) +
+    "</g>";
+}
+
+function createLiveHeatmapObject(scene: RenderScene, width: number, height: number, localFrame: number, fps: number, templateId: VisualTemplateId): string {
+  const theme = getVisualTemplate(templateId);
+  const subject = [scene.headline, scene.body, scene.narration].filter(Boolean).join(" ").toLowerCase();
+  const cx = width * .5;
+  const cy = height * .545;
+  const radius = Math.max(34, Math.round(width * .078));
+  const ring = radius * 1.76;
+  const time = localFrame / Math.max(1, fps);
+  const cells = Array.from({ length: 7 }, (_, index) => {
+    const angle = index === 0 ? 0 : (index - 1) * Math.PI / 3 - Math.PI / 2;
+    const centerX = index === 0 ? cx : cx + Math.cos(angle) * ring;
+    const centerY = index === 0 ? cy : cy + Math.sin(angle) * ring;
+    const active = index === 0 || index - 1 === Math.floor(time * .7) % 6;
+    const fill = index === 0 ? theme.accent : index % 2 === 0 ? theme.accentAlt : theme.surfaceAlt;
+    const opacity = index === 0 ? .20 : active ? .25 : .9;
+    const polygon = '<polygon points="' + hexagonPolygonPoints(centerX, centerY, radius) + '" fill="' + fill +
+      '" fill-opacity="' + opacity + '" stroke="' + (active ? theme.accent : theme.muted) +
+      '" stroke-opacity="' + (active ? ".95" : ".65") + '" stroke-width="' + (active ? "4" : "2") + '"/>';
+    const ping = index > 0 && active
+      ? '<circle cx="' + centerX.toFixed(1) + '" cy="' + centerY.toFixed(1) + '" r="' + (radius * (.18 + .04 * Math.sin(time * 2))).toFixed(1) + '" fill="' + theme.accentWarm + '"/>'
+      : "";
+    return polygon + ping;
+  }).join("");
+  const body = scene.body ?? (subject.includes("six") ? "One H3 cell has six equally spaced neighbours." : "A driver location maps into one H3 hexagon.");
+  return '<g id="live-heatmap-h3" data-neighbour-count="6">' +
+    primaryHeadline(scene.headline, width * .5, Math.round(height * .30), width, "middle", theme.text, theme.fontFamily) +
+    '<circle cx="' + cx + '" cy="' + cy + '" r="' + (ring + radius * 1.25) + '" fill="none" stroke="' + theme.accentAlt + '" stroke-opacity=".28" stroke-width="2" stroke-dasharray="6 12"/>' +
+    cells +
+    text(cx, cy + 8, "H3", { fill: theme.text, size: 36, weight: 900, anchor: "middle", spacing: 1 }) +
+    text(cx, Math.round(height * .735), "1 CELL  /  6 EQUIDISTANT NEIGHBOURS", { fill: theme.muted, size: 15, weight: 800, anchor: "middle", spacing: 1.6 }) +
+    wrappedTextBlock(body, cx, Math.round(height * .775), width * .78, 17, theme.muted, "middle", theme.fontFamily, 2) +
+    "</g>";
+}
+
 function createInterfaceVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number, templateId: VisualTemplateId): string {
+  if (templateId === "LIVE_HEATMAP") return createLiveHeatmapInterface(scene, width, height, localFrame, fps, templateId);
   const theme = getVisualTemplate(templateId);
   const accent = scene.accentColor ?? theme.accent;
   const x = Math.round(width * 0.09);
@@ -251,6 +411,7 @@ function createDataGraphVisual(
 }
 
 function createDiagramVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number, templateId: VisualTemplateId): string {
+  if (templateId === "LIVE_HEATMAP") return createLiveHeatmapFlowVisual(scene, width, height, localFrame, fps, templateId);
   const theme = getVisualTemplate(templateId);
   const accent = scene.accentColor ?? theme.accent;
   const presetId = /ASSET_PRESET:\s*([a-z-]+)/i.exec(scene.visualDirection ?? "")?.[1]?.toLowerCase() ?? "";
@@ -297,6 +458,7 @@ function createDiagramVisual(scene: RenderScene, width: number, height: number, 
 }
 
 function createObjectVisual(scene: RenderScene, width: number, height: number, localFrame: number, fps: number, templateId: VisualTemplateId): string {
+  if (templateId === "LIVE_HEATMAP") return createLiveHeatmapObject(scene, width, height, localFrame, fps, templateId);
   const theme = getVisualTemplate(templateId);
   const accent = scene.accentColor ?? theme.accent;
   const cx = Math.round(width * 0.5);
