@@ -756,3 +756,38 @@ test("renders the Live Heatmap map, event pipeline and six-neighbour H3 scenes w
   assert.match(h3First, /EQUIDISTANT NEIGHBOURS/);
   assert.notEqual(h3First, h3Later, "The active H3 neighbour should animate.");
 });
+
+
+test("pops one caption word at its aligned audio timestamp and hides it during speech gaps", () => {
+  const wordTimedManifest = renderManifestSchema.parse({
+    version: 1,
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    scenes: [{
+      id: "word-sync",
+      visualType: "KINETIC_TYPOGRAPHY",
+      headline: "PROTECT THE API",
+      narration: "Protect the API.",
+      durationFrames: 75,
+      captionSegments: [
+        { text: "Protect", startSeconds: 0, endSeconds: 0.3 },
+        { text: "the", startSeconds: 0.3, endSeconds: 0.42 },
+        { text: "API.", startSeconds: 0.42, endSeconds: 0.9 },
+      ],
+    }],
+  });
+
+  const firstWord = createFrameSvg(wordTimedManifest, 8);
+  const secondWord = createFrameSvg(wordTimedManifest, 10);
+  const thirdWord = createFrameSvg(wordTimedManifest, 15);
+  const speechGap = createFrameSvg(wordTimedManifest, 28);
+
+  assert.match(firstWord, /id="kinetic-narration"[^>]*data-word-index="0"/);
+  assert.match(firstWord, />Protect<\\/text>/);
+  assert.match(secondWord, /id="kinetic-narration"[^>]*data-word-index="1"/);
+  assert.match(secondWord, />the<\\/text>/);
+  assert.match(thirdWord, /id="kinetic-narration"[^>]*data-word-index="2"/);
+  assert.match(thirdWord, />API\\.<\\/text>/);
+  assert.doesNotMatch(speechGap, /id="kinetic-narration"/);
+});
