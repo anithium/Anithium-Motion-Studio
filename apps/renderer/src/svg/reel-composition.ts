@@ -777,6 +777,7 @@ export function createSceneTransition(
     NEON_CYBER: "GLITCH",
     PAPER_CUT: "WIPE",
     DATA_LAB: "WIPE",
+    LIVE_HEATMAP: "WIPE",
     TERMINAL_GREEN: "GLITCH",
     CINEMA_STILL: "LIGHT_SWEEP",
     POP_BRUTALIST: "ZOOM",
