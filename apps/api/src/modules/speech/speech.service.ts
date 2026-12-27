@@ -210,7 +210,7 @@ export async function generateProjectVoiceover(
     width: project.width,
     height: project.height,
     fps: project.fps,
-    visualTemplate: project.visualTemplate,
+    visualTemplate: "NOIR_EDITORIAL",
     voiceoverTrack: {
       storageKey: "audios/project-voiceover-alignment.wav",
       mimeType: "audio/wav",
