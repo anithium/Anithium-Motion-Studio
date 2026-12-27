@@ -6,12 +6,15 @@ import type {
   GeneratedStoryboard,
   GeneratedStoryboardScene,
   ProjectSceneInput,
+  VisualTemplateId,
 } from "@anithium/shared";
+import { getVisualTemplate } from "@anithium/shared";
 import type { ProjectScene } from "../../../lib/api/projects";
 import { generateStoryboard } from "../../../lib/api/storyboard";
 
 type Props = {
   projectId: string;
+  visualTemplate: VisualTemplateId;
   existingScenes: ProjectScene[];
   onApply: (scenes: ProjectSceneInput[]) => Promise<boolean>;
   onProduce: (scenes: ProjectSceneInput[]) => Promise<boolean>;
@@ -76,7 +79,38 @@ function toSceneInput(scene: ProjectScene): ProjectSceneInput {
   };
 }
 
-export function StoryboardGenerator({ projectId, existingScenes, onApply, onProduce, disabled }: Props) {
+
+function getLiveHeatmapSceneCue(subject: string): string {
+  const accuracy = "Use no invented driver totals, exact coordinates or unprovided city names; preserve only values from the supplied script.";
+  if (/same cell|duplicate|red light|stationary|last cell|repeat|idempotent/.test(subject)) {
+    return "LIVE HEATMAP SCENE: Keep one driver marker at a traffic signal. Animate repeated GPS pings into the same H3 cell, then show the remembered last-cell check returning SAME CELL → NO COUNTER CHANGE. " + accuracy;
+  }
+  if (/expiry|expire|expired|offline|network|30\s*(s|sec|second)|ttl|heartbeat/.test(subject)) {
+    return "LIVE HEATMAP SCENE: Show a driver's heartbeat fading on a visible 30-second TTL ring; when it expires, remove that driver's marker and decrement the cell count once. " + accuracy;
+  }
+  if (/old cell|new cell|moves?|moved|increment|decrement|counter/.test(subject)) {
+    return "LIVE HEATMAP SCENE: Animate one driver moving between adjacent H3 cells. The previous cell counter changes by −1 and the new cell counter by +1; keep both changes visible and simultaneous. " + accuracy;
+  }
+  if (/kafka|queue|spike|surge|10\s*x|10x|gps update|driver app/.test(subject)) {
+    return "LIVE HEATMAP SCENE: Animate GPS update packets leaving driver phones and buffering in a Kafka queue before they flow into the map pipeline; show the 10× burst only when the script mentions it. " + accuracy;
+  }
+  if (/redis|ram|in-memory|milliseconds|counter/.test(subject)) {
+    return "LIVE HEATMAP SCENE: Show a compact Redis-in-RAM counter beside an H3 cell; animate a fast numeric change without inventing the current driver total. " + accuracy;
+  }
+  if (/shard|partition|city server|database|server/.test(subject)) {
+    return "LIVE HEATMAP SCENE: Split the country map into separate city regions and route each region to its own server/shard. Use clean animated partition boundaries and data-routing paths. " + accuracy;
+  }
+  if (/h3|hexagon|neighbou?r|latitude|longitude|grid|cell/.test(subject)) {
+    return "LIVE HEATMAP SCENE: Animate a latitude/longitude point snapping into an H3 hexagonal cell; when neighbours are discussed, show one centre hex with exactly six surrounding neighbours. " + accuracy;
+  }
+  if (/heat ?map|driver supply|stadium|concert|crowd|availability/.test(subject)) {
+    return "LIVE HEATMAP SCENE: Show a city supply heat map with dense-driver cells darker and low-supply cells lighter; mark the stadium area as low driver availability when the script says so. " + accuracy;
+  }
+  return "LIVE HEATMAP SCENE: Keep the city map visible with subtle H3 hex boundaries, moving GPS pings and restrained live-supply pulses. " + accuracy;
+}
+
+export function StoryboardGenerator({ projectId, visualTemplate, existingScenes, onApply, onProduce, disabled }: Props) {
+  const template = getVisualTemplate(visualTemplate);
   const [sourceType, setSourceType] = useState<GenerateStoryboardInput["sourceType"]>("TOPIC");
   const [topic, setTopic] = useState("");
   const [sourceScript, setSourceScript] = useState("");
@@ -132,24 +166,60 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, onProd
   function buildNextScenes(): ProjectSceneInput[] | null {
     if (!draftScenes.length) return null;
     const baseScenes = replaceExisting ? [] : existingScenes.map(toSceneInput);
-    const generatedScenes: ProjectSceneInput[] = draftScenes.map((scene) => ({
-      title: scene.title.trim(),
-      headline: scene.headline.trim(),
-      body: scene.body.trim(),
-      kicker: scene.kicker.trim(),
-      narration: scene.narration.trim(),
-      visualType: scene.visualType,
-      visualBrief: [
-        "MOTION_STYLE: " + motionStyle + ". MOTION_INTENSITY: " + motionIntensity + ". PRESENTER_MODE: " + presenterMode + ".",
-        "BRAND_PALETTE: Midnight Navy #101B27, Slate Blue #182838, Soft White #F4F6F7, Calm Teal #75C6B5, Warm Amber #F0B86D, Soft Coral #F17D78. Use teal as the primary visual accent, amber for positive/highlight moments and coral only for warnings.",
-        "LAYOUT_RULES: Official Anithium mark small in the top-left corner. Keep all primary text and visuals inside the 14%-65% vertical safe region and 7%-93% horizontal safe region. One headline hierarchy, no overlapping text, no subtitle cards, and leave the bottom 35% quiet for Instagram controls.",
-        scene.visualBrief.trim(),
-      ].join("\n\n").slice(0, 3000),
-      durationSeconds: scene.durationSeconds,
-      accentColor: "#75C6B5",
-      visualLayers: [],
-      assetIds: [],
-    }));
+    const motionPresets = [
+      "network-pulse", "node-constellation", "data-bars", "signal-wave",
+      "orbit-rings", "radar-sweep", "shield-scan", "terminal-window",
+      "flow-arrows", "metric-ring", "grid-reveal", "geometric-stack",
+    ] as const;
+    const transitions = ["LIGHT_SWEEP", "WIPE", "GLITCH", "ZOOM"] as const;
+    const masks = ["DIAGONAL", "CIRCLE", "SPLIT", "STRIPES"] as const;
+    const titleMotions = ["WORD_STAGGER", "TYPE_ON", "POP_BURST", "SLIDE_UP"] as const;
+    const particles = ["DIGITAL", "DUST", "SPARKS"] as const;
+    const templateAccents = [template.accent, template.accentAlt, template.accentWarm] as const;
+    const generatedScenes: ProjectSceneInput[] = draftScenes.map((scene, index) => {
+      const lowerVisual = [scene.title, scene.headline, scene.body, scene.narration, scene.visualBrief].join(" ").toLowerCase();
+      const liveHeatmapCue = visualTemplate === "LIVE_HEATMAP" ? getLiveHeatmapSceneCue(lowerVisual) : "";
+      const selectedPreset = scene.visualType === "DIAGRAM"
+        ? (index % 3 === 0 ? "flow-arrows" : index % 3 === 1 ? "data-bars" : "metric-ring")
+        : scene.visualType === "ANIMATED_INTERFACE"
+          ? (index % 3 === 0 ? "terminal-window" : index % 3 === 1 ? "network-pulse" : "radar-sweep")
+          : scene.visualType === "OBJECT_ANIMATION"
+            ? (index % 2 === 0 ? "orbit-rings" : "geometric-stack")
+            : /security|threat|attack|protect|shield|risk/.test(lowerVisual)
+              ? "shield-scan"
+              : /chart|data|metric|growth|number|percentage|statistic/.test(lowerVisual)
+                ? "data-bars"
+                : motionPresets[(index * 5 + scene.title.length) % motionPresets.length]!;
+      const transition = transitions[index % transitions.length]!;
+      const mask = masks[(index + 1) % masks.length]!;
+      const titleMotion = titleMotions[(index + 2) % titleMotions.length]!;
+      const particle = particles[(index + 1) % particles.length]!;
+      return {
+        title: scene.title.trim(),
+        headline: scene.headline.trim(),
+        body: scene.body.trim(),
+        kicker: scene.kicker.trim(),
+        narration: scene.narration.trim(),
+        visualType: scene.visualType,
+        visualBrief: [
+          "MOTION_STYLE: " + motionStyle + ". MOTION_INTENSITY: " + motionIntensity + ". PRESENTER_MODE: " + presenterMode + ".",
+          "TEMPLATE: " + template.name + " (" + visualTemplate + "). " + template.direction,
+          "BRAND_PALETTE: background " + template.background + "; surface " + template.surface + "; text " + template.text + "; primary accent " + template.accent + "; secondary accent " + template.accentAlt + "; highlight " + template.accentWarm + ". Use this selected palette consistently.",
+          liveHeatmapCue,
+          "ASSET_PRESET: " + selectedPreset,
+          "SCENE_TRANSITION: " + transition,
+          "TITLE_MOTION: " + titleMotion,
+          "MASK_REVEAL: " + mask,
+          "PARTICLE_MODE: " + particle,
+          "LAYOUT_RULES: Keep the main headline in the upper 60% with a strong size hierarchy. Reserve a dedicated animated lower-third caption panel for spoken narration. Keep text inside 7%-93% horizontal safe margins and avoid overlapping image subjects.",
+          scene.visualBrief.trim(),
+        ].filter(Boolean).join("\n\n").slice(0, 3000),
+        durationSeconds: scene.durationSeconds,
+        accentColor: templateAccents[index % templateAccents.length]!,
+        visualLayers: [],
+        assetIds: [],
+      };
+    });
     const nextScenes = [...baseScenes, ...generatedScenes];
     if (nextScenes.length > 40) {
       setError("A project can contain up to 40 scenes. Replace the current scenes or reduce the storyboard.");
@@ -205,7 +275,7 @@ export function StoryboardGenerator({ projectId, existingScenes, onApply, onProd
         <div>
           <p className="overline">AI PRODUCTION ASSISTANT</p>
           <h2>Kinetic Reel Studio <span>GEMINI</span></h2>
-          <p className="storyboard-intro">Build a motion-led technology reel with deliberate typography, animated shapes, visual storytelling and safe-area composition.</p>
+          <p className="storyboard-intro">Build a motion-led reel with deliberate typography, animated vector graphics and visual storytelling. Current art direction: <strong>{template.name}</strong> — {template.description}</p>
         </div>
         <span className="storyboard-index">01 / PLAN</span>
       </div>

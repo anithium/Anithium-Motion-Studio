@@ -197,8 +197,27 @@ test("project voiceover is stored once at project level and creates a version sn
     }));
     projectId = project.id;
     const { createProjectVoiceoverAsset } = await import("./asset-storage.service.js");
+    const alignment = {
+      version: 1 as const,
+      fps: 30,
+      scenes: [
+        {
+          sceneId: project.scenes[0]!.id,
+          durationFrames: 7,
+          captionSegments: [{ text: "First", startSeconds: 0, endSeconds: 0.12 }],
+        },
+        {
+          sceneId: project.scenes[1]!.id,
+          durationFrames: 8,
+          captionSegments: [{ text: "Final", startSeconds: 0, endSeconds: 0.13 }],
+        },
+      ],
+    };
     const asset = await createProjectVoiceoverAsset(project.id, wav, {
-      model: "gemini-3.8-flash-lite-tts", voice: "Iapetus", style: "clear Hinglish narration",
+      model: "gemini-3.8-flash-lite-tts",
+      voice: "Iapetus",
+      style: "clear Hinglish narration",
+      alignment,
     });
     assetId = asset.id;
 
@@ -207,6 +226,11 @@ test("project voiceover is stored once at project level and creates a version sn
     assert.equal(asset.durationSeconds, 0.5);
     const storedRecord = await prisma.mediaAsset.findUniqueOrThrow({ where: { id: asset.id } });
     assert.equal(storedRecord.projectId, project.id);
+    assert.deepEqual(
+      (storedRecord.metadata as Record<string, unknown>).alignment,
+      alignment,
+      "Word timing must remain attached to the master voiceover asset.",
+    );
     assert.equal(await prisma.sceneAsset.count({ where: { assetId: asset.id } }), 0);
     const versions = await prisma.projectVersion.findMany({ where: { projectId }, orderBy: { version: "asc" } });
     assert.deepEqual(versions.map((version) => version.version), [1, 2]);

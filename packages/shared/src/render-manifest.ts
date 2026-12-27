@@ -1,5 +1,65 @@
 import { z } from "zod";
 import { projectSceneVisualTypeSchema } from "./project.js";
+import { visualTemplateIdSchema } from "./visual-templates.js";
+
+export const timedCaptionSegmentSchema = z.object({
+  text: z.string().trim().min(1).max(240),
+  startSeconds: z.number().min(0),
+  endSeconds: z.number().positive(),
+}).superRefine((segment, context) => {
+  if (segment.endSeconds <= segment.startSeconds) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["endSeconds"],
+      message: "Caption end time must be greater than its start time.",
+    });
+  }
+});
+
+const projectVoiceoverAlignmentSceneSchema = z.object({
+  sceneId: z.string().trim().min(1).max(80),
+  durationFrames: z.number().int().positive().max(10800),
+  captionSegments: z.array(timedCaptionSegmentSchema).max(1200),
+});
+
+export const projectVoiceoverAlignmentSchema = z.object({
+  version: z.literal(1),
+  fps: z.number().int().min(12).max(60),
+  scenes: z.array(projectVoiceoverAlignmentSceneSchema).min(1).max(40),
+}).superRefine((alignment, context) => {
+  const sceneIds = alignment.scenes.map((scene) => scene.sceneId);
+  if (new Set(sceneIds).size !== sceneIds.length) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["scenes"],
+      message: "Voiceover alignment scene IDs must be unique.",
+    });
+  }
+
+  alignment.scenes.forEach((scene, sceneIndex) => {
+    let previousEnd = 0;
+    const sceneDuration = scene.durationFrames / alignment.fps;
+    scene.captionSegments.forEach((caption, captionIndex) => {
+      if (caption.startSeconds < previousEnd - 0.001) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["scenes", sceneIndex, "captionSegments", captionIndex, "startSeconds"],
+          message: "Word-level captions must be ordered and may not overlap.",
+        });
+      }
+      if (caption.endSeconds > sceneDuration + 0.001) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["scenes", sceneIndex, "captionSegments", captionIndex, "endSeconds"],
+          message: "A word caption must finish within its scene duration.",
+        });
+      }
+      previousEnd = caption.endSeconds;
+    });
+  });
+});
+
+export type ProjectVoiceoverAlignment = z.infer<typeof projectVoiceoverAlignmentSchema>;
 
 const safeImageStorageKeySchema = z.string().min(1).max(500).refine(
   (key) => !key.startsWith("/") && !key.includes("..") && !key.includes("\\"),
@@ -42,19 +102,7 @@ export const renderSceneSchema = z.object({
   body: z.string().max(240).optional(),
   narration: z.string().max(6000).optional(),
   visualDirection: z.string().max(3000).optional(),
-  captionSegments: z.array(z.object({
-    text: z.string().trim().min(1).max(240),
-    startSeconds: z.number().min(0),
-    endSeconds: z.number().positive(),
-  }).superRefine((segment, context) => {
-    if (segment.endSeconds <= segment.startSeconds) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["endSeconds"],
-        message: "Caption end time must be greater than its start time.",
-      });
-    }
-  })).max(240).optional(),
+  captionSegments: z.array(timedCaptionSegmentSchema).max(1200).optional(),
   durationFrames: z.number().int().positive().max(10800),
   visualLayers: z.array(renderVisualLayerSchema).max(5).optional()
     .refine((layers) => layers === undefined || new Set(layers.map((layer) => layer.id)).size === layers.length, {
@@ -86,6 +134,7 @@ export const renderManifestSchema = z.object({
   width: z.number().int().min(360).max(3840),
   height: z.number().int().min(360).max(3840),
   fps: z.number().int().min(12).max(60),
+  visualTemplate: visualTemplateIdSchema.default("NOIR_EDITORIAL"),
   voiceoverTrack: z.object({
     storageKey: z.string().min(1).max(500).refine((key) => !key.startsWith("/") && !key.includes("..") && !key.includes("\\"), {
       message: "Voiceover storage keys must be relative and may not contain traversal segments.",

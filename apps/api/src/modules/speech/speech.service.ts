@@ -1,8 +1,10 @@
+import { projectVoiceoverAlignmentSchema, type RenderManifest } from "@anithium/shared";
 import { AppError } from "../../errors/app-error.js";
 import { env } from "../../config/env.js";
 import { prisma } from "../../infrastructure/database/prisma.js";
 import { createProjectVoiceoverAsset, createSceneAudioAsset, inspectPcmWav } from "../assets/asset-storage.service.js";
 import { getAiProvider } from "../ai/provider-registry.js";
+import { alignProjectVoiceoverLocally } from "../render-jobs/voiceover-alignment.service.js";
 
 export const ttsVoiceNames = [
   "Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda", "Orus", "Aoede",
@@ -30,15 +32,21 @@ export function buildTtsInteractionRequest(
   input: GenerateSceneVoiceInput,
   model = env.GEMINI_TTS_MODEL,
 ): JsonRecord {
+  const transcriptPart: Record<string, unknown> = {
+    type: "text",
+    text: input.narration,
+  };
+  if (input.style.trim()) {
+    transcriptPart.annotations = [{
+      type: "speech_metadata",
+      style: input.style.trim(),
+    }];
+  }
   return {
     model,
     input: [{
       type: "user_input",
-      content: [{
-        type: "text",
-        text: input.narration,
-        annotations: [{ type: "speech_metadata", style: input.style }],
-      }],
+      content: [transcriptPart],
     }],
     response_format: { type: "audio" },
     generation_config: { speech_config: [{ voice: input.voice }] },
@@ -122,7 +130,7 @@ async function requestGeminiVoiceoverAudio(
     text: narration,
     voice: input.voice,
     style: input.style,
-  }, env.GEMINI_API_TIMEOUT_MS);
+  }, env.GEMINI_TTS_TIMEOUT_MS);
 
   if (!response.ok) {
     const failure = providerFailureMessage(response.status);
@@ -157,18 +165,38 @@ export async function generateSceneVoiceover(
   return { asset, voice: input.voice, model: env.GEMINI_TTS_MODEL };
 }
 
+export function buildProjectVoiceoverNarration(sceneNarrations: readonly string[]): string {
+  const blocks = sceneNarrations.map((value) => value.trim()).filter(Boolean);
+  const plainNarration = blocks.join("\n\n");
+  if (blocks.length < 2) return plainNarration;
+
+  // Blank paragraphs create a natural scene boundary without adding words the
+  // aligner could mistake for spoken narration.
+  return plainNarration;
+}
+
 export async function generateProjectVoiceover(
   projectId: string,
   input: Omit<GenerateSceneVoiceInput, "narration">,
 ) {
   const project = await prisma.project.findFirst({
     where: { id: projectId, archivedAt: null },
-    select: { id: true, scenes: { orderBy: { position: "asc" }, select: { narration: true } } },
+    select: {
+      id: true,
+      width: true,
+      height: true,
+      fps: true,
+      visualTemplate: true,
+      scenes: {
+        orderBy: { position: "asc" },
+        select: { id: true, title: true, headline: true, narration: true, durationSeconds: true },
+      },
+    },
   });
   if (!project) throw new AppError(404, "PROJECT_NOT_FOUND", "The requested project was not found.");
 
-  // Reuse the scene script verbatim: one paid TTS request for the whole timeline.
-  const narration = project.scenes.map((scene) => scene.narration.trim()).filter(Boolean).join("\n\n");
+  // Keep the saved narration in order; paragraph breaks are non-spoken scene boundaries.
+  const narration = buildProjectVoiceoverNarration(project.scenes.map((scene) => scene.narration));
   if (!narration) {
     throw new AppError(422, "NARRATION_REQUIRED", "Add narration to at least one saved scene before generating the project voiceover.");
   }
@@ -176,8 +204,52 @@ export async function generateProjectVoiceover(
   const audioBuffer = await requestGeminiVoiceoverAudio(narration, {
     narration, voice: input.voice, style: input.style,
   });
+  const voiceoverDuration = inspectPcmWav(audioBuffer).durationSeconds;
+  const alignmentManifest: RenderManifest = {
+    version: 1,
+    width: project.width,
+    height: project.height,
+    fps: project.fps,
+    visualTemplate: "NOIR_EDITORIAL",
+    voiceoverTrack: {
+      storageKey: "audios/project-voiceover-alignment.wav",
+      mimeType: "audio/wav",
+      durationSeconds: voiceoverDuration,
+    },
+    scenes: project.scenes.map((scene) => ({
+      id: scene.id,
+      visualType: "KINETIC_TYPOGRAPHY",
+      headline: scene.headline?.trim() || scene.title,
+      narration: scene.narration,
+      durationFrames: Math.max(1, Math.round(scene.durationSeconds * project.fps)),
+    })),
+  };
+  const alignedManifest = await alignProjectVoiceoverLocally(alignmentManifest, audioBuffer, {
+    command: env.WHISPER_CPP_PATH,
+    modelPath: env.WHISPER_MODEL_PATH,
+    threads: env.WHISPER_THREADS,
+  });
+  const hasWordTimingForEveryNarratedScene = alignedManifest.scenes.every((scene, index) =>
+    !project.scenes[index]!.narration.trim() || (scene.captionSegments?.length ?? 0) > 0,
+  );
+  const parsedAlignment = hasWordTimingForEveryNarratedScene
+    ? projectVoiceoverAlignmentSchema.safeParse({
+        version: 1,
+        fps: project.fps,
+        scenes: alignedManifest.scenes.map((scene, index) => ({
+          sceneId: project.scenes[index]!.id,
+          durationFrames: scene.durationFrames,
+          captionSegments: scene.captionSegments ?? [],
+        })),
+      })
+    : null;
+  const alignment = parsedAlignment?.success ? parsedAlignment.data : undefined;
+
   const asset = await createProjectVoiceoverAsset(projectId, audioBuffer, {
-    model: env.GEMINI_TTS_MODEL, voice: input.voice, style: input.style,
+    model: env.GEMINI_TTS_MODEL,
+    voice: input.voice,
+    style: input.style,
+    ...(alignment ? { alignment } : {}),
   });
   return { asset, voice: input.voice, model: env.GEMINI_TTS_MODEL };
 }

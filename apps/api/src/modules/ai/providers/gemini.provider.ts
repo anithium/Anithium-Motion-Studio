@@ -57,15 +57,21 @@ export function buildGeminiInteractionBody(request: AiGenerationRequest): Record
   }
 
   if (request.task === "speech") {
+    const transcriptPart: Record<string, unknown> = {
+      type: "text",
+      text: request.text,
+    };
+    if (request.style.trim()) {
+      transcriptPart.annotations = [{
+        type: "speech_metadata",
+        style: request.style.trim(),
+      }];
+    }
     return {
       model: request.model,
       input: [{
         type: "user_input",
-        content: [{
-          type: "text",
-          text: request.text,
-          annotations: [{ type: "speech_metadata", style: request.style }],
-        }],
+        content: [transcriptPart],
       }],
       response_format: { type: "audio" },
       generation_config: { speech_config: [{ voice: request.voice }] },

@@ -48,6 +48,7 @@ export type ProjectSummary = {
   description: string | null;
   status: ProjectStatusValue;
   aspectRatio: ProjectAspectRatio;
+  visualTemplate: import("@anithium/shared").VisualTemplateId;
   fps: number;
   width: number;
   height: number;

@@ -66,7 +66,7 @@ export function SceneVoiceoverGenerator({
           <span className="overline">AI VOICEOVER</span>
           <strong>Turn narration into speech</strong>
         </div>
-        <span>GEMINI TTS</span>
+        <span>QUALITY-FIRST TTS</span>
       </div>
       <div className="voiceover-generator-controls">
         <label className="field-label">
@@ -94,6 +94,7 @@ export function SceneVoiceoverGenerator({
           {generating ? "Generating voice…" : generatedAsset ? "Regenerate voiceover" : "Generate voiceover"}
         </button>
       </div>
+      <p className="field-help">Natural is recommended for relaxed delivery. Choose another style only when the scene needs a specific mood.</p>
       {!sceneId && <p className="field-help">Save this scene first, then reopen it to generate a voiceover.</p>}
       {error && <p className="voiceover-error">{error}</p>}
       {previewAsset && (

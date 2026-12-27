@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
-import type { ProjectAspectRatio, ProjectStatusValue } from "@anithium/shared";
+import { VISUAL_TEMPLATE_OPTIONS, type ProjectAspectRatio, type ProjectStatusValue, type VisualTemplateId } from "@anithium/shared";
 import {
   createProject,
   listProjects,
@@ -52,6 +52,7 @@ export default function ProjectsPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [aspectRatio, setAspectRatio] = useState<ProjectAspectRatio>("9:16");
+  const [visualTemplate, setVisualTemplate] = useState<VisualTemplateId>("NOIR_EDITORIAL");
   const [createError, setCreateError] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
@@ -93,11 +94,13 @@ export default function ProjectsPage() {
         title,
         description: description.trim() || null,
         aspectRatio,
+        visualTemplate,
         scenes: [],
       });
       setTitle("");
       setDescription("");
       setAspectRatio("9:16");
+      setVisualTemplate("NOIR_EDITORIAL");
       setCreateOpen(false);
       setPage(1);
       setReloadToken((value) => value + 1);
@@ -181,6 +184,12 @@ export default function ProjectsPage() {
               Aspect ratio
               <select value={aspectRatio} onChange={(event) => setAspectRatio(event.target.value as ProjectAspectRatio)}>
                 {ratioOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
+              </select>
+            </label>
+            <label className="field-label">
+              Visual template
+              <select value={visualTemplate} onChange={(event) => setVisualTemplate(event.target.value as VisualTemplateId)}>
+                {VISUAL_TEMPLATE_OPTIONS.map((template) => <option value={template.id} key={template.id}>{template.name} — {template.description}</option>)}
               </select>
             </label>
             <label className="field-label full-field">

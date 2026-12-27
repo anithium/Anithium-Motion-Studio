@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RenderManifest, RenderScene } from "@anithium/shared";
 
@@ -188,35 +188,25 @@ function alignSourceWords(
 }
 
 function buildCaptionSegments(words: SourceWord[], sceneStart: number, sceneEnd: number) {
-  const segments: Array<{ text: string; startSeconds: number; endSeconds: number }> = [];
-  let current: SourceWord[] = [];
-
-  const flush = () => {
-    if (current.length === 0) return;
-    const first = current[0]!;
-    const last = current[current.length - 1]!;
-    segments.push({
-      text: current.map((word) => word.text).join(" "),
-      startSeconds: Math.max(0, first.startSeconds - sceneStart),
-      endSeconds: Math.max(0.04, Math.min(sceneEnd - sceneStart, last.endSeconds - sceneStart)),
-    });
-    current = [];
-  };
-
-  for (const word of words) {
-    const previous = current[current.length - 1];
-    const gap = previous ? word.startSeconds - previous.endSeconds : 0;
-    if (
-      current.length >= 6 ||
-      (previous && /[.!?]$/.test(previous.text)) ||
-      (previous && gap > 0.55)
-    ) {
-      flush();
-    }
-    current.push(word);
-  }
-  flush();
-  return segments;
+  const sceneDuration = Math.max(0.08, sceneEnd - sceneStart);
+  const minimumWordDuration = Math.min(0.035, sceneDuration);
+  return words.map((word) => {
+    const rawStart = word.startSeconds - sceneStart;
+    const rawEnd = word.endSeconds - sceneStart;
+    const startSeconds = Math.max(
+      0,
+      Math.min(sceneDuration - minimumWordDuration, rawStart),
+    );
+    const endSeconds = Math.min(
+      sceneDuration,
+      Math.max(startSeconds + minimumWordDuration, rawEnd),
+    );
+    return {
+      text: word.text,
+      startSeconds,
+      endSeconds,
+    };
+  });
 }
 
 function fitFramesToTotal(durations: number[], totalFrames: number): number[] {
@@ -284,18 +274,42 @@ export function alignVoiceoverManifest(
   const totalFrames = Math.max(manifest.scenes.length, Math.round(trackDuration * manifest.fps));
   const fittedFrames = fitFramesToTotal(durations, totalFrames);
 
+  let frameCursor = 0;
   const scenes = manifest.scenes.map((scene, index) => {
-    const start = boundaries[index]!;
-    const end = boundaries[index + 1]!;
+    const durationFrames = fittedFrames[index] ?? scene.durationFrames;
+    // Caption times must be relative to the actual frame-snapped scene start,
+    // not the pre-rounding audio boundary, otherwise small errors accumulate at cuts.
+    const start = frameCursor / manifest.fps;
+    frameCursor += durationFrames;
+    const end = frameCursor / manifest.fps;
     const captionSegments = buildCaptionSegments(byScene[index]!, start, end);
     return {
       ...scene,
-      durationFrames: fittedFrames[index] ?? scene.durationFrames,
+      durationFrames,
       captionSegments,
     };
   });
 
   return { ...manifest, scenes };
+}
+
+export function buildWhisperArgs(
+  modelPath: string,
+  audioPath: string,
+  outputPrefix: string,
+  threads: number,
+): string[] {
+  return [
+    "-m", modelPath,
+    "-f", audioPath,
+    "-sow",
+    "-osrt",
+    "-of", outputPrefix,
+    "-t", String(threads),
+    "-l", "auto",
+    "-ng",
+    "-np",
+  ];
 }
 
 function runWhisper(
@@ -306,16 +320,9 @@ function runWhisper(
   threads: number,
 ): Promise<void> {
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(command, [
-      "-m", modelPath,
-      "-f", audioPath,
-      "-ml", "1",
-      "-osrt",
-      "-of", outputPrefix,
-      "-t", String(threads),
-      "-ng",
-      "-np",
-    ], { stdio: ["ignore", "ignore", "pipe"] });
+    const child = spawn(command, buildWhisperArgs(modelPath, audioPath, outputPrefix, threads), {
+      stdio: ["ignore", "ignore", "pipe"],
+    });
 
     let stderr = "";
     const timeout = setTimeout(() => {
@@ -342,7 +349,14 @@ export async function alignProjectVoiceoverLocally(
   audioBuffer: Buffer,
   settings: { command: string; modelPath: string; threads: number },
 ): Promise<RenderManifest> {
-  if (!manifest.voiceoverTrack || !settings.command || !settings.modelPath) return manifest;
+  if (!manifest.voiceoverTrack) return manifest;
+
+  // Match the paths created by scripts/setup-whisper-aligner.sh. Explicit .env
+  // paths still take priority, while an empty value no longer silently disables
+  // word alignment after the one-time setup has been completed.
+  const whisperHome = process.env.WHISPER_CPP_HOME?.trim() || join(homedir(), ".local", "share", "whisper.cpp");
+  const command = settings.command.trim() || join(whisperHome, "build", "bin", "whisper-cli");
+  const modelPath = settings.modelPath.trim() || join(whisperHome, "models", "ggml-base.bin");
 
   const directory = await mkdtemp(join(tmpdir(), "anithium-whisper-align-"));
   const audioPath = join(directory, "master-voiceover.wav");
@@ -350,8 +364,10 @@ export async function alignProjectVoiceoverLocally(
   const srtPath = outputPrefix + ".srt";
 
   try {
+    await access(command);
+    await access(modelPath);
     await writeFile(audioPath, audioBuffer, { flag: "wx" });
-    await runWhisper(settings.command, settings.modelPath, audioPath, outputPrefix, settings.threads);
+    await runWhisper(command, modelPath, audioPath, outputPrefix, settings.threads);
     const srt = await readFile(srtPath, "utf8");
     const transcriptWords = parseWhisperSrt(srt);
     return alignVoiceoverManifest(manifest, transcriptWords);

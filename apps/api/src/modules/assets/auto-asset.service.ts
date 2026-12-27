@@ -56,6 +56,34 @@ function createGeneratedAssetFilename(title: string, mimeType: string): string {
   return slug + "-gemini" + imageExtension(mimeType);
 }
 
+function getAssetSourceDetails(metadata: unknown): Record<string, unknown> | null {
+  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return null;
+  const source = (metadata as Record<string, unknown>).source;
+  return typeof source === "object" && source !== null && !Array.isArray(source)
+    ? source as Record<string, unknown>
+    : null;
+}
+
+function isAutoAcquiredVisual(metadata: unknown): boolean {
+  const details = getAssetSourceDetails(metadata);
+  if (!details) return false;
+  if (details.origin === "USER_UPLOAD") return false;
+  return details.origin === "AUTO_ACQUIRED" ||
+    details.license === "AI_GENERATED" ||
+    (typeof details.provider === "string" && details.provider.length > 0) ||
+    (typeof details.model === "string" && details.model.length > 0);
+}
+
+function isUserProvidedVisual(metadata: unknown): boolean {
+  const details = getAssetSourceDetails(metadata);
+  if (!details) return true;
+  if (details.origin === "USER_UPLOAD") return true;
+  if (details.origin === "AUTO_ACQUIRED") return false;
+  return details.license !== "AI_GENERATED" &&
+    !(typeof details.provider === "string" && details.provider.length > 0) &&
+    !(typeof details.model === "string" && details.model.length > 0);
+}
+
 async function removeUnattachedAssets(assetIds: string[]) {
   if (assetIds.length === 0) return;
   const records = await prisma.mediaAsset.findMany({
@@ -77,12 +105,17 @@ export async function autoDiscoverProjectAssets(projectId: string) {
   const project = await prisma.project.findFirst({
     where: { id: projectId, archivedAt: null },
     include: {
+      assets: {
+        where: { deletedAt: null, type: { in: ["IMAGE", "VIDEO"] } },
+        orderBy: { createdAt: "asc" },
+        select: { id: true, type: true, originalName: true, mimeType: true, sizeBytes: true, metadata: true },
+      },
       scenes: {
         orderBy: { position: "asc" },
         include: {
           assets: {
             where: { asset: { deletedAt: null } },
-            include: { asset: { select: { id: true, type: true } } },
+            include: { asset: { select: { id: true, type: true, metadata: true } } },
           },
         },
       },
@@ -94,9 +127,70 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     throw new AppError(422, "PROJECT_HAS_NO_SCENES", "Generate or add scenes before discovering visual assets.");
   }
 
-  const scenesNeedingVisuals = project.scenes.filter((scene) =>
-    !scene.assets.some((assignment) => assignment.asset.type === "IMAGE" || assignment.asset.type === "VIDEO"),
-  );
+  function getVisualLayerAssetIds(scene: { visualLayers: unknown }): Set<string> {
+    if (!Array.isArray(scene.visualLayers)) return new Set();
+    return new Set(scene.visualLayers.flatMap((layer) =>
+      typeof layer === "object" && layer !== null && !Array.isArray(layer) &&
+      typeof (layer as Record<string, unknown>).assetId === "string"
+        ? [(layer as Record<string, unknown>).assetId as string]
+        : [],
+    ));
+  }
+
+  type ProjectSceneWithAssets = NonNullable<typeof project>["scenes"][number];
+  function getSceneBackgrounds(scene: ProjectSceneWithAssets) {
+    const visualLayerAssetIds = getVisualLayerAssetIds(scene);
+    return scene.assets.filter((assignment) =>
+      (assignment.asset.type === "IMAGE" || assignment.asset.type === "VIDEO") &&
+      !visualLayerAssetIds.has(assignment.assetId),
+    );
+  }
+
+  const scenesNeedingVisuals = project.scenes.filter((scene) => getSceneBackgrounds(scene).length === 0);
+  const scenesEligibleForUploads = project.scenes.filter((scene) => {
+    const existingBackgrounds = getSceneBackgrounds(scene);
+    return existingBackgrounds.length === 0 ||
+      existingBackgrounds.some((assignment) => isAutoAcquiredVisual(assignment.asset.metadata));
+  });
+  const assignedAssetIds = new Set(project.scenes.flatMap((scene) => scene.assets.map((assignment) => assignment.assetId)));
+  const availableUploads = project.assets.filter((asset) => !assignedAssetIds.has(asset.id) && isUserProvidedVisual(asset.metadata));
+  const manualAssignments: AcquiredSceneAsset[] = [];
+  const unusedUploads = [...availableUploads];
+
+  const scoreAssetForScene = (assetName: string, scene: { title: string; headline: string | null; body: string | null; narration: string }) => {
+    const normalise = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").split(/\s+/).filter((word) => word.length > 2);
+    const assetWords = new Set(normalise(assetName));
+    const sceneWords = new Set(normalise([scene.title, scene.headline ?? "", scene.body ?? "", scene.narration].join(" ")));
+    let score = 0;
+    for (const word of assetWords) if (sceneWords.has(word)) score += word.length > 5 ? 3 : 1;
+    return score;
+  };
+
+  for (const scene of scenesEligibleForUploads) {
+    if (unusedUploads.length === 0) break;
+    const ranked = unusedUploads
+      .map((asset, index) => ({ asset, index, score: scoreAssetForScene(asset.originalName, scene) }))
+      .sort((left, right) => right.score - left.score || left.index - right.index);
+    const selected = ranked[0]?.asset;
+    if (!selected) continue;
+    unusedUploads.splice(unusedUploads.findIndex((asset) => asset.id === selected.id), 1);
+    manualAssignments.push({
+      sceneId: scene.id,
+      sceneTitle: scene.title,
+      assetId: selected.id,
+      asset: {
+        id: selected.id,
+        originalName: selected.originalName,
+        type: selected.type,
+        mimeType: selected.mimeType,
+        sizeBytes: Number(selected.sizeBytes),
+        metadata: selected.metadata,
+      },
+    });
+  }
+
+  const manuallyAssignedSceneIds = new Set(manualAssignments.map((item) => item.sceneId));
+  const scenesForDiscovery = scenesNeedingVisuals.filter((scene) => !manuallyAssignedSceneIds.has(scene.id));
   const skipped: SkippedScene[] = project.scenes
     .filter((scene) => !scenesNeedingVisuals.some((candidate) => candidate.id === scene.id))
     .map((scene) => ({
@@ -109,8 +203,8 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     return { added: [], skipped, provider: "Auto Asset Engine", generatedCount: 0, discoveredCount: 0, message: "All scenes already have a visual asset." };
   }
 
-  const eligibleScenes = scenesNeedingVisuals.slice(0, 12);
-  for (const scene of scenesNeedingVisuals.slice(12)) {
+  const eligibleScenes = scenesForDiscovery.slice(0, 12);
+  for (const scene of scenesForDiscovery.slice(12)) {
     skipped.push({
       sceneId: scene.id,
       sceneTitle: scene.title,
@@ -132,9 +226,10 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     project.aspectRatio as "9:16" | "16:9" | "1:1",
   );
   const planByScene = new Map(plans.map((plan) => [plan.sceneId, plan]));
-  const acquired: AcquiredSceneAsset[] = [];
+  const acquired: AcquiredSceneAsset[] = [...manualAssignments];
   const usedCandidateIds = new Set<string>();
   const providersUsed = new Set<string>();
+  if (manualAssignments.length > 0) providersUsed.add("Project Uploads");
   let generatedCount = 0;
 
   for (const scene of eligibleScenes) {
@@ -253,6 +348,8 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     return { added: [], skipped, provider: "Auto Asset Engine", generatedCount: 0, discoveredCount: 0, message: "No new visuals were added." };
   }
 
+  const manualUploadIds = new Set(manualAssignments.map((item) => item.assetId));
+  let replacedAutomatedBackgrounds = 0;
   let attachedIds: string[];
   try {
     attachedIds = await prisma.$transaction(async (transaction) => {
@@ -264,18 +361,46 @@ export async function autoDiscoverProjectAssets(projectId: string) {
 
       const attached: string[] = [];
       for (const item of acquired) {
-        const lockedScene = await transaction.$queryRawUnsafe<Array<{ id: string }>>(
-          'SELECT "id" FROM "Scene" WHERE "id" = $1 AND "projectId" = $2 FOR UPDATE',
+        const lockedScenes = await transaction.$queryRawUnsafe<Array<{ id: string; visualLayers: unknown }>>(
+          'SELECT "id", "visualLayers" FROM "Scene" WHERE "id" = $1 AND "projectId" = $2 FOR UPDATE',
           item.sceneId,
           projectId,
         );
-        if (lockedScene.length === 0) continue;
+        const lockedScene = lockedScenes[0];
+        if (!lockedScene) continue;
 
-        const existingVisual = await transaction.sceneAsset.findFirst({
+        const visualLayerAssetIds = new Set(
+          Array.isArray(lockedScene.visualLayers)
+            ? lockedScene.visualLayers.flatMap((layer) =>
+                typeof layer === "object" && layer !== null && !Array.isArray(layer) &&
+                typeof (layer as Record<string, unknown>).assetId === "string"
+                  ? [(layer as Record<string, unknown>).assetId as string]
+                  : [],
+              )
+            : [],
+        );
+        const existingVisuals = await transaction.sceneAsset.findMany({
           where: { sceneId: item.sceneId, asset: { deletedAt: null, type: { in: ["IMAGE", "VIDEO"] } } },
-          select: { id: true },
+          select: {
+            id: true,
+            assetId: true,
+            asset: { select: { metadata: true } },
+          },
         });
-        if (existingVisual) continue;
+        const existingBackground = existingVisuals.find((assignment) => !visualLayerAssetIds.has(assignment.assetId));
+
+        if (existingBackground) {
+          const isIncomingManualUpload = manualUploadIds.has(item.assetId);
+          const canReplaceAutomaticBackground =
+            isIncomingManualUpload && isAutoAcquiredVisual(existingBackground.asset.metadata);
+          if (!canReplaceAutomaticBackground) continue;
+
+          // A user upload takes precedence over an automatically generated or
+          // stock-discovered background. Existing user-selected media and
+          // transparent visual-layer assignments are never replaced.
+          await transaction.sceneAsset.delete({ where: { id: existingBackground.id } });
+          replacedAutomatedBackgrounds += 1;
+        }
 
         const position = await transaction.sceneAsset.count({ where: { sceneId: item.sceneId } });
         await transaction.sceneAsset.create({ data: { sceneId: item.sceneId, assetId: item.assetId, position } });
@@ -339,7 +464,8 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     return typeof source === "object" && source !== null &&
       !Array.isArray(source) && (source as Record<string, unknown>).license === "AI_GENERATED";
   }).length;
-  const discoveredCountAdded = added.length - generatedCountAdded;
+  const uploadedCountAdded = added.filter((item) => manualUploadIds.has(item.asset.id)).length;
+  const discoveredCountAdded = added.length - generatedCountAdded - uploadedCountAdded;
   for (const item of acquired) {
     if (!attachedSet.has(item.assetId)) {
       skipped.push({
@@ -357,6 +483,9 @@ export async function autoDiscoverProjectAssets(projectId: string) {
     generatedCount: generatedCountAdded,
     discoveredCount: discoveredCountAdded,
     message: added.length + " scene visual" + (added.length === 1 ? " was" : "s were") +
-      " added (" + generatedCountAdded + " AI-generated, " + discoveredCountAdded + " licensed).",
+      " added (" + uploadedCountAdded + " existing uploads reused, " + generatedCountAdded +
+      " AI-generated, " + discoveredCountAdded + " licensed downloads" +
+      (replacedAutomatedBackgrounds > 0 ? "; " + replacedAutomatedBackgrounds + " automatic background" +
+        (replacedAutomatedBackgrounds === 1 ? " replaced" : "s replaced") + " with your uploads" : "") + ").",
   };
 }

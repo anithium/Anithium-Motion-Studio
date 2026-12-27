@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { createFrameSvg } from "@anithium/renderer/svg";
-import type { ProjectAudioLayerInput, RenderManifest } from "@anithium/shared";
+import type { ProjectAudioLayerInput, ProjectVoiceoverAlignment, RenderManifest, VisualTemplateId } from "@anithium/shared";
 import { getAssetContentUrl } from "../../../lib/api/assets";
 import type { ProjectScene } from "../../../lib/api/projects";
 
 type SceneTimelineProps = {
+  visualTemplate: VisualTemplateId;
   scenes: ProjectScene[];
   width: number;
   height: number;
@@ -15,6 +16,7 @@ type SceneTimelineProps = {
   onReorderScenes: (sceneIds: string[]) => Promise<boolean>;
   masterVoiceoverUrl?: string | null;
   masterVoiceoverDurationSeconds?: number | null;
+  masterVoiceoverAlignment?: ProjectVoiceoverAlignment | null;
   masterMusicUrl?: string | null;
   masterMusicVolume?: number;
   masterMusicFadeInSeconds?: number;
@@ -99,6 +101,7 @@ function buildPreviewCaptionSegments(narration: string, durationSeconds: number)
 }
 
 export function SceneTimeline({
+  visualTemplate,
   scenes,
   width,
   height,
@@ -107,6 +110,7 @@ export function SceneTimeline({
   onReorderScenes,
   masterVoiceoverUrl = null,
   masterVoiceoverDurationSeconds = null,
+  masterVoiceoverAlignment = null,
   masterMusicUrl = null,
   masterMusicVolume = 0.16,
   masterMusicFadeInSeconds = 1.5,
@@ -152,9 +156,24 @@ export function SceneTimeline({
 
   const selectedScene = scenes.find((scene) => scene.id === selectedSceneId) ?? scenes[0];
   const selectedIndex = selectedScene ? scenes.findIndex((scene) => scene.id === selectedScene.id) : -1;
+  const alignedSceneTimings = useMemo(() => {
+    if (
+      !masterVoiceoverAlignment ||
+      masterVoiceoverAlignment.fps !== fps ||
+      masterVoiceoverAlignment.scenes.length !== scenes.length
+    ) return null;
+    const bySceneId = new Map(masterVoiceoverAlignment.scenes.map((item) => [item.sceneId, item] as const));
+    const ordered = scenes.map((scene) => bySceneId.get(scene.id));
+    if (ordered.some((item, index) =>
+      !item || (scenes[index]!.narration.trim().length > 0 && item.captionSegments.length === 0),
+    )) return null;
+    return ordered.filter((item): item is NonNullable<typeof item> => item !== undefined);
+  }, [scenes, fps, masterVoiceoverAlignment]);
   const sceneFrameDurations = useMemo(
-    () => fitSceneFramesToVoiceover(scenes, fps, masterVoiceoverDurationSeconds),
-    [scenes, fps, masterVoiceoverDurationSeconds],
+    () => alignedSceneTimings
+      ? alignedSceneTimings.map((item) => item.durationFrames)
+      : fitSceneFramesToVoiceover(scenes, fps, masterVoiceoverDurationSeconds),
+    [alignedSceneTimings, scenes, fps, masterVoiceoverDurationSeconds],
   );
   const frameCount = selectedScene ? sceneFrameDurations[selectedIndex] ?? getSceneDurationFrames(selectedScene, fps) : 1;
   const maxFrame = frameCount - 1;
@@ -450,15 +469,16 @@ export function SceneTimeline({
     const toRenderScene = (scene: ProjectScene) => {
       const sceneIndex = scenes.findIndex((item) => item.id === scene.id);
       const durationFrames = sceneFrameDurations[sceneIndex] ?? getSceneDurationFrames(scene, fps);
+      const alignedScene = alignedSceneTimings?.[sceneIndex];
       return {
         id: scene.id,
         visualType: scene.visualType,
         kicker: scene.kicker ?? "TECHNOLOGY / EXPLAINED",
         headline: scene.headline?.trim() || scene.title,
         ...(scene.body ? { body: scene.body } : {}),
-        ...(scene.narration.trim() ? {
+        ...(scene.narration.trim() && !(masterVoiceoverUrl && !alignedScene) ? {
           narration: scene.narration,
-          captionSegments: buildPreviewCaptionSegments(scene.narration, durationFrames / fps),
+          captionSegments: alignedScene?.captionSegments ?? buildPreviewCaptionSegments(scene.narration, durationFrames / fps),
         } : {}),
         ...(scene.visualBrief ? { visualDirection: scene.visualBrief } : {}),
         durationFrames,
@@ -471,12 +491,13 @@ export function SceneTimeline({
       width,
       height,
       fps,
+      visualTemplate,
       scenes: sequenceMode ? scenes.map(toRenderScene) : [toRenderScene(selectedScene)],
     };
 
     const svg = createFrameSvg(manifest, sequenceMode ? safeSequenceFrame : frame, Boolean(backgroundImageUrl || backgroundVideoUrl));
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  }, [scenes, selectedScene, previewScene, sceneFrameDurations, width, height, fps, sequenceMode, safeSequenceFrame, frame, backgroundImageUrl, backgroundVideoUrl]);
+  }, [visualTemplate, scenes, selectedScene, previewScene, sceneFrameDurations, alignedSceneTimings, masterVoiceoverUrl, width, height, fps, sequenceMode, safeSequenceFrame, frame, backgroundImageUrl, backgroundVideoUrl]);
 
   if (scenes.length === 0 || !selectedScene) {
     return (
@@ -553,6 +574,9 @@ export function SceneTimeline({
           ))}
           <audio ref={sceneAudioRef} key={sceneAudioUrl ?? "no-scene-audio"} src={sceneAudioUrl ?? undefined} preload="auto" crossOrigin="use-credentials" />
           {previewAudioError && <p className="timeline-help">{previewAudioError}</p>}
+          {masterVoiceoverUrl && !alignedSceneTimings && (
+            <p className="timeline-help">Word-level preview sync is not available for this saved voiceover yet. Regenerate the master voiceover after the local Whisper aligner is installed; the preview will then use the saved audio timestamps.</p>
+          )}
           <div className="scene-preview-controls">
             <div className="scene-preview-meta">
               <div><strong>{previewScene?.title ?? selectedScene.title}</strong><span>{sequenceMode ? "Full sequence" : `${(frameCount / fps).toFixed(1)} seconds`} · {fps} FPS</span></div>
